@@ -35,6 +35,7 @@ const PGReader = (() => {
       game: !!hud,
       turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
       dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
+      course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
       ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), facing: facing(), dial: q(".original-hud"),
       rng: attrNum("pb-bar", "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,

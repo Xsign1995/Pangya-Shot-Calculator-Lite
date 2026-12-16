@@ -45,8 +45,20 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const val = k => G && G[k] !== null && G[k] !== undefined ? G[k] : man[k];
   // พื้นกับความเอียง: ที่ผู้เล่นปรับเอง > ที่อ่านจากหน้าปัด > ค่าตั้งต้น
   const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
-  const ground = () => own.ground || !lie || lie.pct === null ? man.ground : lie.pct;
-  const brk = () => own.brk || !lie || !lie.side.length ? man.brk : Math.round(mid(lie.side) / 0.00875 * 10) / 10 + 0;
+  // แผนที่ให้ค่าใต้ลูกทันทีที่รู้ตำแหน่งลูก · หน้าปัดที่เกมแสดงเป็นตัวตัดสิน: เอียงไม่ตรงกัน = ตำแหน่งจากแผนที่ผิด ไม่ใช้
+  const BRK = 0.00875, dial = () => lie && lie.side.length ? { side: mid(lie.side), fwd: mid(lie.fwd) } : null;
+  let lieOf = null, lieMap = null;
+  function under() {
+    const C = course && course.state;
+    if (!C || !C.ball) return null;
+    if (C !== lieOf) { lieOf = C; lieMap = PGCourse.lie(C); }
+    const d = lieMap && lieMap.side !== null && lie && lie.side.length > 4 ? dial() : null;
+    return d && Math.hypot(d.side - lieMap.side, d.fwd - lieMap.fwd) > 2 * BRK ? null : lieMap;
+  }
+  const slope = () => { const m = under(), d = dial(); return m && m.side !== null ? { ...m, map: true } : d; };
+  const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
+  const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : man.ground; };
+  const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
   const aimOff = () => G.aim !== null ? G.aim : wind !== null && G.arrow !== null ? ((G.arrow - wind + 540) % 360 + 360) % 360 - 180 : 0;
   function watchLie(now) {
     if (!lie || lie.pct !== null && lie.side.length > 8 || now - lie.at < 400 || lie.miss > 40) return;
@@ -68,7 +80,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   function inputs() {
     const club = E.CLUBS.findIndex(c => c.name === G.club);
     const I = { club, shot: val("shot"), ps: val("ps"), pwr: val("pwr"), ex: { ring: man.ring, mascot: 0, card: 0, psCard: 0 }, distance: G.dist, height: G.hgt,
-      ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk || !lie || !lie.fwd.length ? 0 : mid(lie.fwd) };
+      ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : (slope() || { fwd: 0 }).fwd };
     if (G.rng !== null && club >= 0 && !own.rng) { I.ex.ring = 0; I.ex.ring = G.rng - E.rangeOf(I); }
     return I;
   }
@@ -96,7 +108,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!G.game) return { wait: "รอเข้าหลุม" };
     if (!G.turn) return { wait: "รอตาตี" };
     if (G.dist === null || G.hgt === null) return { wait: "อ่านระยะจากเกมไม่ได้" };
-    const noBrk = !own.brk && !(lie && lie.side.length), noPct = !putt() && !own.ground && !(lie && lie.pct !== null);
+    const noBrk = !own.brk && !slope(), noPct = !putt() && !own.ground && !pct();
     if ((noBrk || noPct) && lie && !gaveUp()) return { wait: "กำลังอ่านพื้น" };
     const check = noBrk && noPct ? "อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี" : noPct ? "อ่านพื้น (%) ไม่ได้ ตรวจก่อนตี" : noBrk ? "อ่าน Break ไม่ได้ ตรวจก่อนตี" : "";
     if (putt()) {
@@ -191,7 +203,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (C.options) return ["อยู่หลุมไหน", false, C.options.map(o => o.name)];
     if (C.error) return ["เปิดแผนที่หลุมนี้ไม่ได้", false];
     if (C.loading || putt()) return [C.name, false];
-    if (C.lost) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
+    if (C.find) return [C.name + " · รอช็อตถัดไปเพื่อหาตำแหน่งลูก", false];
+    if (C.lost || !under()) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
     const far = !!S.over;
     if (!far && !S.R) return [C.name, false];
     const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far]);
@@ -225,7 +238,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     }
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
     for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
-    view.auto = { ground: !own.ground && !!lie && lie.pct !== null, brk: !own.brk && !!lie && lie.side.length > 0 };
+    const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
+    view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
     [view.g, view.bad, view.c] = mapLine(S); view.map = !!course;
     const s = JSON.stringify(view);
     if (s === drawn) return;
@@ -237,7 +251,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
     $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
     $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
-    for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k] ? "อ่านจากเกม" : "";
+    for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
     for (const k in view.f) { const e = $(`[data-f="${k}"]`); e.style.display = view.f[k] === null ? "none" : ""; e.querySelector("output").textContent = view.f[k] ?? ""; }
   }
   function tick() {
@@ -247,7 +261,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
-    if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0 }); }
+    if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
     draw();
   }
   function step(k, d) {
