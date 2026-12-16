@@ -17,9 +17,10 @@
 :host{all:initial;position:fixed;z-index:99990;left:0;top:0;touch-action:none;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}
 .p{width:min(400px,calc(100vw - 16px));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
-.s{display:flex;align-items:center;gap:12px;min-height:50px;padding:4px 4px 4px 14px;cursor:grab}
-.s b{font-size:22px;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}.pw{color:#ffcc29}
-.s span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
+.s{display:flex;align-items:center;gap:14px;min-height:52px;padding:4px 4px 4px 14px;cursor:grab}
+.s div{line-height:1.2;white-space:nowrap}.s small{display:block;font-size:11px;color:#bfe6ff}
+.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}
+.s span{font-size:14px;white-space:nowrap}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
 .g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
@@ -27,7 +28,7 @@
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><b class="pw"></b><b class="d"></b><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
+</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
 <div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
@@ -77,6 +78,20 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; } // เริ่มตา: เกมเล็งตรงธงให้
     else if (!since && wind === null && G.facing) wind = G.arrow;
   }
+  // ไม้ที่สั้นที่สุดที่ตีถึงธงด้วยค่าปัจจุบัน (โบนัสระยะเท่าไม้ที่ถือ)
+  let reachKey = "", reachClub = null;
+  function reach(I) {
+    const k = JSON.stringify(I);
+    if (k !== reachKey) {
+      reachKey = k; reachClub = null;
+      for (let c = I.club - 1; c >= 0 && !reachClub; c--) {
+        if (I.shot > 1 && E.CLUBS[c].type) continue; // Spike, Cobra ใช้กับไม้ wood เท่านั้น
+        const R = E.calculate({ ...I, club: c });
+        if (R.ok && R.pct <= 1) reachClub = E.CLUBS[c].name;
+      }
+    }
+    return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
+  }
   function result() {
     if (!G.game) return { wait: "รอเข้าหลุม" };
     if (!G.turn) return { wait: "รอตาตี" };
@@ -93,8 +108,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
     if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
     const R = E.calculate(I);
-    if (!R.ok) return { over: !!R.overMax, wait: R.overMax ? "ไม้นี้ตีไม่ถึงธง" : "ใกล้เกินไปสำหรับไม้นี้" };
-    return { R, warn: R.pct > 1 ? "เกิน 100% ตีเต็มก็ไม่ถึง" : I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
+    if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: reach(I) };
+    if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
+    return { R, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
   }
   // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
   let course = null, mapNote = "", mapJob = 0;
@@ -164,7 +180,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (C.error) return ["เปิดแผนที่หลุมนี้ไม่ได้", false];
     if (C.loading || putt()) return [C.name, false];
     if (C.lost) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
-    const far = S.over || !!S.R && S.R.pct > 1;
+    const far = !!S.over;
     if (!far && !S.R) return [C.name, false];
     const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far]);
     if (k !== landKey) { landKey = k; landed = PGCourse.land(C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
@@ -176,8 +192,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   function draw() {
     const S = result(), R = S.R, side = R && Math.abs(R.deg) >= 0.005;
     const view = {
-      pw: R ? (R.pct * 100).toFixed(1) + "%" : "–", d: !R ? "" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
-      x: R ? R.yards.toFixed(1) + "y" + (putt() ? "" : " · พื้น " + ground() + "%") : S.wait, w: S.warn || "", r: [], f: {}
+      k: G.club || "", pw: R ? R.yards.toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
+      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: S.warn || "", r: [], f: {}
     };
     if (G.turn) {
       if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
@@ -192,6 +208,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
         if (G.pwr !== null) view.r.push("Power " + G.pwr);
         if (G.rng !== null) view.r.push("ระยะไม้ " + n1(G.rng) + "y");
       }
+      if (R) view.r.push("แรง " + (R.pct * 100).toFixed(1) + "%");
       if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
     }
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
@@ -201,7 +218,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const s = JSON.stringify(view);
     if (s === drawn) return;
     drawn = s;
-    $(".pw").textContent = view.pw; $(".d").textContent = view.d; $(".x").textContent = view.x; $(".w").textContent = view.w;
+    P.classList.toggle("n", !!view.x);
+    $(".k").textContent = view.k; $(".l").textContent = view.l; $(".pw").textContent = view.pw; $(".d").textContent = view.d; $(".x").textContent = view.x; $(".w").textContent = view.w;
     $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
     $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
     $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
