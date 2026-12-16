@@ -24,6 +24,7 @@ window.fakeMap = async () => {
   p = 0; for (const i of T) { nums.push(i - p); p = i; }
   const raw = new Blob([new Uint32Array([j.length]), j, new Int32Array(nums), new Uint8Array(K)]);
   const gz = await new Response(raw.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+  window.fakeHole = gz;
   const head = new TextEncoder().encode(JSON.stringify({ format: 1, holes: [{ round: "t", hole: 7, model: "t", courses: ["TEE COURSE"], par: 3, off: 0, len: gz.byteLength }] }));
   return new File(["PGM1", new Uint32Array([head.length]), head, gz], "x.pgmap");
 };
@@ -83,16 +84,16 @@ window.runTests = async () => {
   again.querySelector('[data-a="unmap"]').click(); await wait(500); is("ลบแผนที่", again.querySelector(".g").textContent, "");
   // สคริปต์: โหลดแผนที่จากเว็บเอง (จำลองคำสั่งของตัวจัดการสคริปต์)
   const open = async n => { if (q("#pangya-lite")) q("#pangya-lite").remove(); await wait(300); await new Promise(r => { const s = document.createElement("script"); s.src = "../pangya-lite.user.js?" + n; s.onload = r; document.body.append(s); }); await ready(); return q("#pangya-lite").shadowRoot; };
-  let asked = [], reply = { status: 404 };
-  window.GM = { xmlHttpRequest: o => { asked.push(o.url); setTimeout(() => o.onload(reply)); } };
+  let asked = [], reply = () => ({ status: 404 });
+  window.GM = { xmlHttpRequest: o => { asked.push(o.url); setTimeout(() => o.onload(reply(o.url))); } };
   let w = await open("a"); is("ลบแล้วไม่โหลดกลับเอง", asked.length, 0);
-  w.querySelector('[data-a="web"]').click(); await wait(400); is("โหลดไม่ได้ บอกให้รู้", w.querySelector(".g").textContent, /โหลดแผนที่จากเว็บไม่ได้/);
-  reply = { status: 200, response: await (await fakeMap()).arrayBuffer() };
+  w.querySelector('[data-a="web"]').click(); await wait(4500); is("โหลดไม่ได้ บอกให้รู้", w.querySelector(".g").textContent, /โหลดแผนที่จากเว็บไม่ได้/);
+  is("ลองใหม่ก่อนแจ้ง", asked.length, 3); asked = []; await fakeMap();
+  const D = 152.4 * 3.2, list = JSON.stringify({ tag: "t1", holes: [{ hole: 7, model: "t", courses: ["TEE COURSE"] }], pairs: [[0, 152.4, -3.1, [0, 0, 0], [0, -3.1 * 3.2 * 1.094, D]]] });
+  reply = u => ({ status: 200, response: /index\.json/.test(u) ? list : fakeHole });
   w.querySelector('[data-a="web"]').click(); await ready(); is("โหลดจากเว็บ", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน");
-  is("โหลดจากเว็บของโปรแกรม", asked[1], /^https:\/\/xsign1995\.github\.io\/.*pangya\.pgmap\?\w+$/);
-  w = await open("b"); is("จำไว้แล้ว ไม่โหลดซ้ำ", asked.length + w.querySelector(".g").textContent, "2TEE COURSE 7 · ตกกรีน");
-  q("#pangya-lite").remove(); await new Promise(r => { const d = indexedDB.deleteDatabase("pangya-lite"); d.onsuccess = d.onerror = d.onblocked = r; });
-  w = await open("c"); is("ครั้งแรก โหลดเอง", asked.length + w.querySelector(".g").textContent, "3TEE COURSE 7 · ตกกรีน");
+  is("โหลดเฉพาะสารบัญกับหลุมที่เล่น", asked.join(" "), /^https:\/\/xsign1995\.github\.io\/\S+\/maps\/index\.json\?\w+ https:\/\/xsign1995\.github\.io\/\S+\/maps\/holes\/0\.gz\?t1$/);
+  w = await open("b"); is("เปิดใหม่ โหลดเอง", asked.length + w.querySelector(".g").textContent, "4TEE COURSE 7 · ตกกรีน");
   w.querySelector('[data-a="unmap"]').click(); await wait(400); delete window.GM; localStorage.removeItem("pangya-lite");
   return (window.results = out);
 };

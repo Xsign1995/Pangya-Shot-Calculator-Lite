@@ -1,12 +1,11 @@
 """สร้างบุ๊กมาร์ก (ใส่ลง index.html) และ pangya-lite.user.js จาก src/ กับสูตรใน index.html:  python build.py"""
-import hashlib
 import html
 import json
 import re
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -25,9 +24,8 @@ def build():
     page = index.read_text("utf-8")
     engine = re.search(r"window\.PGEngine = (\(\(\) => \{.*?\n\}\)\(\);)", page, re.S).group(1)
     digits = [x for x in json.loads(re.search(r'"game":(\[\[.*?\]\])', page).group(1)) if x[0].isdigit()]
-    # แผนที่บนเว็บ: tag เปลี่ยนเมื่อไฟล์เปลี่ยน ให้สคริปต์โหลดใหม่ · ไม่มีไฟล์ = ให้เลือกเอง
-    maps = HERE / "maps" / "pangya.pgmap"
-    web = {"url": SITE + "maps/pangya.pgmap", "tag": hashlib.sha256(maps.read_bytes()).hexdigest()[:12]} if maps.exists() else None
+    # แผนที่รายหลุมบนเว็บ (สร้างนอก repo) · ไม่มี = ให้เลือกไฟล์เอง
+    web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
     code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\nconst PGDigits = " + json.dumps(digits, separators=(",", ":")) + ";\n" + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "map.js", "course.js", "panel.js"))
     body = "(() => {\n" + slim(code) + "\n})();"
     link = "javascript:" + quote(CREDIT + body, safe="!*'();:@&=+$,/?[]{}|<>.-_~")

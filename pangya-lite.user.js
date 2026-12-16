@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.3.0
+// @version      2.3.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (() => {
-const PGMapWeb = {"url": "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/pangya.pgmap", "tag": "59188faafd8b"};
+const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
 const K_CURVE = 0.75, K_LIFT = 3, K01 = 0.1, K05 = 0.5, RAD20 = 0.349065847694874, RAD4 = 0.0698131695389748;
@@ -584,7 +584,7 @@ return best;
 };
 return m;
 }
-return { open };
+return { open, load };
 })();
 const PGCourse = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06;
@@ -783,28 +783,39 @@ o.onsuccess = () => { const t = o.result.transaction("map", mode), q = f(t.objec
 const useMap = (map, idx) => { course = PGCourse.track(map, idx, () => draw()); mapNote = ""; };
 const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
 const canLoad = !!gm && !!PGMapWeb;
-const download = say => new Promise((ok, no) => {
-const r = gm({
-method: "GET", url: PGMapWeb.url + "?" + PGMapWeb.tag, responseType: "arraybuffer", anonymous: true, timeout: 120000,
-onprogress: e => { if (e.total > 0 && e.loaded <= e.total) say("กำลังโหลดแผนที่ " + Math.round(e.loaded / e.total * 100) + "%"); },
-onload: e => e.status === 200 && e.response ? ok(e.response) : no(Error("โหลดไม่สำเร็จ")), onerror: no, ontimeout: no, onabort: no
+const request = (path, type) => new Promise((ok, no) => {
+const late = setTimeout(() => no(Error("หมดเวลา")), 30000), bad = () => { clearTimeout(late); no(Error("โหลดไม่สำเร็จ")); };
+const r = gm({ method: "GET", url: PGMapWeb + path, responseType: type, anonymous: true, timeout: 30000, onload: e => { if (e.status !== 200 || !e.response) return bad(); clearTimeout(late); ok(e.response); }, onerror: bad, ontimeout: bad, onabort: bad });
+if (r && r.catch) r.catch(bad);
 });
-if (r && r.catch) r.catch(no);
-});
-async function pickMap(file) {
+async function download(path, type) {
+for (let i = 0; ; i++) try { return await request(path, type); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 1000 + 2000 * i)); }
+}
+const notes = () => {
 const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
-const fail = t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); };
-let buf;
-say(file ? "กำลังเปิดแผนที่" : "กำลังโหลดแผนที่");
-try { buf = file ? await file.arrayBuffer() : await download(say); } catch (e) { fail(file ? "เปิดไฟล์แผนที่ไม่ได้" : "โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); return; }
+return [job, say, t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }];
+};
+async function webMap() {
+const [job, say, fail] = notes();
+say("กำลังโหลดแผนที่");
+try {
+const m = JSON.parse(await download("index.json?" + Date.now().toString(36), "text"));
 if (job !== mapJob) return;
 cfg.noMap = false; save();
+useMap({ holes: m.holes, load: async e => PGMap.load(new Blob([await download(`holes/${m.holes.indexOf(e)}.gz?${m.tag}`, "arraybuffer")])) }, m.pairs);
+draw();
+} catch (e) { fail("โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); }
+}
+async function pickMap(file) {
+const [job, say, fail] = notes();
+say("กำลังเปิดแผนที่");
 try {
-const map = await PGMap.open(new Blob([buf]));
+const buf = await file.arrayBuffer(), map = await PGMap.open(new Blob([buf]));
 const idx = await PGCourse.index(map, p => say("กำลังเตรียมแผนที่ " + Math.round(p * 100) + "%"));
 if (job !== mapJob) return;
+cfg.noMap = false; save();
 useMap(map, idx);
-try { await store("readwrite", t => t.put({ v: 1, buf, idx, tag: file ? null : PGMapWeb.tag }, "file")); } catch (e) { fail("จำไฟล์ไว้ไม่ได้ ครั้งหน้าต้องเลือกใหม่"); }
+try { await store("readwrite", t => t.put({ v: 1, buf, idx }, "file")); } catch (e) { fail("จำไฟล์ไว้ไม่ได้ ครั้งหน้าต้องเลือกใหม่"); }
 } catch (e) { fail("เปิดไฟล์แผนที่ไม่ได้ ต้องเป็นไฟล์ .pgmap"); }
 draw();
 }
@@ -812,14 +823,14 @@ async function savedMap() {
 const job = mapJob;
 try {
 const m = await store("readonly", t => t.get("file"));
-if (m && m.v === 1) {
+if (m && m.v === 1 && !(m.tag && canLoad)) {
 const map = await PGMap.open(new Blob([m.buf]));
-if (job !== mapJob) return;
-useMap(map, m.idx); draw();
-if (!m.tag || !canLoad || m.tag === PGMapWeb.tag) return;
+if (job === mapJob) { useMap(map, m.idx); draw(); }
+return;
 }
+if (m) await store("readwrite", t => t.delete("file"));
 } catch (e) {  }
-if (canLoad && !cfg.noMap && job === mapJob && host.isConnected) pickMap();
+if (canLoad && !cfg.noMap && job === mapJob && host.isConnected) webMap();
 }
 async function dropMap() {
 mapJob++; course = null; mapNote = ""; cfg.noMap = true; save();
@@ -937,7 +948,7 @@ const b = e.target.closest("[data-a]");
 if (!b) return;
 if (b.dataset.a === "close") host.remove();
 else if (b.dataset.a === "map") $("input").click();
-else if (b.dataset.a === "web") pickMap();
+else if (b.dataset.a === "web") webMap();
 else if (b.dataset.a === "unmap") dropMap();
 else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
 else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0 }); own = {}; draw(); }

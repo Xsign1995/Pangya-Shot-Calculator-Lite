@@ -112,7 +112,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
     return { R, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
   }
-  // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
+  // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก หรือสคริปต์โหลดจากเว็บของโปรแกรม · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
   let course = null, mapNote = "", mapJob = 0;
   const store = (mode, f) => new Promise((ok, no) => {
     const o = indexedDB.open(KEY, 1);
@@ -124,29 +124,41 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // หน้าเกมห้ามโหลดจากเว็บอื่น มีแต่ตัวจัดการสคริปต์ที่โหลดไฟล์แผนที่จากเว็บของโปรแกรมได้ (บุ๊กมาร์กต้องเลือกไฟล์เอง)
   const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
   const canLoad = !!gm && !!PGMapWeb;
-  const download = say => new Promise((ok, no) => {
-    const r = gm({
-      method: "GET", url: PGMapWeb.url + "?" + PGMapWeb.tag, responseType: "arraybuffer", anonymous: true, timeout: 120000,
-      onprogress: e => { if (e.total > 0 && e.loaded <= e.total) say("กำลังโหลดแผนที่ " + Math.round(e.loaded / e.total * 100) + "%"); },
-      onload: e => e.status === 200 && e.response ? ok(e.response) : no(Error("โหลดไม่สำเร็จ")), onerror: no, ontimeout: no, onabort: no
-    });
-    if (r && r.catch) r.catch(no);
+  // ขอไฟล์เล็กทีละไฟล์: แอป Userscripts ส่งไฟล์ใหญ่ผ่านข้อความไม่ไหว · พลาดลองใหม่อีก 2 ครั้ง
+  const request = (path, type) => new Promise((ok, no) => {
+    const late = setTimeout(() => no(Error("หมดเวลา")), 30000), bad = () => { clearTimeout(late); no(Error("โหลดไม่สำเร็จ")); };
+    const r = gm({ method: "GET", url: PGMapWeb + path, responseType: type, anonymous: true, timeout: 30000, onload: e => { if (e.status !== 200 || !e.response) return bad(); clearTimeout(late); ok(e.response); }, onerror: bad, ontimeout: bad, onabort: bad });
+    if (r && r.catch) r.catch(bad);
   });
-  // file = ไฟล์ที่ผู้เล่นเลือก หรือไม่ใส่ = โหลดจากเว็บ
-  async function pickMap(file) {
+  async function download(path, type) {
+    for (let i = 0; ; i++) try { return await request(path, type); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 1000 + 2000 * i)); }
+  }
+  const notes = () => {
     const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
-    const fail = t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }; // ข้อความชั่วคราว ไม่บังผลของแผนที่
-    let buf;
-    say(file ? "กำลังเปิดแผนที่" : "กำลังโหลดแผนที่");
-    try { buf = file ? await file.arrayBuffer() : await download(say); } catch (e) { fail(file ? "เปิดไฟล์แผนที่ไม่ได้" : "โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); return; }
-    if (job !== mapJob) return;
-    cfg.noMap = false; save();
+    return [job, say, t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }]; // ข้อความชั่วคราว ไม่บังผลของแผนที่
+  };
+  // แผนที่จากเว็บ: โหลดสารบัญก่อน แล้วโหลดพื้นเฉพาะหลุมที่เล่น
+  async function webMap() {
+    const [job, say, fail] = notes();
+    say("กำลังโหลดแผนที่");
     try {
-      const map = await PGMap.open(new Blob([buf]));
+      const m = JSON.parse(await download("index.json?" + Date.now().toString(36), "text"));
+      if (job !== mapJob) return;
+      cfg.noMap = false; save();
+      useMap({ holes: m.holes, load: async e => PGMap.load(new Blob([await download(`holes/${m.holes.indexOf(e)}.gz?${m.tag}`, "arraybuffer")])) }, m.pairs);
+      draw();
+    } catch (e) { fail("โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); }
+  }
+  async function pickMap(file) {
+    const [job, say, fail] = notes();
+    say("กำลังเปิดแผนที่");
+    try {
+      const buf = await file.arrayBuffer(), map = await PGMap.open(new Blob([buf]));
       const idx = await PGCourse.index(map, p => say("กำลังเตรียมแผนที่ " + Math.round(p * 100) + "%"));
       if (job !== mapJob) return;
+      cfg.noMap = false; save();
       useMap(map, idx);
-      try { await store("readwrite", t => t.put({ v: 1, buf, idx, tag: file ? null : PGMapWeb.tag }, "file")); } catch (e) { fail("จำไฟล์ไว้ไม่ได้ ครั้งหน้าต้องเลือกใหม่"); }
+      try { await store("readwrite", t => t.put({ v: 1, buf, idx }, "file")); } catch (e) { fail("จำไฟล์ไว้ไม่ได้ ครั้งหน้าต้องเลือกใหม่"); }
     } catch (e) { fail("เปิดไฟล์แผนที่ไม่ได้ ต้องเป็นไฟล์ .pgmap"); }
     draw();
   }
@@ -154,14 +166,14 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const job = mapJob;
     try {
       const m = await store("readonly", t => t.get("file"));
-      if (m && m.v === 1) {
+      if (m && m.v === 1 && !(m.tag && canLoad)) { // tag = รุ่นก่อนโหลดจากเว็บทั้งไฟล์ ไม่ใช้แล้ว
         const map = await PGMap.open(new Blob([m.buf]));
-        if (job !== mapJob) return;
-        useMap(map, m.idx); draw();
-        if (!m.tag || !canLoad || m.tag === PGMapWeb.tag) return; // ไฟล์ที่เลือกเองไม่ถูกแทนที่
+        if (job === mapJob) { useMap(map, m.idx); draw(); }
+        return;
       }
+      if (m) await store("readwrite", t => t.delete("file"));
     } catch (e) { /* เปิดไฟล์ที่จำไว้ไม่ได้ โหลดหรือเลือกใหม่ */ }
-    if (canLoad && !cfg.noMap && job === mapJob && host.isConnected) pickMap();
+    if (canLoad && !cfg.noMap && job === mapJob && host.isConnected) webMap();
   }
   async function dropMap() {
     mapJob++; course = null; mapNote = ""; cfg.noMap = true; save(); // ลบแล้วไม่โหลดกลับเอง
@@ -283,7 +295,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
     else if (b.dataset.a === "map") $("input").click();
-    else if (b.dataset.a === "web") pickMap();
+    else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();
     else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
     else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0 }); own = {}; draw(); }

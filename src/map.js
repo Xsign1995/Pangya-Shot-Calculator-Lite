@@ -95,5 +95,5 @@ const PGMap = (() => {
     };
     return m;
   }
-  return { open };
+  return { open, load };
 })();
