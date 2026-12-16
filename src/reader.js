@@ -20,6 +20,11 @@ const PGReader = (() => {
     const left = t.includes("◀"), right = t.includes("▶");
     return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
   }
+  // ป้ายธงอยู่กลางจอ = เล็งตรงธง
+  function facing() {
+    const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = q(".original-hud"), w = c && c.getBoundingClientRect();
+    return !!b && b.width > 0 && !!w && w.width > 0 && Math.abs(b.left + b.width / 2 - w.left - w.width / 2) < 4;
+  }
   function read() {
     const hud = q(".shot-hud"), pin = q(".pin-mark"), arrow = q(".wind .arrow");
     const label = (q("pb-socket.club") || hud || document.body).getAttribute("label") || "";
@@ -30,7 +35,8 @@ const PGReader = (() => {
       game: !!hud,
       turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
       dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
-      ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(),
+      ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), facing: facing(), dial: q(".original-hud"),
+      rng: attrNum("pb-bar", "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
       // เกมเก็บ -1 ถึง 1 · spin + = แบ็กสปิน · curve ของเกม + = โค้งซ้าย
       spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
