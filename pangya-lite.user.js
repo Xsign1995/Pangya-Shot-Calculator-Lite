@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.4.0
+// @version      2.5.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -335,7 +335,14 @@ ps: attrNum("pb-gauge", "ps", 2), pwr: nums.length === 1 && +nums[0] <= 60 ? +nu
 shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
 };
 }
-return { read };
+function sight() {
+const box = e => { const b = e && e.getBoundingClientRect(); return b && b.width > 0 ? b : null; };
+const c = box(q(".original-hud")), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
+if (!c || !p) return null;
+return { x: c.left, y: c.top, w: c.width, h: c.height, pinX: p.left + p.width / 2, pinY: p.top + p.height / 2, markY: m ? m.bottom : null,
+aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
+}
+return { read, sight };
 })();
 const PGLie = (() => {
 const S = 1.8, R = 0.17, TOP = 0.051, HALF = 0.0064, ROWS = 48, CELL = 2 * TOP / ROWS, SIDE = 1.08, COLS = 2 * Math.round(SIDE * R / CELL), GW = 12, GH = 16, THIN = 0.5;
@@ -713,6 +720,43 @@ return { kind: S.hole.ground(p[0], p[2], p[1] + 0.5), carry: flat(S.ball), left:
 }
 return { index, track, land, lie };
 })();
+const PGAim = (() => {
+const RAD = Math.PI / 180, OK = "#3DDC84", TURN = "#F2C14E", DARK = "#0F1D17";
+const FRONT = 1.32;
+function spot(v, deg, off, mem) {
+const mid = v.x + v.w / 2, dx = v.pinX - mid, top = v.pinY - v.y > 0.15 * v.h, sin = Math.sin(off * RAD), u = Math.max(9, v.h / 72);
+if (mem.top !== top) { mem.top = top; mem.s = null; }
+if (Math.abs(dx) >= 20 && Math.abs(dx) < 0.47 * v.w && dx * sin > 0) mem.s = dx / sin;
+const left = deg + off, dir = Math.sign(left), ok = Math.abs(left) <= 0.0501, s = mem.s || (top ? null : FRONT * v.h);
+const y = Math.min(v.y + 0.8 * v.h, Math.max(v.y + 4 * u, top ? v.pinY : v.markY === null ? v.y + v.h / 2 : v.markY));
+if (s === null) return ok ? { kind: "ring", x: mid, y, u, ok, dir } : { kind: "arrow", x: mid + dir * 6 * u, y, u, ok, dir };
+const x = s * Math.sin(left * RAD), edge = v.w / 2 - 3 * u;
+return Math.abs(x) > edge || Math.abs(left) >= 90 ? { kind: "arrow", x: mid + dir * edge, y, u, ok, dir } : { kind: "ring", x: mid + x, y, u, ok, dir };
+}
+function mount(id) {
+const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });
+e.id = id; e.setAttribute("aria-hidden", "true");
+const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
+R.innerHTML = `<style>:host{all:initial;position:fixed;inset:0;z-index:99989;pointer-events:none;overflow:hidden}svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:currentColor}</style>
+<svg><g class="m" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></g></svg>`;
+document.body.appendChild(e);
+const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
+let last = "";
+return {
+remove: () => e.remove(),
+show(p) {
+const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
+if (k === last) return;
+last = k; m.style.display = p ? "" : "none";
+if (!p) return;
+m.style.color = p.ok ? OK : TURN;
+m.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.kind === "arrow" && p.dir < 0 ? -p.u : p.u} ${p.u})`);
+for (const n in part) part[n].style.display = n === p.kind ? "" : "none";
+}
+};
+}
+return { spot, mount };
+})();
 (() => {
 const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
 if (old) { old.remove(); return; }
@@ -721,7 +765,7 @@ let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
 let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -741,7 +785,7 @@ root.innerHTML = `<style>
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
 </style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 const F = [
 ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
@@ -766,7 +810,7 @@ const slope = () => { const m = under(), d = dial(); return m && m.side !== null
 const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
 const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : man.ground; };
 const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
-const aimOff = () => G.aim !== null ? G.aim : wind !== null && G.arrow !== null ? ((G.arrow - wind + 540) % 360 + 360) % 360 - 180 : 0;
+const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
 function watchLie(now) {
 if (!lie || lie.pct !== null && lie.side.length > 8 || now - lie.at < 400 || lie.miss > 40) return;
 const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
@@ -912,9 +956,12 @@ const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(
 if (far) return [`${C.name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
 return L.short ? [`${C.name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${C.name} · ตก${on}`, risky];
 }
+let aimAt = null;
 const n1 = v => String(Math.round(v * 10) / 10);
 function draw() {
-const S = result(), R = S.R, side = R && Math.abs(R.deg) >= 0.005;
+const S = result(), R = S.R;
+aimAt = R && R.pct <= 1 ? R.deg : null;
+const side = R && Math.abs(R.deg) >= 0.005;
 const view = {
 k: G.club || "", pw: R ? R.yards.toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
 l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: S.warn || "", r: [], f: {}
@@ -939,7 +986,7 @@ const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
 for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-[view.g, view.bad, view.c] = mapLine(S); view.map = !!course;
+[view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim;
 const s = JSON.stringify(view);
 if (s === drawn) return;
 drawn = s;
@@ -948,6 +995,7 @@ $(".k").textContent = view.k; $(".l").textContent = view.l; $(".pw").textContent
 $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
 $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
 $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
+$('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
 $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
 $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
 for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
@@ -1004,6 +1052,7 @@ root.addEventListener("click", e => {
 const b = e.target.closest("[data-a]");
 if (!b) return;
 if (b.dataset.a === "close") host.remove();
+else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
 else if (b.dataset.a === "map") $("input").click();
 else if (b.dataset.a === "web") webMap();
 else if (b.dataset.a === "unmap") dropMap();
@@ -1018,6 +1067,12 @@ open(!!cfg.open);
 tick();
 savedMap();
 addEventListener("resize", onSize);
-const timer = setInterval(() => { if (host.isConnected) tick(); else { clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+const mark = PGAim.mount(ID + "-aim"), scale = {};
+const point = () => {
+const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(), off = v && offOf(v);
+mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
+};
+(function follow() { if (host.isConnected) { point(); requestAnimationFrame(follow); } else mark.remove(); })();
+const timer = setInterval(() => { if (host.isConnected) { tick(); point(); } else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
 })();

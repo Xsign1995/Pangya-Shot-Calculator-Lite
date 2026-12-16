@@ -46,8 +46,24 @@ window.runTests = async () => {
   const turn = async (a, s) => { await set(() => { game.aim = a; q(".aim-readout strong").textContent = s; q(".wind .arrow").style.transform = `rotate(${60 + a}deg)`; }); };
   await turn(-10, "10.00° ขวา ▶"); is("หันเล็งขวา ผลเท่าเดิม", close(ui(), base), true);
   await turn(10, "10.00° ◀ ซ้าย"); is("หันเล็งซ้าย ผลเท่าเดิม", close(ui(), base), true);
+  // เป้าเล็ง: จำลองป้ายธงให้ขยับตามมุมที่หันเหมือนกล้องเกม (k = พิกเซลต่อ sin)
+  const aimed = () => { const m = q("#pangya-lite-aim").shadowRoot, g = m.querySelector(".m"), b = [.../translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute("transform") || "") || []]; return { on: g.style.display !== "none", ring: m.querySelector(".ring").style.display !== "none", x: +b[1], y: +b[2], green: g.style.color === "rgb(61, 220, 132)" }; };
+  const need = /ซ้าย/.test(t(".d")) ? -parseFloat(t(".d").slice(5)) : parseFloat(t(".d").slice(4)), mid = innerWidth / 2, pin = q(".pin-distance");
+  const look = async (right, k, y = 40) => { pin.setAttribute("x", mid - k * Math.sin(right * Math.PI / 180)); pin.setAttribute("y", y); await turn(-right, right ? Math.abs(right).toFixed(2) + (right > 0 ? "° ขวา ▶" : "° ◀ ซ้าย") : "เล็งตรงธง"); return aimed(); };
+  const at = (right, k) => mid + k * Math.sin((need - right) * Math.PI / 180), side = Math.sign(need);
+  document.body.insertAdjacentHTML("beforeend", '<span class="landing-label" style="position:fixed;left:50%;top:300px">205y</span>');
+  let A = await look(0, 1000); is("เป้าเล็ง: ยังไม่หัน อยู่ฝั่งที่ต้องหันและเป็นสีเหลือง", [A.on, A.ring, A.green, Math.sign(A.x - mid) === side].join(), "true,true,false,true");
+  A = await look(-3 * side, 1000); is("เป้าเล็ง: วัดสเกลจากป้ายธง", A.x - at(-3 * side, 1000), near(0, 1)); is("เป้าเล็ง: สูงเท่าป้ายระยะบนแนวเล็ง", A.y, near(318, 12));
+  A = await look(need, 1000); is("เป้าเล็ง: หันถูกแล้ว เขียวกลางจอ", [A.ring, A.green, Math.abs(A.x - mid) < 1].join(), "true,true,true");
+  const K = 12000; A = await look(0, K, 350); is("เป้าเล็ง: Top View ยังไม่รู้สเกล เป็นลูกศรบอกทิศ", [A.ring, Math.sign(A.x - mid) === side].join(), "false,true");
+  A = await look(side, K, 350); is("เป้าเล็ง: Top View วัดสเกลใหม่", [A.ring, Math.abs(A.x - at(side, K)) < 8, Math.abs(A.y - 345) < 12].join(), "true,true,true");
+  A = await look(need + 2 * side, K, 350); is("เป้าเล็ง: ธงหลุดจอ ใช้สเกลที่วัดไว้", [A.ring, Math.abs(A.x - at(need + 2 * side, K)) < 8].join(), "true,true");
+  A = await look(-80 * side, 1000); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
+  is("เป้าเล็ง: คลิกทะลุ", getComputedStyle(q("#pangya-lite-aim")).pointerEvents, "none");
+  q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click(); await wait(300); is("เป้าเล็ง: ซ่อนได้", aimed().on, false); q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click();
+  pin.setAttribute("x", "50%"); pin.setAttribute("y", 40); await turn(10, "10.00° ◀ ซ้าย");
   press("ground", -1); await wait(50); is("ปรับพื้นทับได้", ui(), /\|91%\|/);
-  await set(() => { q(".pin-mark").style.display = "none"; }); is("ไม่เห็นธง = ไม่มีตัวเลข", ui(), "รอตาตี");
+  await set(() => { q(".pin-mark").style.display = "none"; }); is("ไม่เห็นธง = ไม่มีตัวเลข", ui(), "รอตาตี"); is("ไม่เห็นธง = ไม่มีเป้า", aimed().on, false);
   await set(() => { q(".pin-mark").style.display = ""; }); is("กลับมาตาเดิม ค่าที่ปรับยังอยู่", ui(), /\|91%\|/);
   await set(() => { game.pct = 75; game.side = -0.02; q(".pin-distance").textContent = "120.00y"; }, 300); is("ช็อตใหม่ รออ่าน", ui(), "กำลังอ่านพื้น");
   await ready(); is("ช็อตใหม่ อ่านพื้นใหม่ทั้งที่หันเล็งอยู่", ui(), /\|75%\|/); is("Break เทียบแนวธง", num("brk"), near(-2.3, 0.3));
@@ -56,7 +72,7 @@ window.runTests = async () => {
   await ready(); is("ใช้ลมตอนเริ่มตา", close(ui(), base), true);
   await set(() => { game.aim = 30; q(".wind .arrow").style.transform = "rotate(90deg)"; }); is("หันเล็งภายหลัง ค่าไม่เปลี่ยน", close(ui(), base), true);
   await set(() => { q(".wind .speed").textContent = "?"; }); is("อ่านลมไม่ได้", ui(), "อ่านลมจากเกมไม่ได้");
-  await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ไม้ไม่ถึง", ui(), /^SW\|ไม่ถึง\|–\|92%\|SW ตีไม่ถึงธง เปลี่ยนเป็น \d[IW]$/);
+  await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ไม้ไม่ถึง", ui(), /^SW\|ไม่ถึง\|–\|92%\|SW ตีไม่ถึงธง เปลี่ยนเป็น \d[IW]$/); is("ตีไม่ถึง = ไม่มีเป้า", aimed().on, false);
   await set(() => { q("pb-socket.club").setAttribute("label", "1W"); q("pb-bar").setAttribute("max", "240"); q("[data-special=spike]").classList.add("chosen"); }); is("Spike ต้องใช้ PS", ui(), /Spike ต้องใช้ Power Shot$/);
   await set(() => { game.aim = 0; game.pct = 100; game.side = 0.03; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = "12.00y"; q(".pin-height").textContent = "0.10 m"; });
   await ready(); is("พัตต์", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|$/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
@@ -83,7 +99,7 @@ window.runTests = async () => {
   await shot(left, up, 60.0004, "9I", 125, -0.08, tip); await ready(); is("หน้าปัดเอียงไม่ตรงแผนที่ เชื่อเกม", row("brk").querySelector("small").textContent + g(), "อ่านจากเกมTEE COURSE 7 · ไม่ทราบตำแหน่งลูก"); is("Break ใช้ค่าจากเกม", num("brk"), near(-9.1, 0.3));
   await shot("80.00", "5.00", 60, "PW", 100); await ready(); is("ความสูงไม่ตรง = ไม่รู้ตำแหน่ง", g(), "TEE COURSE 7 · ไม่ทราบตำแหน่งลูก");
   await shot("400.00", "-3.10", 60, "1W", 240); await ready(); is("ไม่มีไม้ไกลกว่า", ui(), /1W ตีไม่ถึงธง ไม่มีไม้ที่ไกลกว่านี้$/);
-  q("#pangya-lite").remove(); await wait(300);
+  q("#pangya-lite").remove(); await wait(300); is("ปิดแผง เป้าหายด้วย", q("#pangya-lite-aim"), null);
   await new Promise(r => { const s = document.createElement("script"); s.src = "../pangya-lite.user.js?again"; s.onload = r; document.body.append(s); });
   await shot("152.40", "-3.10", 60, "2I", 205); await ready();
   const again = q("#pangya-lite").shadowRoot; is("เปิดใหม่ จำแผนที่ได้", again.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน");

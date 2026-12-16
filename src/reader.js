@@ -45,5 +45,13 @@ const PGReader = (() => {
       shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
     };
   }
-  return { read };
+  // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม: กรอบจอเกม กลางป้ายธง และป้ายสีเขียวบนแนวเล็ง (พิกัดของหน้าต่าง) · ไม่เห็นธง = null
+  function sight() {
+    const box = e => { const b = e && e.getBoundingClientRect(); return b && b.width > 0 ? b : null; };
+    const c = box(q(".original-hud")), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
+    if (!c || !p) return null;
+    return { x: c.left, y: c.top, w: c.width, h: c.height, pinX: p.left + p.width / 2, pinY: p.top + p.height / 2, markY: m ? m.bottom : null,
+      aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
+  }
+  return { read, sight };
 })();

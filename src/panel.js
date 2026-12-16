@@ -8,7 +8,7 @@
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
   const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -29,7 +29,7 @@
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
 </style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
@@ -59,7 +59,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
   const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : man.ground; };
   const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
-  const aimOff = () => G.aim !== null ? G.aim : wind !== null && G.arrow !== null ? ((G.arrow - wind + 540) % 360 + 360) % 360 - 180 : 0;
+  const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
   function watchLie(now) {
     if (!lie || lie.pct !== null && lie.side.length > 8 || now - lie.at < 400 || lie.miss > 40) return;
     const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
@@ -213,9 +213,12 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (far) return [`${C.name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
     return L.short ? [`${C.name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${C.name} · ตก${on}`, risky];
   }
+  let aimAt = null;
   const n1 = v => String(Math.round(v * 10) / 10);
   function draw() {
-    const S = result(), R = S.R, side = R && Math.abs(R.deg) >= 0.005;
+    const S = result(), R = S.R;
+    aimAt = R && R.pct <= 1 ? R.deg : null; // ตีไม่ถึง = ไม่มีเป้า
+    const side = R && Math.abs(R.deg) >= 0.005;
     const view = {
       k: G.club || "", pw: R ? R.yards.toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
       l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: S.warn || "", r: [], f: {}
@@ -240,7 +243,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course;
+    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim;
     const s = JSON.stringify(view);
     if (s === drawn) return;
     drawn = s;
@@ -249,6 +252,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
     $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
     $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
+    $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
     $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
     $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
     for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
@@ -308,6 +312,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const b = e.target.closest("[data-a]");
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
+    else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
     else if (b.dataset.a === "map") $("input").click();
     else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();
@@ -322,5 +327,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   tick();
   savedMap();
   addEventListener("resize", onSize);
-  const timer = setInterval(() => { if (host.isConnected) tick(); else { clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  const mark = PGAim.mount(ID + "-aim"), scale = {};
+  const point = () => {
+    const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(), off = v && offOf(v);
+    mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
+  };
+  (function follow() { if (host.isConnected) { point(); requestAnimationFrame(follow); } else mark.remove(); })(); // ตามกล้องทุกเฟรม
+  const timer = setInterval(() => { if (host.isConnected) { tick(); point(); } else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
