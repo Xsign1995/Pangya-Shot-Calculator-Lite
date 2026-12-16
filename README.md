@@ -1,8 +1,8 @@
-# Pangya Shot Calculator
+# Pangya Shot Calculator Lite
 
 เครื่องคำนวณช็อต Pangya ภาษาไทย ใช้บนมือถือ แท็บเล็ต และคอมพิวเตอร์
 
-เปิดใช้งาน: https://xsign1995.github.io/Pangya-Shot-Calculator/
+เปิดใช้งาน: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
 
 - เลือกหรือวางภาพแคปหน้าจอ เพื่อกรอกระยะ ความสูง ไม้ ระยะไม้ ลม และ Break ให้อัตโนมัติ
 - ภาพอ่านในเครื่องของผู้ใช้ ไม่ส่งออกไปไหน
