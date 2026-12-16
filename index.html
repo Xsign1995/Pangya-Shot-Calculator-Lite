@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pangya Shot Calculator Lite</title>
-<meta name="claude:search" content="Thai-language shot calculator for the golf game Pangya, laid out for phones and tablets. Choose or paste a game screenshot to fill in distance, height, club, club range, wind and break, or type them and turn a large wind dial by hand, to get shot power in percent and yards plus the aim offset in degrees, yards and PB. Shows side and top views of the ball path and keeps a log of test shots.">
+<meta name="claude:search" content="Thai-language shot calculator for the golf game Pangya, laid out for phones and tablets. Choose or paste a game screenshot to fill in distance, height, club, club range, wind and break, or type them and turn a large wind dial by hand, to get shot power in percent and yards plus the aim offset in degrees, yards and PB. Compares topspin, no spin and backspin for the same shot and can allow for roll after landing. Shows side and top views of the ball path and keeps a log of test shots.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@600;800&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -68,7 +68,7 @@ button:disabled{opacity:.45}
 .st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .st button,.in button{padding:0}
 .in{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:6px}.in.one{grid-template-columns:minmax(0,1fr) 56px}
-.in input{text-align:center}
+.in input{text-align:center;padding-inline:4px;-moz-appearance:textfield;appearance:textfield}.in input::-webkit-inner-spin-button,.in input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.in.sp{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.3fr)}.in.sp button{font-size:15px}
 .fs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .fs .w{grid-column:1/-1}
 #lie{display:block;width:84px;height:84px;flex:none}
@@ -100,7 +100,8 @@ button:disabled{opacity:.45}
    <div><label for="shot">ท่าตี</label><select id="shot"><option value="0">ปกติ / Dunk</option><option value="1">Tomahawk</option><option value="2">Spike</option><option value="3">Cobra</option></select></div>
    <div><label for="ps">Power Shot</label><select id="ps"><option value="0">ไม่ใช้</option><option value="1">1 PS (+10y)</option><option value="2">2 PS (+20y)</option><option value="3">ไอเทม (+15y)</option></select></div>
    <div><label for="ground">พื้นที่ลูกอยู่ (%)</label><input id="ground" type="number" step="1" value="100" min="1" max="100"></div>
-   <div><label for="spin">Spin</label><div class="in"><button type="button" data-step="spin,-1" aria-label="ลด spin">−</button><input id="spin" type="number" step="1" value="0"><button type="button" data-step="spin,1" aria-label="เพิ่ม spin">+</button></div></div>
+   <div><label for="roll">เผื่อกลิ้ง (y)</label><div class="in"><button type="button" data-step="roll,-1" aria-label="ลดระยะกลิ้ง">−</button><input id="roll" type="number" step="0.1" value="0"><button type="button" data-step="roll,1" aria-label="เพิ่มระยะกลิ้ง">+</button></div></div>
+   <div class="w"><label for="spin">Spin <span class="mut" id="spinT"></span></label><div class="in sp"><button type="button" data-step="spin,-1">▲ ท็อปสปิน</button><input id="spin" type="number" step="1" min="-30" max="30" value="0"><button type="button" data-step="spin,1">▼ แบ็กสปิน</button></div></div>
    <div class="w lie">
     <svg id="lie" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="39" fill="#f4f7f9" stroke="#26343e" stroke-width="3"/><g id="lieL"><path d="M4 42H80" stroke="#1fae5a" stroke-width="5"/></g><circle cx="42" cy="42" r="6" fill="#1173bd"/></svg>
     <div><label for="brk">Break ลูกเอียง <span class="mut" id="lieT"></span></label><div class="in"><button type="button" data-step="brk,-0.5" aria-label="เอียงซ้าย">−</button><input id="brk" type="number" step="0.5" value="0"><button type="button" data-step="brk,0.5" aria-label="เอียงขวา">+</button></div></div>
@@ -115,6 +116,9 @@ button:disabled{opacity:.45}
 .fig{position:relative;min-height:340px;border-radius:18px;overflow:hidden;background:linear-gradient(light-dark(#bfe8ff,#123044),light-dark(#e3f6ff,#17384d))}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:8px 0}.row b{white-space:nowrap;font-variant-numeric:tabular-nums}
+#cmp{border-top:1px solid var(--line);padding:8px 0}#cmp p{margin:0 0 6px}
+#cmpRows{display:grid;gap:6px}#cmpRows button{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,.9fr);gap:6px;align-items:center;text-align:left;background:var(--bg);color:var(--ink);border:2px solid var(--line);padding:4px 10px;font-size:15px;font-variant-numeric:tabular-nums}
+#cmpRows button[aria-pressed=true]{border-color:var(--blue)}#cmpRows span{font-weight:400}
 @media(max-width:700px){.two{grid-template-columns:1fr}.fig{min-height:300px}}
 </style>
 <div class="two">
@@ -124,7 +128,8 @@ button:disabled{opacity:.45}
   <div class="row"><span>ลูกเบี่ยงถ้าไม่เล็ง</span><b id="drift">–</b></div>
   <div class="row"><span>จุดสูงสุดของลูก</span><b id="apex">–</b></div>
   <div class="row"><span>ตีเต็ม ลูกตกที่ราว</span><b id="full">–</b></div>
-  <p class="note" style="margin:0 0 10px">ผลเล็งให้ลูกตกพื้นครั้งแรกที่ธง ยังไม่รวมเด้งและกลิ้ง</p>
+  <div id="cmp"><p><b>เทียบสปินในช็อตนี้</b> <span class="mut">แตะเพื่อใช้</span></p><div id="cmpRows"></div></div>
+  <p class="note" id="rollT" style="margin:0 0 10px"></p>
   <button id="logBtn" type="button" style="width:100%">บันทึกช็อตนี้ไว้เทียบผลจริง</button>
  </section>
 </div>
@@ -149,7 +154,7 @@ pre{white-space:pre-wrap;font-size:13px;background:var(--bg);padding:10px;border
  <div class="stats" id="charStats"></div>
 </details>
 
-<details class="card" id="logBox"><summary>บันทึกช็อตทดสอบ (<span id="logN">0</span>)</summary>
+<details class="card" id="logBox"><summary><span>บันทึกช็อตทดสอบ (<span id="logN">0</span>)</span></summary>
  <p class="note">บันทึกก่อนตี แล้วกรอกว่าลูกตกพื้นครั้งแรกห่างธงเท่าไร ถ้าคลาดไปทางเดิมทุกครั้ง แปลว่าสูตรต่างจากเกมตรงจุดนั้น กด "คัดลอกทั้งหมด" แล้วส่งมาให้วิเคราะห์ได้</p>
  <div class="scroll"><table><thead><tr><th>ช็อต</th><th>ลม</th><th>คำนวณ</th><th>ยาว+/สั้น− (y)</th><th>ขวา+/ซ้าย− (y)</th><th></th></tr></thead><tbody id="logRows"></tbody></table></div>
  <p class="mut" id="logAvg" style="margin:8px 0"></p>
@@ -353,10 +358,10 @@ window.PGEngine = (() => {
   }
 
   function setup(inp, aim, pctStart) {
-    const c = CLUBS[inp.club], td = typeDist(inp.distance), wr = inp.windDeg * Math.PI / 180;
+    const c = CLUBS[inp.club], td = typeDist(inp.pin || inp.distance), wr = inp.windDeg * Math.PI / 180;
     const o = {
       ex: inp.ex, pwr: inp.pwr, ps: inp.ps, shot: inp.shot, ground: inp.ground || 100,
-      spin: inp.spin / 30, curve: inp.curve / 30, curveMiss: (inp.curveMiss || 0) / 30, aim: aim || 0, pct: pctStart || 1,
+      spin: inp.spin / 30 /* + แบ็กสปิน, − ท็อปสปิน */, curve: inp.curve / 30, curveMiss: (inp.curveMiss || 0) / 30, aim: aim || 0, pct: pctStart || 1,
       windX: -inp.wind * Math.sin(wr), windZ: inp.wind * Math.cos(wr),
       slopeX: -inp.slope * SLOPE_K, slopeZ: inp.slopeFwd || 0, trace: false
     };
@@ -414,7 +419,7 @@ window.PGEngine = (() => {
     };
   }
   // ระยะไม้แบบที่เกมแสดง และระยะที่ลูกตกเมื่อตีเต็มแรงบนพื้นราบไม่มีลม
-  const rangeOf = inp => clubRange(CLUBS[inp.club], typeDist(inp.distance), inp.ex, inp.pwr, inp.ps);
+  const rangeOf = inp => clubRange(CLUBS[inp.club], typeDist(inp.pin || inp.distance), inp.ex, inp.pwr, inp.ps);
   function fullCarry(inp) {
     const { o, st } = setup({ ...inp, wind: 0, slope: 0, slopeFwd: 0, curve: 0 }, 0, 1);
     simulate(st, o, 0, 0);
@@ -720,12 +725,12 @@ else{
 const CHARS=[["Nuri",9,11,6,2,2],["Hana",9,11,6,2,2],["Arthur",11,8,5,5,2],["Cesillia",10,9,6,2,6],["Max",12,10,6,1,1],["Kooh",10,11,4,3,1],["Arin",11,10,9,2,4],["Kaz",12,11,8,3,3],["Lucia",10,11,9,2,3],["Nell",12,11,7,3,2],["Spika",12,11,9,2,3],["NuriR",9,11,6,2,2],["HanaR",9,11,6,2,2],["CesilliaR",10,10,6,2,6]];
 const SHOTN=["ตีปกติ","Tomahawk","Spike","Cobra"];
 const DIRS=["ไปทางธง","ไปทางธง เฉียงขวา","ไปขวา","เข้าหาตัว เฉียงขวา","เข้าหาตัว","เข้าหาตัว เฉียงซ้าย","ไปซ้าย","ไปทางธง เฉียงซ้าย"];
-const LIM={ws:[0,15],spin:[-30,30],curve:[-30,30],brk:[-60,60]};
+const LIM={ws:[0,15],spin:[-30,30],roll:[-50,80],curve:[-30,30],brk:[-60,60]};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("char").innerHTML=CHARS.map((c,i)=>`<option value="${i}">${esc(c[0])}</option>`).join("");
 $("club").innerHTML=E.CLUBS.map((c,i)=>`<option value="${i}">${c.name}</option>`).join("");
 $("ticks").innerHTML=Array.from({length:36},(_,i)=>`<path d="M130 ${i%9?13:8}V${i%9?22:26}" stroke="#26343e" stroke-width="${i%9?2:5}" transform="rotate(${i*10} 130 130)"/>`).join("");
-const ids=["char","pwr","ring","mascot","psCard","card","club","shot","ps","dist","hgt","ground","brk","ws","wd","spin","curve"];
+const ids=["char","pwr","ring","mascot","psCard","card","club","shot","ps","dist","hgt","ground","brk","ws","wd","spin","curve","roll"];
 const KEY="pgcalc3";
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){}
 for(const k of ids)if(saved[k]!=null)$(k).value=saved[k];
@@ -744,6 +749,7 @@ $("rng").addEventListener("change",()=>{
  setRange(num("rng"));
  $("rng").blur();calc();
 });
+$("cmpRows").addEventListener("click",e=>{const b=e.target.closest("[data-spin]");if(b){$("spin").value=b.dataset.spin;queue()}});
 $("rng").addEventListener("keydown",e=>{if(e.key==="Enter")$("rng").blur()});
 
 // ปุ่ม +/-: แตะ = หนึ่งขั้น, กดค้าง = ไล่ต่อเนื่อง
@@ -771,15 +777,15 @@ D.addEventListener("keydown",e=>{const s={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,Ar
 function inputs(){
  return {club:+$("club").value,shot:+$("shot").value,ps:+$("ps").value,pwr:num("pwr"),
   ex:{ring:num("ring"),mascot:num("mascot"),card:num("card"),psCard:num("psCard")},
-  distance:num("dist"),height:num("hgt"),ground:Math.min(100,Math.max(1,num("ground")||100)),
-  wind:Math.max(0,num("ws")),A:ang(),windDeg:-ang(),spin:num("spin"),curve:-num("curve"),slope:-num("brk")};
+  pin:num("dist"),roll:num("roll"),distance:num("dist")-num("roll"),height:num("hgt"),ground:Math.min(100,Math.max(1,num("ground")||100)),
+  wind:Math.max(0,num("ws")),A:ang(),windDeg:-ang(),spin:Math.min(30,Math.max(-30,num("spin"))),curve:-num("curve"),slope:-num("brk")};
 }
 let pending=0,R=null,I=null;
 function queue(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;calc()})}
 function calc(){
  I=inputs();R=null;
  const warn=[];
- if(I.distance<=0)warn.push("ใส่ระยะถึงธงก่อน");
+ if(I.pin<=0)warn.push("ใส่ระยะถึงธงก่อน");else if(I.distance<=0)warn.push("ระยะกลิ้งมากกว่าระยะถึงธง");
  else{R=E.calculate(I);
   if(!R.ok)warn.push(R.overMax?"ไกลเกินไป ไม้นี้ตีไม่ถึง ลองไม้ใหญ่ขึ้นหรือใช้ Power Shot":"ใกล้เกินไปสำหรับไม้นี้ ลองไม้เล็กลง");
   else if(R.pct>1)warn.push("เกิน 100% ตีเต็มก็ไม่ถึง ลองไม้ใหญ่ขึ้นหรือใช้ Power Shot")}
@@ -791,7 +797,7 @@ function calc(){
   set("pct",R.yards.toFixed(1)+"y");set("pctY",(R.pct*100).toFixed(1)+"%");
   
   set("aim",straight?"ตรงธง":side+" "+Math.abs(R.deg).toFixed(2)+"°");
-  set("aimA",straight?"ไม่ต้องเล็งเผื่อ":Math.abs(R.side).toFixed(1)+"y ที่ระยะธง");
+  set("aimA",straight?"ไม่ต้องเล็งเผื่อ":Math.abs(R.side*I.pin/I.distance).toFixed(1)+"y ที่ระยะธง");
   set("pbv",straight?"0":`${Math.abs(p).toFixed(2)} / ${(Math.abs(p)/4).toFixed(2)}`);
   set("drift",Math.abs(R.desvio)<0.05?"ไม่เบี่ยง":`${R.desvio>0?"ขวา":"ซ้าย"} ${Math.abs(R.desvio*1.5).toFixed(1)}y`);
   set("apex",Math.max(...R.path.map(q=>q[1])).toFixed(1)+" m");
@@ -805,6 +811,12 @@ function calc(){
  const b=num("brk"),t=Math.atan(b*0.00875)*180/Math.PI;
  $("lieL").setAttribute("transform",`rotate(${t} 42 42)`);
  set("lieT",b?`เอียงลง${b>0?"ขวา":"ซ้าย"} ≈ ${Math.abs(t).toFixed(1)}°`:"พื้นราบ");
+ const sp=I.spin,sn=v=>v?(v<0?"ท็อป ":"แบ็ก ")+Math.abs(v):"ไม่ใส่สปิน";
+ set("spinT",sp?(sp<0?"สปินหน้า ":"สปินหลัง ")+Math.abs(sp)+(sp<0?" ตกสั้นลง กลิ้งมากขึ้น":" ลอยไกลขึ้น กลิ้งน้อยลง"):"ไม่ใส่");
+ set("rollT",I.roll?`เล็งให้ลูกตกพื้นที่ ${I.distance.toFixed(1)}y แล้ว${I.roll>0?"กลิ้งต่อ":"ดูดกลับ"} ${Math.abs(I.roll)}y ถึงธง`:"เล็งให้ลูกตกพื้นครั้งแรกที่ธง ถ้าจะให้กลิ้งเข้า ใส่ช่องเผื่อกลิ้ง");
+ const n=Math.abs(sp)||5;
+ $("cmpRows").innerHTML=I.distance>0?[-n,0,n].map(v=>{const q=v===sp?R:E.calculate({...I,spin:v}),y=q&&q.ok;
+  return `<button type="button" data-spin="${v}" aria-pressed="${v===sp}">${sn(v)}<b>${y?q.yards.toFixed(1)+"y":q&&q.overMax?"ไม่ถึง":"–"}</b><span>${y?(Math.abs(q.deg)<.005?"ตรง":(q.side<0?"ซ้าย ":"ขวา ")+Math.abs(q.deg).toFixed(2)+"°"):""}</span><span>${y?(q.pct*100).toFixed(1)+"%":""}</span></button>`}).join(""):"";
  draw();
  try{const o={};for(const k of ids)o[k]=$(k).value;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}
 }
@@ -815,16 +827,17 @@ function draw(){
  const pad=16,sideH=H*0.58,topY0=sideH+10,topH=H-topY0-8;
  let g=`<rect x="0" y="${sideH}" width="${W}" height="${H-sideH}" fill="var(--grass)"/>`;
  if(!R||!R.ok){svg.innerHTML=g+`<text x="${W/2}" y="${sideH/2}" text-anchor="middle" font-size="16" fill="var(--mut)">ยังคำนวณไม่ได้</text>`;return}
- const path=R.path,L=I.distance,h=I.height;
+ const path=R.path,L=I.pin,G=I.distance,side=R.side*L/G,h=I.height;
  const maxZ=Math.max(L,...path.map(p=>p[2]))*1.06,maxY=Math.max(h,...path.map(p=>p[1]),5),minY=Math.min(0,h);
  const sx=z=>pad+z/maxZ*(W-pad*2),sy=y=>sideH-14-(y-minY)/(maxY-minY)*(sideH-58);
  const gy=sy(0),py=sy(h),pts=(fy)=>path.map(p=>sx(p[2]).toFixed(1)+","+fy(p).toFixed(1)).join(" ");
- g+=`<path d="M0 ${gy}L${sx(L*.7)} ${gy}Q${sx(L*.85)} ${gy} ${sx(L*.92)} ${(gy+py)/2}T${sx(L)} ${py}L${W} ${py}V${sideH}H0Z" fill="light-dark(#9fdc8f,#2a6a37)"/>`;
+ g+=`<path d="M0 ${gy}L${sx(Math.min(L,G)*.7)} ${gy}Q${sx(Math.min(L,G)*.85)} ${gy} ${sx(Math.min(L,G)*.92)} ${(gy+py)/2}T${sx(Math.min(L,G))} ${py}L${W} ${py}V${sideH}H0Z" fill="light-dark(#9fdc8f,#2a6a37)"/>`;
  g+=`<polyline points="${pts(p=>sy(p[1]))}" fill="none" stroke="light-dark(#1173bd,#fff)" stroke-width="3" stroke-dasharray="7 6"/>`;
  g+=`<path d="M${sx(L)} ${py}v-40" stroke="var(--ink)" stroke-width="2"/><path d="M${sx(L)} ${py-40}l-18 6l18 6z" fill="#e5484d"/><circle cx="${sx(0)}" cy="${gy-5}" r="5" fill="#fff" stroke="#0e2433"/>`;
  g+=`<text x="${pad}" y="24" font-size="14" font-weight="600" fill="var(--ink)">ด้านข้าง ${L}y</text>`;
- const lat=Math.max(4,Math.abs(R.side)*1.3,...path.map(p=>Math.abs(p[0])*1.1)),ly=x=>topY0+topH/2+x/lat*(topH/2-10);
- g+=`<path d="M${sx(0)} ${ly(0)}L${sx(L)} ${ly(R.side)}" stroke="var(--acc)" stroke-width="3" stroke-dasharray="4 5"/><circle cx="${sx(L)}" cy="${ly(R.side)}" r="8" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
+ if(I.roll)g+=`<path d="M${sx(G)} ${py-3}H${sx(L)}" stroke="var(--acc)" stroke-width="5"/>`;
+ const lat=Math.max(4,Math.abs(side)*1.3,...path.map(p=>Math.abs(p[0])*1.1)),ly=x=>topY0+topH/2+x/lat*(topH/2-10);
+ g+=`<path d="M${sx(0)} ${ly(0)}L${sx(L)} ${ly(side)}" stroke="var(--acc)" stroke-width="3" stroke-dasharray="4 5"/><circle cx="${sx(L)}" cy="${ly(side)}" r="8" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
  g+=`<polyline points="${pts(p=>ly(-p[0]))}" fill="none" stroke="#fff" stroke-width="3"/><circle cx="${sx(L)}" cy="${ly(0)}" r="5" fill="#0e2433"/><circle cx="${sx(0)}" cy="${ly(0)}" r="6" fill="#fff" stroke="#0e2433"/>`;
  g+=`<text x="${pad}" y="${H-12}" font-size="14" font-weight="600" fill="light-dark(#0e2433,#fff)">มุมบน (เหลือง = จุดเล็ง, ขยายแนวข้าง)</text>`;
  svg.innerHTML=g;
@@ -834,14 +847,14 @@ const ro=new ResizeObserver(draw);ro.observe(svg);
 function saveLog(){try{localStorage.setItem(KEY+"log",JSON.stringify(log))}catch(e){}}
 function renderLog(){
  $("logN").textContent=log.length;
- $("logRows").innerHTML=log.map((s,i)=>`<tr><td>${esc(s.club)} ${esc(s.shot)} ${esc(s.dist)}y</td><td>${esc(s.wind)}m ${esc(s.A)}°</td><td>${esc(s.pct)}% ${esc(s.aim)}</td>
+ $("logRows").innerHTML=log.map((s,i)=>`<tr><td>${esc(s.club)} ${esc(s.shot)} ${esc(s.dist)}y${+s.spin?" "+(s.spin<0?"ท็อป ":"แบ็ก ")+Math.abs(+s.spin):""}${+s.roll?" กลิ้ง "+esc(s.roll):""}</td><td>${esc(s.wind)}m ${esc(s.A)}°</td><td>${esc(s.pct)}% ${esc(s.aim)}</td>
  <td><input data-i="${i}" data-k="long" type="number" step="0.1" value="${esc(s.long??"")}" aria-label="ยาวหรือสั้น"></td>
  <td><input data-i="${i}" data-k="side" type="number" step="0.1" value="${esc(s.side??"")}" aria-label="ซ้ายหรือขวา"></td>
  <td><button type="button" class="ghost" data-del="${i}">ลบ</button></td></tr>`).join("");
  renderAvg();
 }
 function renderAvg(){
- const avg=k=>{const v=log.map(s=>parseFloat(s[k])).filter(isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+ const avg=k=>{const v=log.map(s=>parseFloat(s[k])+(k==="long"&&+s.roll||0)).filter(isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
  const a=avg("long"),s=avg("side"),t=[];
  if(a!=null)t.push((a>0?"ยาวเกิน ":"สั้นไป ")+Math.abs(a).toFixed(1)+"y");
  if(s!=null)t.push((s>0?"ไปขวา ":"ไปซ้าย ")+Math.abs(s).toFixed(1)+"y");
@@ -849,7 +862,7 @@ function renderAvg(){
 }
 $("logBtn").addEventListener("click",()=>{
  if(!R||!R.ok)return;const c=CHARS[+$("char").value];
- log.push({char:c?c[0]:"",pwr:I.pwr,club:E.CLUBS[I.club].name,shot:SHOTN[I.shot],ps:I.ps,dist:I.distance,hgt:I.height,ground:I.ground,wind:I.wind,A:I.A,spin:I.spin,curve:-I.curve,brk:-I.slope,
+ log.push({char:c?c[0]:"",pwr:I.pwr,club:E.CLUBS[I.club].name,shot:SHOTN[I.shot],ps:I.ps,dist:I.pin,roll:I.roll,hgt:I.height,ground:I.ground,wind:I.wind,A:I.A,spin:I.spin,curve:-I.curve,brk:-I.slope,
   ex:I.ex,range:R.range,pct:(R.pct*100).toFixed(1),aim:Math.abs(R.pb)<0.05?"ตรง":(R.pb<0?"ซ้าย ":"ขวา ")+Math.abs(R.side).toFixed(1)+"y",long:"",side:""});
  saveLog();renderLog();$("logBox").open=true;
 });
@@ -895,7 +908,7 @@ async function readShot(blob){
    b.addEventListener("click",()=>{$(k).focus();$(k).scrollIntoView({block:"center"})});
    $("chips").append(b);
   }
-  say(`อ่านได้ ${n} จาก ${FIELDS.length} ค่า`+(miss.length?" • กรอกเอง: "+miss.join(", "):"")+(chk.length?" • ช่วยตรวจ: "+chk.join(", "):"")+" • พื้นที่ลูกอยู่, Spin, Curve, ท่าตี และ Power Shot ยังเป็นค่าเดิม");
+  say(`อ่านได้ ${n} จาก ${FIELDS.length} ค่า`+(miss.length?" • กรอกเอง: "+miss.join(", "):"")+(chk.length?" • ช่วยตรวจ: "+chk.join(", "):"")+" • พื้นที่ลูกอยู่, Spin, เผื่อกลิ้ง, Curve, ท่าตี และ Power Shot ยังเป็นค่าเดิม");
  }catch(e){say("เปิดภาพนี้ไม่ได้ ลองเลือกภาพ PNG หรือ JPEG")}
  finally{busy=false}
 }
