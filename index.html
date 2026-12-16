@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pangya Shot Calculator</title>
+<meta name="claude:search" content="Thai-language shot calculator for the golf game Pangya, laid out for phones and tablets. Choose or paste a game screenshot to fill in distance, height, club, club range, wind and break, or type them and turn a large wind dial by hand, to get shot power in percent and yards plus the aim offset in degrees, yards and PB. Shows side and top views of the ball path and keeps a log of test shots.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@600;800&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e3f4ff,#0d1a24);--card:light-dark(#fff,#13283a);--ink:light-dark(#0e2433,#e6f4ff);--mut:light-dark(#4a6576,#93b2c6);--line:light-dark(#c9e2f0,#27485e);--sky:#8fd3ff;--acc:#ffcc29;--grass:light-dark(#5cbf5a,#2f7d3c);--warn:light-dark(#b3261e,#ff8a80);--blue:light-dark(#1173bd,#1b7fc9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:130px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding:0 max(3vw,14px) 40px;max-width:1240px;margin:auto}
+h1{font:800 26px/1.1 "Baloo Thambi 2","IBM Plex Sans Thai",sans-serif;margin:14px 0 10px}
+h2{font:600 18px/1.3 "IBM Plex Sans Thai",sans-serif;margin:0 0 10px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px}
+.mut,.note{color:var(--mut);font-size:14px;margin:0}
+label{display:block;font-weight:600;margin:0 0 5px}
+input,select{width:100%;font:600 18px/1.2 "IBM Plex Sans Thai",system-ui,sans-serif;padding:8px 10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:48px}
+button{font:600 16px/1.2 "IBM Plex Sans Thai",system-ui,sans-serif;min-height:48px;padding:0 14px;border-radius:10px;border:0;background:var(--blue);color:#fff;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+button:disabled{opacity:.45}
+:is(input,select,button,summary,svg):focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+</style></head><body><div class="band">
+<h1>Pangya Shot Calculator</h1>
+
+<style>
+#res{position:sticky;top:8px;z-index:5;background:#0e3f66;color:#fff;border-radius:18px;padding:12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;box-shadow:0 6px 18px #0004}
+#res .k{font-size:15px;color:#cfe9fb}
+#res .v{font:800 clamp(30px,6.4vw,50px)/1 "Baloo Thambi 2","IBM Plex Sans Thai",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#res .s{font-size:15px;color:#cfe9fb;font-variant-numeric:tabular-nums}
+@media(max-height:520px){#res{padding:6px 14px}#res>div:not(#warn){display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}#res .v{font-size:26px}#res .k,#res .s{font-size:13px}#dial{max-width:210px}}
+#warn{grid-column:1/-1;font-weight:600;color:#ffd9a8}#warn:empty{display:none}
+</style>
+<div id="res" aria-live="polite">
+ <div><div class="k">แรง (ตั้ง Callipers)</div><div class="v" id="pct">–</div><div class="s" id="pctY"></div></div>
+ <div><div class="k">เล็งจากธงไปทาง</div><div class="v" id="aim">–</div><div class="s" id="aimA"></div></div>
+ <div id="warn"></div>
+</div>
+
+<style>
+#shotBox{margin-top:14px}
+.get{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px}
+.pick{position:relative;display:flex;align-items:center;justify-content:center;margin:0;min-height:56px;border-radius:10px;background:var(--acc);color:#2b2200;font-size:18px;text-align:center;cursor:pointer}
+.pick input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}.pick:focus-within{outline:3px solid var(--sky);outline-offset:2px}
+#paste{min-height:56px;border:2px dashed var(--mut);border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px 8px;color:var(--mut);font-size:15px;caret-color:transparent;-webkit-user-select:text;user-select:text}
+#paste:focus{outline:3px solid var(--sky);outline-offset:2px}
+#shotBox.over{border-color:var(--acc)}
+#readMsg{margin:10px 0 0;font-weight:600}#readMsg:empty{display:none}
+#chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:10px}#chips:empty{display:none}
+#chips button{background:var(--bg);color:var(--ink);border:2px solid var(--line);padding:6px;display:grid;gap:4px;justify-items:center;align-content:start;font-size:14px}
+#chips canvas{display:block;max-width:100%;height:44px;object-fit:contain;border-radius:6px}
+#chips b{font-size:18px;font-variant-numeric:tabular-nums}#chips .chk{border-color:var(--warn)}#chips i{font-style:normal;color:var(--warn)}
+#undo{margin-top:10px}
+</style>
+<section class="card" id="shotBox"><h2>กรอกค่าจากภาพแคปหน้าจอ</h2>
+ <div class="get"><label class="pick">เลือกภาพแคปหน้าจอ<input id="file" type="file" accept="image/*"></label>
+ <div id="paste" contenteditable="true" role="textbox" aria-label="วางภาพแคปหน้าจอ" inputmode="none" spellcheck="false">แตะค้างตรงนี้ แล้วกดวาง</div></div>
+ <p id="readMsg" role="status"></p><div id="chips"></div>
+ <button id="undo" type="button" class="ghost" hidden>ย้อนกลับค่าก่อนอ่านภาพ</button>
+ <p class="note" style="margin-top:10px">แคปตอนเล็งตรงพิน โดยให้เห็นระยะแดง ความสูง ป้ายไม้ และหน้าปัดลม ภาพอ่านในเครื่องนี้ ไม่ส่งออกไปไหน</p>
+</section>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;margin-top:14px}
+#dial{display:block;width:min(100%,300px);margin:0 auto;touch-action:none;cursor:grab}
+.wv{display:flex;justify-content:center;gap:10px;align-items:baseline;margin:6px 0 10px;text-align:center;flex-wrap:wrap}
+.wv b{font:800 32px/1 "Baloo Thambi 2",sans-serif;font-variant-numeric:tabular-nums}
+.st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.st button,.in button{padding:0}
+.in{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:6px}.in.one{grid-template-columns:minmax(0,1fr) 56px}
+.in input{text-align:center}
+.fs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fs .w{grid-column:1/-1}
+#lie{display:block;width:84px;height:84px;flex:none}
+.lie{display:flex;gap:12px;align-items:center}.lie>div{flex:1}
+@media(max-width:700px){.main{grid-template-columns:1fr}}
+@media(max-width:380px){.fs{gap:10px}.in{grid-template-columns:40px minmax(0,1fr) 40px}}
+</style>
+<div class="main">
+ <section class="card"><h2>ลม: หมุนลูกศรให้เหมือนในเกม</h2>
+  <svg id="dial" viewBox="0 0 260 260" role="slider" tabindex="0" aria-label="ทิศที่ลมพัดไป" aria-valuemin="0" aria-valuemax="359">
+   <circle cx="130" cy="130" r="126" fill="#dfe5e9" stroke="#26343e" stroke-width="3"/><circle cx="130" cy="130" r="101" fill="#1d4159" stroke="#26343e" stroke-width="3"/>
+   <g id="ticks"></g>
+   <g id="arrow"><path d="M130 48 L178 108 L155 108 L155 196 L105 196 L105 108 L82 108Z" fill="#4da9ea" stroke="#bfe4ff" stroke-width="2" stroke-linejoin="round"/></g>
+  </svg>
+  <div class="wv"><b id="wdv">0°</b><span id="wname"></span></div>
+  <div class="st"><button type="button" data-step="wd,-10">−10°</button><button type="button" data-step="wd,-1">−1°</button><button type="button" data-step="wd,1">+1°</button><button type="button" data-step="wd,10">+10°</button></div>
+  <div class="fs" style="margin-top:12px">
+   <div><label for="ws">ความแรงลม (m)</label><div class="in"><button type="button" data-step="ws,-1" aria-label="ลดลม">−</button><input id="ws" type="number" min="0" max="15" step="1" value="0"><button type="button" data-step="ws,1" aria-label="เพิ่มลม">+</button></div></div>
+   <div><label for="wd">พิมพ์องศาเอง</label><input id="wd" type="number" min="0" max="359" step="1" value="0"></div>
+  </div>
+ </section>
+
+ <section class="card"><h2>ค่าบนหน้าจอเกม</h2>
+  <div class="fs">
+   <div><label for="dist">ระยะถึงธง (y)</label><input id="dist" type="number" step="0.01" value="230"></div>
+   <div><label for="hgt">ความสูงธง (m)</label><div class="in one"><input id="hgt" type="number" step="0.01" value="0"><button type="button" class="ghost" id="neg" aria-label="สลับบวกลบ">+/−</button></div></div>
+   <div><label for="club">ไม้</label><select id="club"></select></div>
+   <div><label for="rng">ระยะไม้ที่เกมแสดง (y)</label><input id="rng" type="number" step="1" min="30" max="450"></div>
+   <div><label for="shot">ท่าตี</label><select id="shot"><option value="0">ปกติ / Dunk</option><option value="1">Tomahawk</option><option value="2">Spike</option><option value="3">Cobra</option></select></div>
+   <div><label for="ps">Power Shot</label><select id="ps"><option value="0">ไม่ใช้</option><option value="1">1 PS (+10y)</option><option value="2">2 PS (+20y)</option><option value="3">ไอเทม (+15y)</option></select></div>
+   <div><label for="ground">พื้นที่ลูกอยู่ (%)</label><input id="ground" type="number" step="1" value="100" min="1" max="100"></div>
+   <div><label for="spin">Spin</label><div class="in"><button type="button" data-step="spin,-1" aria-label="ลด spin">−</button><input id="spin" type="number" step="1" value="0"><button type="button" data-step="spin,1" aria-label="เพิ่ม spin">+</button></div></div>
+   <div class="w lie">
+    <svg id="lie" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="39" fill="#f4f7f9" stroke="#26343e" stroke-width="3"/><g id="lieL"><path d="M4 42H80" stroke="#1fae5a" stroke-width="5"/></g><circle cx="42" cy="42" r="6" fill="#1173bd"/></svg>
+    <div><label for="brk">Break ลูกเอียง <span class="mut" id="lieT"></span></label><div class="in"><button type="button" data-step="brk,-0.5" aria-label="เอียงซ้าย">−</button><input id="brk" type="number" step="0.5" value="0"><button type="button" data-step="brk,0.5" aria-label="เอียงขวา">+</button></div></div>
+   </div>
+   <div class="w"><label for="curve">Curve <span class="mut">+ โค้งขวา / − โค้งซ้าย</span></label><div class="in"><button type="button" data-step="curve,-1" aria-label="โค้งซ้าย">−</button><input id="curve" type="number" step="1" value="0"><button type="button" data-step="curve,1" aria-label="โค้งขวา">+</button></div></div>
+  </div>
+ </section>
+</div>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.fig{position:relative;min-height:340px;border-radius:18px;overflow:hidden;background:linear-gradient(light-dark(#bfe8ff,#123044),light-dark(#e3f6ff,#17384d))}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:8px 0}.row b{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.two{grid-template-columns:1fr}.fig{min-height:300px}}
+</style>
+<div class="two">
+ <div class="fig"><svg id="fw" role="img" aria-label="วิถีลูกด้านข้างและมุมบน"></svg></div>
+ <section class="card"><h2>รายละเอียดช็อต</h2>
+  <div class="row"><span>จุดเล็ง PB / PBA</span><b id="pbv">–</b></div>
+  <div class="row"><span>ลูกเบี่ยงถ้าไม่เล็ง</span><b id="drift">–</b></div>
+  <div class="row"><span>จุดสูงสุดของลูก</span><b id="apex">–</b></div>
+  <div class="row"><span>ตีเต็ม ลูกตกที่ราว</span><b id="full">–</b></div>
+  <p class="note" style="margin:0 0 10px">ผลเล็งให้ลูกตกพื้นครั้งแรกที่ธง ยังไม่รวมเด้งและกลิ้ง</p>
+  <button id="logBtn" type="button" style="width:100%">บันทึกช็อตนี้ไว้เทียบผลจริง</button>
+ </section>
+</div>
+
+<style>
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;justify-content:space-between}summary::after{content:"";width:9px;height:9px;border:solid var(--mut);border-width:0 3px 3px 0;transform:rotate(45deg)}details[open]>summary::after{transform:rotate(225deg)}
+.gear{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:8px}
+.stats{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.stats span{background:var(--bg);border-radius:8px;padding:2px 8px;font-size:14px;white-space:nowrap}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}td input{width:88px;min-height:44px;font-size:16px}
+pre{white-space:pre-wrap;font-size:13px;background:var(--bg);padding:10px;border-radius:10px}
+</style>
+<details class="card" id="gearBox"><summary>ตัวละครและอุปกรณ์</summary>
+ <p class="note">ถ้ากรอก "ระยะไม้ที่เกมแสดง" แล้ว ช่อง +y แหวน/ชุด จะปรับให้เอง ไม้อื่นจะคิดระยะตามค่านี้ด้วย</p>
+ <div class="gear">
+  <div><label for="char">ตัวละคร</label><select id="char"></select></div>
+  <div><label for="pwr">Power รวม</label><input id="pwr" type="number" step="1" value="9"></div>
+  <div><label for="ring">แหวน/ชุด (+y)</label><input id="ring" type="number" step="1" value="0"></div>
+  <div><label for="mascot">มาสคอต (+y)</label><input id="mascot" type="number" step="1" value="0"></div>
+  <div><label for="card">การ์ด (+y)</label><input id="card" type="number" step="1" value="0"></div>
+  <div><label for="psCard">การ์ด PS (+y)</label><input id="psCard" type="number" step="1" value="0"></div>
+ </div>
+ <div class="stats" id="charStats"></div>
+</details>
+
+<details class="card" id="logBox"><summary>บันทึกช็อตทดสอบ (<span id="logN">0</span>)</summary>
+ <p class="note">บันทึกก่อนตี แล้วกรอกว่าลูกตกพื้นครั้งแรกห่างธงเท่าไร ถ้าคลาดไปทางเดิมทุกครั้ง แปลว่าสูตรต่างจากเกมตรงจุดนั้น กด "คัดลอกทั้งหมด" แล้วส่งมาให้วิเคราะห์ได้</p>
+ <div class="scroll"><table><thead><tr><th>ช็อต</th><th>ลม</th><th>คำนวณ</th><th>ยาว+/สั้น− (y)</th><th>ขวา+/ซ้าย− (y)</th><th></th></tr></thead><tbody id="logRows"></tbody></table></div>
+ <p class="mut" id="logAvg" style="margin:8px 0"></p>
+ <button id="copyLog" type="button">คัดลอกทั้งหมด</button> <button id="clearLog" type="button" class="ghost">ล้างบันทึก</button> <span class="note" id="copyMsg"></span>
+</details>
+
+<details class="card"><summary>ที่มาของสูตรและใบอนุญาต</summary>
+ <p>สูตรแปลงจาก <code>pgengine.py</code> (16 ธ.ค. 2026) ซึ่งดัดแปลงจาก <code>smart_calculator.js</code> ในโปรเจกต์ <a href="https://github.com/Acrisio-Filho/SuperSS-Dev">SuperSS-Dev</a> ของ Acrisio Fragoso Vieira Filho ยังไม่รวมโซนลมพิเศษ และยังไม่ได้ยืนยันกับเซิร์ฟเวอร์ทุกจุด</p>
+<pre>MIT License
+
+Copyright (c) 2021 Acrisio Fragoso Vieira Filho
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+</details>
+<p class="note" style="margin-top:14px">หน้านี้อ่านเฉพาะภาพที่เลือกหรือวางเอง ไม่ได้เชื่อมกับตัวเกม ค่าที่กรอกจำไว้ในเบราว์เซอร์นี้เท่านั้น</p>
+</div>
+<script>
+/* Pangya shot physics: JavaScript port of the user's pgengine.py (wind zones not ported).
+   Adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
+   (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021.
+   ชื่อฟังก์ชันและลำดับขั้นตรงกับ pgengine.py เพื่อให้ไล่แก้ตามกันได้ง่าย */
+window.PGEngine = (() => {
+  const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
+  const K_CURVE = 0.75, K_LIFT = 3, K01 = 0.1, K05 = 0.5, RAD20 = 0.349065847694874, RAD4 = 0.0698131695389748;
+  const SPIKE_WIND = 0.01, SLOPE_K = 0.00875, SLOPE_SPIKE = 0.15, YARDS_TO_PB = 0.2167;
+  const SECANT_N = 12, SECANT_ILL = 40, SECANT_STEP = 0.002, SECANT_OK = 1.05;
+  const SHOT = { DUNK: 0, TOMAHAWK: 1, SPIKE: 2, COBRA: 3 }, WOOD = 0, IRON = 1, PW = 2;
+  // name, type, rotation_spin, rotation_curve, power_factor, degree, power_base
+  const CLUBS = [
+    ["1W", WOOD, .55, 1.61, 236, 10, 230], ["2W", WOOD, .50, 1.41, 204, 13, 210], ["3W", WOOD, .45, 1.26, 176, 16, 190],
+    ["2I", IRON, .45, 1.07, 161, 20, 180], ["3I", IRON, .45, .95, 149, 24, 170], ["4I", IRON, .45, .83, 139, 28, 160],
+    ["5I", IRON, .45, .73, 131, 32, 150], ["6I", IRON, .41, .67, 124, 36, 140], ["7I", IRON, .36, .61, 118, 40, 130],
+    ["8I", IRON, .30, .57, 114, 44, 120], ["9I", IRON, .25, .53, 110, 48, 110], ["PW", PW, .18, .49, 107, 52, 100],
+    ["SW", PW, .17, .42, 93, 56, 80]
+  ].map(([name, type, rs, rc, pf, deg, pb]) => ({ name, type, rs, rc, pf, deg, pb }));
+  const COBRA_PM = { 230: 74, 210: 76, 190: 80 };
+  const SPIKE_P = { 230: [344, 112, 21.5, -8], 210: [306, 105, 20.5, -10.3], 190: [273, 100, 20.2, -10.8] };
+  const psBonus = ps => ({ 1: 10, 2: 20, 3: 15 })[ps] || 0;
+  const typeDist = d => d >= 58 ? 4 : d < 10 ? 0 : d < 15 ? 1 : d < 28 ? 2 : 3;
+  const extraTotal = (ex, ps) => ex.ring + ex.mascot + ex.card + (ps ? ex.psCard : 0);
+
+  function clubPower(c, td, ex, pwr, ps, spin) {
+    const ext = extraTotal(ex, ps), f = psBonus(ps);
+    if (c.type === WOOD) return ((ext + f + (pwr - 15) * 2) * 1.5 / c.pb + 1) * c.pf;
+    if (c.type === IRON) return (f / c.pb + 1) * c.pf + ext * c.pf * 1.3 / c.pb;
+    const byDeg = 0.5 + (0.5 * (c.deg * Math.PI / 180 + spin * RAD4)) / (56 / 180 * Math.PI);
+    if (td <= 2) return byDeg * (52 + (ps ? 28 : 0)) + ext * c.pf / c.pb;
+    if (td === 3) return byDeg * (80 + (ps ? 18 : 0)) + ext * c.pf / c.pb;
+    return (f / c.pb + 1) * c.pf + ext * c.pf / c.pb;
+  }
+  function clubRotation(ex, pwr, ps) {
+    let p = (ex.ring + ex.mascot + ex.card) / 2 + (pwr - 15);
+    if (ps) p += ex.psCard / 2;
+    return p / 170 + 1.5;
+  }
+  function clubRange(c, td, ex, pwr, ps) {
+    const ext = extraTotal(ex, ps);
+    if (c.type === PW && td <= 2) return 30 + (ps ? 30 : 0) + ext;
+    if (c.type === PW && td === 3) return 60 + (ps ? 20 : 0) + ext;
+    return c.pb + ext + psBonus(ps) + (c.type === WOOD ? (pwr - 15) * 2 : 0);
+  }
+
+  function simulate(st, o, targetY, distScale) {
+    const c = st.club, shot = o.shot, isSpike = shot === SHOT.SPIKE, isCobra = shot === SHOT.COBRA, td4 = st.td === 4;
+    const pf = clubPower(c, st.td, o.ex, o.pwr, o.ps, o.spin), rangeShot = clubRange(c, st.td, o.ex, o.pwr, o.ps);
+    const ps = Math.sqrt(o.pct);
+    let pwr = pf * ps;
+    if (shot === SHOT.TOMAHAWK || isSpike) pwr *= 1.3;
+    pwr *= Math.sqrt(o.ground * 0.01);
+    const pfShot = pwr, yaw = o.aim - o.curve * RAD20, spin = o.spin;
+    let curve = o.curve + o.curveMiss;
+    const pitch = c.deg * Math.PI / 180 + (td4 ? 0 : spin * RAD4);
+    // พื้นเอียงที่ลูกฉายบนทิศที่เล็ง (Spike ได้ผลน้อยกว่า)
+    curve -= (o.slopeX * Math.cos(o.aim) + o.slopeZ * Math.sin(o.aim)) * (isSpike ? SLOPE_SPIKE : K05);
+    pwr *= Math.abs(curve) * 0.1 + 1;
+    const ay = Math.sin(pitch) * pwr, az = Math.cos(pitch) * pwr;
+    let vx = -Math.sin(yaw) * az, vy = ay, vz = Math.cos(yaw) * az;
+    const rotC = curve * o.pct;
+    let rotS = td4 ? clubRotation(o.ex, o.pwr, o.ps) * o.pct * o.pct : 0;
+    let px = 0, py = 0, pz = 0, count = 0, apex = -1, spikeInit = -1, spikeMed = -1, cobraInit = -1;
+    const wk = isSpike ? SPIKE_WIND : STEP, gm = GRAV * MASS, rsk = c.rs * K_LIFT, kc = K_CURVE * rotC * c.rc, km = 1 / MASS;
+    const path = [];
+    const unit = () => {
+      const L = Math.sqrt(vx * vx + vy * vy + vz * vz), k = L ? 1 / L : 0;
+      vx *= k; vy *= k; vz *= k;
+    };
+    const mul = k => { vx *= k; vy *= k; vz *= k; };
+    let n = 0, final = null;
+    for (;;) {
+      const back = [px, py, pz, vx, vy, vz, count, apex];
+      if (!(isSpike && apex >= 0 && apex + 60 > count)) {
+        let fx = 0, fy = 0, fz = 0;
+        if (rotC !== 0) {
+          let bx = -vz, bz = vx;
+          const L = Math.sqrt(bx * bx + bz * bz), k = L ? 1 / L : 0;
+          bx *= k; bz *= k;
+          if (cobraInit < 0 || spikeInit < 0) { bx *= kc; bz *= kc; }
+          fx = bx; fz = bz;
+        }
+        if (isSpike && spikeInit < 0) fx = fy = fz = 0;
+        else if (!(isCobra && cobraInit < 0)) {
+          fx += o.windX * wk; fz += o.windZ * wk;
+          fy -= gm;
+          if (rotS !== 0) fy += rsk * rotS;
+          const m = Math.sqrt(vx * vx + vy * vy + vz * vz) * MAGNUS;
+          fx -= vx * m; fy -= vy * m; fz -= vz * m;
+        }
+        vx += fx * km * STEP; vy += fy * km * STEP; vz += fz * km * STEP;
+        const d = final !== null ? final : STEP;
+        px += vx * d; py += vy * d; pz += vz * d;
+      }
+      if (isCobra && cobraInit < 0) {
+        if (count === 0) { vy = 0; unit(); mul(pfShot); }
+        if (Math.hypot(px, pz) > (rangeShot * ps - 100) * 3.2) {
+          cobraInit = count; unit(); mul(c.type === WOOD ? COBRA_PM[c.pb] || 0 : 0); mul(ps); rotS = 2.5;
+        }
+      } else {
+        if (spikeInit < 0 && cobraInit < 0 && td4) rotS -= (K05 - spin * K01) * STEP;
+        else if ((isSpike && spikeInit >= 0) || (isCobra && cobraInit >= 0)) rotS -= STEP;
+        if (isSpike && count === 0) {
+          vy = 0; unit(); mul(pfShot); unit(); mul(72.5); mul(ps * 2);
+          rotS = 3.1; spikeInit = count;
+        }
+        if (isSpike && apex >= 0 && apex + 60 < count && spikeMed < 0) {
+          spikeMed = count;
+          const P = c.type === WOOD && SPIKE_P[c.pb];
+          if (P) vy = P[3] - (pf * ps < P[0] ? P[0] - pf * ps : 0) / P[1] * P[2];
+          mul(ps * 7); rotS = spin;
+        }
+      }
+      if (vy < 0 && apex < 0) apex = count;
+      count++;
+      if (final !== null) break;
+      if (o.trace && n % 3 === 0) path.push([px, py, pz]);
+      const more = (py > targetY || apex === -1) && n < 3000;
+      n++;
+      if (!more) {
+        const dy = py - back[1];
+        final = STEP * (dy !== 0 ? Math.abs((targetY - back[1]) / dy) : 1);
+        [px, py, pz, vx, vy, vz, count, apex] = back;
+      }
+    }
+    if (o.trace) path.push([px, py, pz]);
+    st.x = px; st.z = pz; st.path = path;
+    const miss = distScale - pz;
+    return Math.abs(miss) <= 0.05 ? 0 : miss;
+  }
+
+  // 1 = เจอแรงที่ตกพอดี, 2 = ไกลเกินไม้, 0 = ไม่สำเร็จ ให้ใช้วิธีเดิมต่อ
+  function secant(o, miss) {
+    const start = o.pct, ok = p => p <= SECANT_OK ? 1 : 2;
+    let a = start > 1.3 ? 1.3 : start < 0 ? 0.1 : start, ra = miss(a);
+    if (ra === 0) return ok(a);
+    const up = ra > 0;
+    let h = SECANT_STEP, b = a, rb = ra, got = false;
+    for (let i = 0; i < SECANT_N; i++) {
+      const p = Math.min(1.3, Math.max(0.1, up ? a + h : a - h));
+      if (p === a) break;
+      const r = miss(p);
+      if (r === 0) return ok(p);
+      if ((r > 0) !== up) { b = p; rb = r; got = true; break; }
+      a = p; ra = r;
+      if (up && a > SECANT_OK) return 2;
+      h *= 2;
+    }
+    if (!got) { if (up && a === 1.3) return 2; o.pct = start; return 0; }
+    let side = 0;
+    for (let i = 0; i < SECANT_ILL; i++) {
+      const p = (a * rb - b * ra) / (rb - ra), r = miss(p);
+      if (r === 0) return ok(p);
+      if ((r > 0) === (rb > 0)) { b = p; rb = r; if (side === -1) ra *= 0.5; side = -1; }
+      else { a = p; ra = r; if (side === 1) rb *= 0.5; side = 1; }
+    }
+    o.pct = start;
+    return 0;
+  }
+  // แบ่งครึ่งหาแรงที่ตกใกล้สุด (Cobra ระยะกระโดดเป็นช่วง): 1 = คลาดไม่เกิน 1 หลา
+  function bisect(miss) {
+    let lo = 0.1, hi = 1.3;
+    if (miss(hi) > 0) return "over";
+    if (miss(lo) < 0) return "near";
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (miss(mid) > 0) lo = mid; else hi = mid; }
+    const best = Math.abs(miss(lo)) <= Math.abs(miss(hi)) ? lo : hi;
+    return Math.abs(miss(best)) <= 3.2 ? 1 : 0;
+  }
+
+  function setup(inp, aim, pctStart) {
+    const c = CLUBS[inp.club], td = typeDist(inp.distance), wr = inp.windDeg * Math.PI / 180;
+    const o = {
+      ex: inp.ex, pwr: inp.pwr, ps: inp.ps, shot: inp.shot, ground: inp.ground || 100,
+      spin: inp.spin / 30, curve: inp.curve / 30, curveMiss: (inp.curveMiss || 0) / 30, aim: aim || 0, pct: pctStart || 1,
+      windX: -inp.wind * Math.sin(wr), windZ: inp.wind * Math.cos(wr),
+      slopeX: -inp.slope * SLOPE_K, slopeZ: inp.slopeFwd || 0, trace: false
+    };
+    return { o, st: { club: c, td } };
+  }
+  function findPower(inp, aim, pctStart) {
+    const { o, st } = setup(inp, aim, pctStart), c = st.club, td = st.td;
+    const targetY = inp.height * 1.094 * 3.2, distScale = inp.distance * 3.2;
+    const miss = p => { o.pct = p; return simulate(st, o, targetY, distScale); };
+    const sec = secant(o, miss);
+    if (sec === 2) return { power: -1, overMax: true };
+    let found = sec === 1, ret = 0;
+    if (!found && o.shot === SHOT.COBRA) {
+      const start = o.pct;
+      found = bisect(miss) === 1;
+      if (!found) o.pct = start;
+    }
+    let side = 0, feed = 0.00006;
+    for (let i = 0; !found && i < 1001; i++) {
+      if (o.pct > 1.3) o.pct = 1.3; else if (o.pct < 0) o.pct = 0.1;
+      ret = miss(o.pct);
+      if (ret === 0) { found = true; break; }
+      if ((o.pct === 1.3 && ret > 0) || (o.pct === 0.1 && ret < 0)) break;
+      if (side === 0) side = ret < 0 ? -1 : 1;
+      else if ((ret < 0 && side === 1) || (ret > 0 && side === -1)) { feed *= 0.5; if (feed < 1e-12) break; }
+      o.pct += ret * feed;
+    }
+    if (!found) {
+      const b = bisect(miss);
+      if (b !== 1) return { power: -1, overMax: b === "over" || (b === 0 && ret > 0) };
+    }
+    return {
+      power: o.pct, desvio: (st.x + Math.tan(o.aim) * distScale) * SCALE_TO_YARD,
+      range: clubRange(c, td, inp.ex, inp.pwr, inp.ps), o, st, targetY, distScale
+    };
+  }
+
+  function calculate(inp) {
+    const D = inp.distance;
+    let prev = findPower(inp), r = prev, k = 0;
+    if (prev.power !== -1) for (;;) {
+      k++;
+      r = findPower(inp, Math.atan2(prev.desvio * 1.5, D), prev.power);
+      if (!(r.power !== -1 && Math.abs(prev.desvio - r.desvio) >= 0.05 && k < 40)) break;
+      prev = r;
+    }
+    if (r.power === -1) return { ok: false, overMax: !!r.overMax };
+    const yardsSide = Math.sin(Math.atan2(r.desvio * -1.5, D)) * D / 1.5, side = yardsSide * 1.5;
+    r.o.trace = true;
+    simulate(r.st, r.o, r.targetY, r.distScale);
+    return {
+      ok: true, pct: r.power, range: r.range, yards: r.range * r.power, pb: yardsSide / YARDS_TO_PB, desvio: r.desvio,
+      side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI,
+      path: r.st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2])
+    };
+  }
+  // ระยะไม้แบบที่เกมแสดง และระยะที่ลูกตกเมื่อตีเต็มแรงบนพื้นราบไม่มีลม
+  const rangeOf = inp => clubRange(CLUBS[inp.club], typeDist(inp.distance), inp.ex, inp.pwr, inp.ps);
+  function fullCarry(inp) {
+    const { o, st } = setup({ ...inp, wind: 0, slope: 0, slopeFwd: 0, curve: 0 }, 0, 1);
+    simulate(st, o, 0, 0);
+    return st.z / 3.2;
+  }
+  return { calculate, rangeOf, fullCarry, CLUBS, SHOT };
+})();
+</script>
+<script>
+/* อ่านค่าจากภาพแคปหน้าจอในเครื่อง ไม่ส่งภาพออกไปไหน
+   วิธี: แยกก้อนพิกเซลตามสี แล้วเทียบกับแม่แบบตัวเลข (T) ส่วนลูกศรลมหมุนรูปลูกศรเทียบจนซ้อนพอดี */
+window.PGRead = (() => {
+  const T = {"inter":[["0",0.775,"ABfP/HAAAc////wQCv/7v/+gP/9ABP/zj/oAAK/4z/UAAF/87/IAAC/+//EAAB////EAAB//7/IAAC/+z/UAAF/8j/kAAK/4P/9ABP/zCv/7v/+gAc////wQABfP/HEA"],["1",0.444,"AABb///+Ao7////+n///7//+3/6jj//+3XEAj//+QAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+"],["2",0.697,"ADnf/ZMAB/////9gX//Znv/0v/wQAd/67/YAAI/9ERAAAJ/7AAAAAu/3AAAAHP/BAAACz/4gAAA9/+MAAATv/SAAAG//wQAACP/8EAAAn//7qqqq3///////3///////"],["3",0.733,"ACnf/YIABe////5AP//Znv/hn/sQAe/1aIMAAL/3AAAAAd/0AABFff+gAADP/9YAAADP//5wAAARJ//3AAAAAJ/9mZMAAH//3/oQAd/9b//rvv/2CP////+AAErf/ZMA"],["4",0.795,"AAAB7/8wAAAJ//8wAAA///8wAADP/v8wAAb/nP8wAB7+HP8wAJ/2DP8wA//ADP8wDP8wDP8wb/kADP8w7/qZnv+p////////////////IiIiLP9CAAAADP8wAAAADP8w"],["5",0.714,"Dv/////yH//////yL/6qqqqhP/wAAAAAX/oAAAAAb/knmVEAj/vv//0wn//83//iSKkQBO/5AAAAAH/9AAAAAE//mZIAAG/+3/oAAc/6b//Inf/iCP////5AADrf/IIA"],["6",0.742,"AAW+/ZIAAJ////5QB//+zv/yHv+AAc/5f/wAADd2v/cDeFEA3/Wv//5A//z+3//i//+BA+/57/wAAF/+3/gAAC//n/oAAD/+T/8wAL/6C//pjP/zAc////9QAAbO/ZIA"],["7",0.692,"////////////////u7u7u+//AAAAAu/5AAAACf/hAAAAP/+AAAAAv/4QAAAE//YAAAAM/9AAAABf/1AAAADf/AAAAAb/9AAAAB3/sAAAAH//MAAAAe/6AAAACP/yAAAA"],["8",0.744,"ABjO7HEABO////4wHv/pnv/hb/4gAu/1f/sAAL/2T/0AAe/zCv+1W/+gAH7//+cABd////1QT/+DOP/0z/gAAI/8//UAAF//3/oAAK/9f/+2a//3Cf////+QAErf/aQA"],["9",0.744,"ACnf7GAABf////wQP//Inv+wr/oAA//07/MAAK/5//EAAI/83/UAAM/+n/5AGf//Lv/+/7/+A9//+U/9AARmIH/6eIMAAM/2n/wQCP/hLv/s7/9wBe////kAACnf60AA"],["y",0.754,"vuYAAF7rb/wAAL/3Hv8gAf/xCv9gBv+gBP+wC/9QAO/xH/4AAI/1b/gAAD/5r/MAAAz878AAAAf//2AAAAH//xAAAAC/+gAAAADP9AAABIr/0AAACv//QAAAC+2jAAAA"],["m",1.416,"zCjoAb6A/2//Kv/0/8//j//6//rv7q/9/5Bv9gj+/1A/8gX//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT/"],["O",0.9,"AAbP/GAAAK////oACP/93/+AL/5ABO/yj/YAAG/3v+AAAA7777AAAAz9/6AAAAr+/6AAAAr+77AAAAz9v+AAAA77j/YAAG/3L/5ABO/yCP/93/+AAK////oAAAbP/GAA"],["B",0.761,"/////qQA//////9w//y7z//y//MABP/2//MAAM/2//MAAe/z//dVbP9w/////9UA//7d7/+Q//MABO/3//MAAH/9//MAAG////MAAc/9//y7vv/4///////B/////scQ"]],"nunito":[["0",0.733,"ABjf/HEAAt////wQC//83/+gT/9gB//zn/0AAO/4z/kAAL/77/cAAJ/8//cAAI/9//cAAI/97/cAAJ/8z/kAAL/6n/0AAe/3T/9gCP/yC//83/+QAd////wQABjP/HAA"],["1",0.675,"AABs+wAAAEz//yAAK////yAAz////yAAr+iv/yAABBCv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAXMzv/9zHz///////fv/////5"],["2",0.722,"Anvv7HEAbv////0g3//u//+wbZMAPf/xAAAAB//yAAAAB//xAAAADP/AAAAAj/9QAAAH//oAAABv/7EAAAb//BAAAG//sQAABv/7EAAAP//8zMzHf///////Pf/////6"],["3",0.709,"AWvv/ZMAPv////9gj//t7//yK5MAGP/2AAAAAf/3AAAABP/zAANnnv+gAB7///kAAB7///+AAAJFWf/2AAAAAK/8AAAAAJ/9bIMABO/83//t7//2f/////+AAovv/ZQA"],["4",0.783,"AAAALOcAAAAAv/0AAAAG//0AAAAu//0AAAC///0AAAb/v/0AAC77b/0AAL/ib/0AB/9gb/0ALvsAb/0Ar/y7z/6m7///////fu7u7//pAAAAb/0AAAAAX/0AAAAAHOYA"],["5",0.719,"Lf////+wb//////yb//czMyQb/8gAAAAb/8gAAAAb/8jZSAAb//v//sgb//////Rb/+nff/5KqMAAd/9AAAAAJ//AAAAAK/+jqQQF//67//+///zf/////5QAnvv7IIA"],["6",0.716,"AAKM79pAAF7////6Bf//7v/+Hv/UABa1b/8wAAAAr/sAIxAA3/hN//oQ//r////B///5e//47/9gAK/9z/8QAF//j/8QAG/+P/+AAc/7Cf/8rf/0Ab////9wAAW+/qQA"],["7",0.737,"n//////3///////+fMzMzf/7AAAACP/0AAAALv+wAAAAr/8wAAAD//oAAAAL//IAAABP/4AAAADP/hAAAAb/9wAAAB3/0QAAAH//YAAAAe/8AAAABv/0AAAAAs1wAAAA"],["8",0.741,"ADrf/aMAB/////9wP//qrv/zj/0QAe/4j/oAAK/4b/wAAM/2Hf+2a//RAt////0gCf////+Qf/50R+/33/YAAG/9//MAAE//3/kAAJ/9j//arf/4G/////+xAFrf/aUA"],["9",0.716,"ADrv62AAB/////sQT//az/+gv/wQCP/z7/YAAf/4//UAAf/83/oABP/+j/+Vfv//Hf///8//As//5o/9AANUEL/6AAAAA//2W2EATf/h7//u//9Qr////+UABK3+yCAA"],["y",0.727,"jtIAABv53/oAAG/+r/8gAN/6P/9wBP/zC//QCv+wBP/1L/9AAN/7j/wAAG//7/YAAB7//9AAAAj//3AAAAHv/hAAAAL/+AAAAAj/8gAAAB7/oAAAAE//MAAAABzoAAAA"]],"game":[["0",0.864,"ABjf/YEAAt////0gDP/rvv/AT/0gAt/0j/YAAG/4v/IAAC/7z+AAAA7839AAAA7939AAAA79z+AAAA78v/IAAC/7j/YAAG/4P/0gAu/zC//8z/+wAt////0gABfO7HEA"],["1",0.377,"EjRXiavKv//////8v//////8iYds///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8"],["2",0.686,"GL3v7ZIAT/////9QT/7d///iJiAAGf/3AAAAAf/6AAAAAO/6AAAABP/3AAAALf/hAAAD3/5AAABe/+QAAAf//CAAAJ//oQAACP/5AAAAX//5mZmYz//////93//////9"],["3",0.689,"OL3/7IIAj/////9gj/3M7//zRBAAGP/4AAAAAf/5AAAAA//2ABVWjf/RAD////wgAF////+QAAERKP/4AAAAAL/9AAAAAL/+YwAABf/83+3M7//23/////+AWc3/7IMA"],["4",0.798,"AAAACv9wAAAAb/9wAAAD7/9wAAAc//9wAACf9v9wAAX/gv9wAC77Av9wAM/RAv9wCP9AAv9wT/cAAv+C3//////93//////9iZmZnf/IAAAACv9wAAAACv9wAAAACv9w"],["5",0.686,"b//////Af/////+gj/2ZmZlQr/kAAAAAv/gAAAAAv/cREAAAz////scQ3//////BeIiInf/3AAAAAe/8AAAAAL/+AAAAAM/+UxAAF//7v/3d///0v/////9gSc7/7IIA"],["6",0.774,"AASt/9tAAK////9wCf/+zN9wP/5gAAIgn/cAAAAAz/ImiGEA3/v///5Q3//////z3/xRA7/53/IAAC/93/IAAA7+v/MAAA79j/kAAG/6Lv+3ev/0Bv////+AADnf/aQA"],["7",0.692,"7//////97//////9mZmZmv/6AAAAB//zAAAAHv/AAAAAb/9QAAAA3/0AAAAF//YAAAAL/+EAAAA//4AAAACv/hAAAAL/+QAAAAn/8gAAAB7/oAAAAI//MAAAAe/8AAAA"],["8",0.802,"AErf/aQABv////9wLv/JnP/yb/oAAK/3f/YAAG/4X/kAAI/2Hf+UJu/hAt////1ACv/+//+Ab/sgN9/3v/IAAC/83/EAAA/+v/YAAF/8f/+5m//4C/////+xAGvv/rYA"],["9",0.774,"ADrf/aMAB/////9gP/+ne//zn/cAAI/5z/EAAC/83+EAAB/+v/QAAB/+j/1TN9/+Hv/////+A9///p/+AANmQR/9AAAAAG/6AiAABe/0Bv7M7/+gBv////oQA63/61AA"],["m",1.558,"zBn8E8+g/7//nv/2///////6//ev/Fz9/4A/8gX+/yAf4AP//yAP8AL//yAP8AL//yAP8AL//yAP8AL//yAP8AL//yAP8AL//yAP8AL//yAP8AL//yAP8AL//yAP8AL/"],["W",1.25,"3yAOsAL9v0AO4AT7j2Af8Qb4f4A/9Aj3T6Bv9gr0L8Cf+QzyD+C+yw7xDfHsnh/QC/T5f0+wCfn2T5+QB/3zL99wBf/xDv9QA//QDP8wAf+gCf8QAO9wBv4AAL9QBPwA"],["I",0.212,"7//////97//////97//////97//////97//////97//////97//////97//////97//////97//////97//////97//////97//////97//////97//////97//////9"],["P",0.808,"/////8YA//////+g//qZnf/1//IAAK/7//IAAE/9//IAAC/+//IAAE/9//IAAc/6//uqvv/0//////9w//7u7aQA//IAAAAA//IAAAAA//IAAAAA//IAAAAA//IAAAAA"],["S",0.736,"AEre/tuACf/////xb//9zO/xv/wgAAJx3/gAAAAAv/0gAAAAb//7YgAACP///8YAACjf//+xAAACff/4AAAAAL/9AAAAAH//ViAAAb/9j/7M3//3j/////+gKL3/7aUA"],["T",0.827,"3//////+3//////+iZnP/JmZAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAA"],["0",0.757,"AAfP/HAAAc////sQCv/Xff+gP/wQAc/zj/UAAF/4z/EAAB/879AAAA3+/8AAAAz//8AAAAz/79AAAA3+z/EAAB/8j/UAAF/4P/0QAd/zCv/pnv+gAc////sQAAfP/HAA"],["1",0.544,"AAFb7kAAA57//1AAr////1AAb/7v/1AAKlC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAOqrv/8qqX///////X///////"],["2",0.684,"ABfO/YEAA9////0gLv/rv/+wr/wQBP/yfuEAAN/zAUAAAe/xAAAACf+wAAAAb/8wAAAE//gAAABP/6AAAATv+wAAAE7/sAAAA+/7EAAAPv/7qqqpn//////+P//////+"],["3",0.702,"Df/////0Df/////kCaqqz/5AAAAC3+QAAAAc/kAAAAHP9wAAABz//+gAAB////+wAAiENu/3AAAAAE/9AAAAAB//A3AAAC/+j/gAAK/6T//IfP/iBf////5AACnf/IEA"],["4",0.805,"AAAAHecAAAAAv/cAAAAI//cAAABP//cAAALv7/cAAAz/X/cAAI/2L/cABf+gL/cALv0QL/cAz/qIn/uIn///////L///////ARERP/gRAAAAL/cAAAAAL/cAAAAAL/cA"],["5",0.69,"BP/////2Bv/////2CP+YiIiDC/8QAAAADf0AAAAAH/2Ly3EAL/////5ACf/Kv//iAHIAAt/6AAAAAF/+AAAAAB//AxAAAE/9TsIAAt/5v/+4rv/RG/////0wAFrv7HEA"],["6",0.693,"AABP/hAAAAHf9QAAAAj/oAAAAD/+EAAAAM/1AAAABf/s7aMADf////9QX//Yjf/zr/oAAK/67/EAAB/+/+AAAA7/3/IAAB/9n/oQAK/4Lv/Znf/hA9////4wABfP/YEA"],["7",0.646,"///////7///////+qqqqqu/5AAAABP/iAAAAC/+AAAAAT/4QAAAAz/gAAAAF/+EAAAAN/4AAAABv/hAAAAHf+AAAAAf/4QAAAB7/gAAAAH/+EAAAAe/4AAAAB+7RAAAA"],["8",0.69,"ABjf/YEABO////5AHv/Yjf/hf/wQAc/3j/kAAJ/4T/0QAd/0Cf/qrv+QAL////oAG//93/+gj/0wA9/37/MAAD/9//IAAC//z/kAAI/8X//IjP/1Bv////9gACnf/ZIA"],["9",0.702,"ABjP/IEAA9////4wHv/Ynv/ij/oAAc/53/IAAF/+//AAAD//7/QAAG/9n/0gBO/6Lv/83//1A9/////QABaafP9wAAAAT/4QAAAAz/cAAAAF/9EAAAAM/2AAAABf/QAA"],["m",1.488,"mBnWAZ1w/Z//Kf/z/v//n//5/9bP/mv8/1A/9gL+/wAP8QDv/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf/QAO4ADf"],["W",1.384,"3AAAAADNrwAAAADrjyAFYAL4X1AN4AT1P3Af8gfzD5BP9QnxDcB/+AvQCuC82w6gCPLoni+ABfb1b29QA/vyL78wAP7gDv8AAN+gC/0AAK9wB/oAAH9ABPcAAF8QAfUA"],["I",0.518,"////////////////mZr//5mZAAT//xAAAAT//xAAAAT//xAAAAT//xAAAAT//xAAAAT//xAAAAT//xAAAAT//xAAAAT//xAAAAT//xAAmZr//5mZ////////////////"],["P",0.723,"/////rUA//////+A//u7vf/1//IAAK/7//IAAD/+//IAAD////IAAJ/8//mZm//2//////+Q/////9YA//QiIgAA//IAAAAA//IAAAAA//IAAAAA//IAAAAA//IAAAAA"],["S",0.757,"AAa+/rYAAb////+xCf/piv/5H/4QAD3SL/sAAAIgH/9AAAAAC//8dAAAAt///+gQABnv///BAAADfP/5AAAAAH/+CnAAAA7/j/cAAD/8j//Ziv/2B/////+QADnf/aQA"],["T",0.768,"////////////////u7vf/Lu7AACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAACP9gAAAAB+5gAA"],["0",0.818,"ABjf/YEAA+////4wDP/qrv/AX/0gAt/1n/YAAG/5z/IAAC/87+AAAA7+/+AAAA7//+AAAA7/7+AAAA7+z/IAAC/8n/YAAG/5X/0gAt/1DP/qrv/AA+////4wABjf/YIA"],["1",0.402,"AAJr////N8////////////////6W////2EAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////"],["2",0.67,"A4zv7ZMAr/////9g3+yr7//yyBAACf/4EAAAAf/6AAAAAO/5AAAABP/1AAAADP/AAAAAn/4gAAAH/+MAAACP/TAAABr/sQAABN/3AAAAn//+7u7u////////////////"],["3",0.645,"Fq3/22EAj/////0wj9qa3//QMgAACP/0AAAAAf/1AAAABf/iAEd3r/5QAI////UAAI7u//+AAAAAFu/3AAAAAG/9AAAAAE//lAAAAa/979l3nf/23/////+AFq3/7IIA"],["4",0.785,"AAAAj/0AAAAE//0AAAAu//0AAADP//0AAAj+f/0AAF/2T/0AAu+QT/0AHPwQT/0An+MRX/0R////////////////iIiIr/6IAAAAT/0AAAAAT/0AAAAAT/0AAAAAT/0A"],["5",0.685,"Dv////+gH/////+gP/7MzMyAX/YAAAAAj/QAAAAAr/iaqFEAz/////1Aj//////zCJUzS//6AAAAAM/+AAAAAJ//AAAAAK/+pxAABv/7v/yq3//0v/////5gFq3/7IIA"],["6",0.745,"AAF77+xQAF7///+QBP//yq2QHf/TAAAQb/8wAAAAr/kDVCAA3/fP//sw7//////i//5yJe/5//YAAH/93/YAAE//v/kAAF/+b/4wAc/7Hf/qrf/0BO////9gACnf/ZMA"],["7",0.71,"///////////////////////8AAAAAv/1AAAACf/QAAAAL/9gAAAAn/4QAAAC7/cAAAAI/+EAAAAe/5AAAACP/yAAAAHv+gAAAAj/8wAAAB7/sAAAAH//QAAAAd7rAAAA"],["8",0.764,"AFvv/aQACf////9gP//qrv/yf/0QAu/1j/kAAL/2b/wAAd/0DP+1bP+gAc////wQGv/Znf+hj/sQAb/47/UAAF/+//YAAG//3/wQAc/9f//qrv/3Cf////+gAErf/aQA"],["9",0.745,"ADrf/YIAB/////4wT//arv/Rv/wQA+/27/UAAJ/6//QAAG/93/cAAH//n/5zOP//Lv///+/+Aq//+n/9AAE0IJ/6AAAAAu/2AQAAPf/QCdqc//9ACf///+UABc7+txAA"],["m",1.482,"Bb7nO/5wv//////0///////6/4W/+Fz9/gAv8AP+/gAO8AD//gAO8ADv/gAO8ADv/gAO8ADv/gAO8ADv/gAO8ADv/gAO8ADv/gAO8ADv/gAO8ADv/gAO8ADv7QAN4ADe"],["W",1.421,"3QALsADdzxAO4AH8nzAf8QP5f1A/8wX3X3Bv9gf1L5CO2AnyD7CrugvwDdDZjQ3QCvH2bx+gCPT0P0+ABvnxH59gA/3gDd8wAf+wC/8QAO+QCf4AAM9gBvwAAJ9ABPkA"],["I",0.206,"////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"],["P",0.785,"/////rYA//////+w//mInP/3//IAAL/8//IAAF/+//IAAF////IAAI/9//UzSP/5///////i//////ww//h3djAA//IAAAAA//IAAAAA//IAAAAA//IAAAAA7uIAAAAA"],["S",0.676,"ADnf/sgwCP/////xb//IeM/xz/sAAAOx//kAAAAA7/4wAAAAn//8cwAAG////9cQAFz////BAAAmv//6AAAABO/+AAAAAI//tRAAAL/83+qHjP/23/////+AFq3v/aQA"],["T",0.811,"////////////////iIjP/IiIAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAA"],["0",0.851,"AAfP/HAAAb////sQCf/rvv+QL/0gAt/yf/QAAE/4v9AAAA3736AAAAr975AAAAn+75AAAAj+36AAAAr9v9AAAAz7f/MAAD/4L/wQAc/yCf/Znf+QAb////sQAAbP/HAA"],["1",0.402,"AAAEr//8ACff///8Sv/////83//Xr//83pQAn//8UQAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8"],["2",0.726,"AXvv7HEALv////0gT/673/+wTEAABv/yEAAAAM/0AAAAAL/0AAAAAO/xAAAACP+QAAAAb/0QAAAI/9IAAAGv/CAAACz/sQAAA9/6AAAATv/WZmZl7//////97//////9"],["3",0.711,"BZ3v7JIAj/////9QjHMiS//hEAAAAM/1AAAAAK/2AAAAAd/zABZmnv+QAD////cAAD3d7/5wAAAAA8/2AAAAAE/8AAAAAC/9AAAAAH/8yFMiSf/27/////+QSc7/7JQA"],["4",0.821,"AAAAT/oAAAAB3/oAAAAJ//oAAABP/foAAAHfmfoAAAr9GfoAAF/0CfoAAe+QCfoACv0QCfoAX/QACfoA3//////9///////9IiIiP/siAAAAD/oAAAAAD/oAAAAAD/oA"],["5",0.708,"H//////AL//////AT/xmZmZQX/kAAAAAb/gAAAAAj/lXdjAAn/////wgf+yqz//iAhAAA9/5AAAAAF/9AAAAAC//AAAAAD/+MAAAAK/77IVEbP/07/////5gOM7/63IA"],["6",0.763,"AAFr7+sAAD3///4AAu/6U0YACv9QAAAAL/kAAAAAf/Imh1EAv+j///1A3//qnf/i7/wQAJ/57/MAAB793/EAAAz+r/EAAA39X/gAAE/6DP+CJu/zAs////9gABfP/ZMA"],["7",0.705,"3//////+3//////+ZmZmZq/6AAAAAM/zAAAABP+wAAAAC/9AAAAAP/sAAAAAr/QAAAAD/8AAAAAK/1AAAAAv/AAAAACf9QAAAAL/0AAAAAn/YAAAAC79AAAAAI/3AAAA"],["8",0.754,"ADnf/ZMABf////9QHv9yJ//hX/cAAH/1b/QAAE/2P/gAAI/zCf+VWf+QAb////sAHP+3e//Bj/YAAG/43+AAAA7979AAAA3+z/MAAD/8b/5iJu/2Cf////+QAErf/aQA"],["9",0.763,"ADnf/HEABv////wgP/5iKP/Ar/QAAH/139AAAB/679AAAB/9z/IAAF/+f/wgBO/+HP/97//9AZ7//F77AAEzID/3AAAAAJ/yAAAABv+gAGQ1r/4gAO///9MAAL7+thAA"],["m",1.564,"uxr6Ar+Q7p//bP/17///7//67/aP/Vr974AO9QH+7yAN8QDu7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv7wAN8QDv"],["W",1.312,"3AALsADNvwAN0AD7jyAf8QL5b1A/8wX2P3Bf9Qf0H6CO6ArxDsCrugzgC+DJnA6wCfLmby+QBvb0T29gBPvxH79AAf/gDv8gAO+wC/4AAM+QCfwAAJ9gBvkAAH9ABPcA"],["I",0.188,"r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+r//////+"],["P",0.777,"7////aMA7/////9g7+Zmev/z79AAAH/579AAAB/879AAAA7979AAAD/779AAFN/37//////R7/////oQ7+ZmZSAA79AAAAAA79AAAAAA79AAAAAA79AAAAAA79AAAAAA"],["S",0.693,"ADne/slQCP/////xX/+lRHrhv/oAAAAQz/gAAAAAn/4wAAAALv/6QAAAA8///XEAAAbP//5QAAACjv/0AAAAAd/7AAAAAH/9IAAAAK/87IZEWv/37/////+gSL3/7aQA"],["T",0.795,"///////9///////9Zmav+WZmAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAAAABv9QAA"],["0",0.812,"AAbP7FAAAL////oACP/Yjf9wL/sQAc/hj/IAAE/2z8AAAA3676AAAAv9/5AAAAr+/5AAAAr976AAAAv8v9AAAA76f/MAAE/2L/sQAc/hCP/Yjf9wAK////kAAAbP7FAA"],["1",0.327,"AAACv//8ABWv///8i+/////8v//////8fbhd///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8"],["2",0.609,"AWvf/ZMAbv////5An/66z//hbmAACP/0IQAAAv/1AAAABP/zAAAACv/QAAAAT/9QAAAC7/sAAAAL/9EAAACf/zAAAAX/9gAAAD7/kAAAAd//qqqqC///////j///////"],["3",0.615,"FZzv7JIAT/////5QH+qHnv/hBAAABP/0AAAAAf/0AAAABv/hAAeZz/9QAAz//+QAAAz///5wAAABOP/2AAAAAK/8AAAAAI/9EgAAAd/7f9l3nv/1z/////9gN73/7IIA"],["4",0.796,"AAAAAu8gAAAAC/8gAAAAb/8gAAAC7/8gAAAL//8gAABv+/8gAALviP8gAAv9CP8gAG/zCP8gAu+RGP8xC///////b///////RVVVWv9lAAAACP8gAAAACP8gAAAACP8g"],["5",0.626,"AM/////xAO/////wAv/szMywBP+wAAAABv+QAAAACP9xEAAACv///qMADP////9wBlQ0ff/0AAAAAd/7AAAAAI/9AAAAAJ/9KCAABO/5f/yqz//iv/////5AFq3/63EA"],["6",0.644,"AAAAKZEAAAAH7/0QAAGv/5IAABz/0wAAAL/7EAAAB/+xAAAALv5Gd0AAj/7///0wz//93//j7/5AAr/6//cAAC/+3/UAAB//n/sAAG/8Lv+2Wf/2BO////+AACjP/aQA"],["7",0.655,"///////6///////zqqqqr/+wAAAAP/9AAAAAr/wAAAAD//UAAAAK/8AAAAAv/2AAAACf/QAAAALv9gAAAAj/4QAAAB7/cAAAAH/+EAAAAe/4AAAAB//hAAAADO6AAAAA"],["8",0.669,"ABjN3HEAA+////0gDP+lWv+gL/oAAM/hP/gAAK/xHv4gA+/QBv/83/9QAc////wQHf/rvv/Rn/kQAZ/57+EAAB7+/+AAAA7/z/YAAG/8b/+nev/2Cf////+QAErf/aQA"],["9",0.652,"AErf/IEACP////5AX//Inf/iz/kAAc/5//EAAG/9//IAAH//v/sQA+//T//s3//8Bu/////5ACerpt/yAAAACf+QAAAAn/0QAAAr/9IAAAbv/SAAAK//oQAAAAjEAAAA"],["m",1.488,"lzzEBsww/e/+X//R///////1/8Xf/V36/yBf9QX8/wAv8gL9/wAf8AH+/wAP8AH+/wAP8AH+/wAP8AH+/wAP8AH+/wAP8AH+/wAP8AH+/wAP8AH+/wAP8AH+/wAP8AH+"],["W",1.354,"ywAJkAC8vgAMwADqnxAP8AL4b0Av8wT2T2Bf9QbzL4CO+AnxDrCsywvQDNDZng2wCvH2fy+QB/bzT39gBfvxH89AA//QDf8QAP+gC/4AAN9wCPwAAL9QBfkAAI8gAvcA"],["I",0.186,"///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5///////5"],["P",0.714,"/////aUA//////+Q//dmfP/1//EAAJ/7//EAAD/9//EAAD/9//EAAG/8//EAFe/4///////R//////sg//dmZSAA//EAAAAA//EAAAAA//EAAAAA//EAAAAA//EAAAAA"],["S",0.692,"AFrf/shAG//////1j//bvf/z3/YAABWh//EAAAAA3/kQAAAAX//pUQAABu///pMAABbP//+AAAACff/3AAAAAb/9AAAAAH//qlEAAb/93//bzv/47/////+xFpzv/aUA"],["T",0.743,"////////////////zMzv/szMAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB/9gAAAAB+5gAA"],["0",0.733,"ABjf/HEAAt////wQC//83/+gT/9gB//zn/0AAO/4z/kAAL/77/cAAJ/8//cAAI/9//cAAI/97/cAAJ/8z/kAAL/6n/0AAe/3T/9gCP/yC//83/+QAd////wQABjP/HAA"],["1",0.675,"AABs+wAAAEz//yAAK////yAAz////yAAr+iv/yAABBCv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAXMzv/9zHz///////fv/////5"],["2",0.722,"Anvv7HEAbv////0g3//u//+wbZMAPf/xAAAAB//yAAAAB//xAAAADP/AAAAAj/9QAAAH//oAAABv/7EAAAb//BAAAG//sQAABv/7EAAAP//8zMzHf///////Pf/////6"],["3",0.709,"AWvv/ZMAPv////9gj//t7//yK5MAGP/2AAAAAf/3AAAABP/zAANnnv+gAB7///kAAB7///+AAAJFWf/2AAAAAK/8AAAAAJ/9bIMABO/83//t7//2f/////+AAovv/ZQA"],["4",0.783,"AAAALOcAAAAAv/0AAAAG//0AAAAu//0AAAC///0AAAb/v/0AAC77b/0AAL/ib/0AB/9gb/0ALvsAb/0Ar/y7z/6m7///////fu7u7//pAAAAb/0AAAAAX/0AAAAAHOYA"],["5",0.719,"Lf////+wb//////yb//czMyQb/8gAAAAb/8gAAAAb/8jZSAAb//v//sgb//////Rb/+nff/5KqMAAd/9AAAAAJ//AAAAAK/+jqQQF//67//+///zf/////5QAnvv7IIA"],["6",0.716,"AAKM79pAAF7////6Bf//7v/+Hv/UABa1b/8wAAAAr/sAIxAA3/hN//oQ//r////B///5e//47/9gAK/9z/8QAF//j/8QAG/+P/+AAc/7Cf/8rf/0Ab////9wAAW+/qQA"],["7",0.737,"n//////3///////+fMzMzf/7AAAACP/0AAAALv+wAAAAr/8wAAAD//oAAAAL//IAAABP/4AAAADP/hAAAAb/9wAAAB3/0QAAAH//YAAAAe/8AAAABv/0AAAAAs1wAAAA"],["8",0.741,"ADrf/aMAB/////9wP//qrv/zj/0QAe/4j/oAAK/4b/wAAM/2Hf+2a//RAt////0gCf////+Qf/50R+/33/YAAG/9//MAAE//3/kAAJ/9j//arf/4G/////+xAFrf/aUA"],["9",0.716,"ADrv62AAB/////sQT//az/+gv/wQCP/z7/YAAf/4//UAAf/83/oABP/+j/+Vfv//Hf///8//As//5o/9AANUEL/6AAAAA//2W2EATf/h7//u//9Qr////+UABK3+yCAA"],["m",1.512,"agj7Ab+A33//ef/0/+//zv/5//zv/8/7/8B/+Qr9/3BP9Qf+/2A/8wb+/1A/8gb+/1A/8gb+/1A/8gb+/1A/8gb+/1A/8gb+/1A/8gb+/1A/8gb+70Av8QX9nRALsAHY"],["W",1.44,"uAAHkABs7AAM4ACvzwAP8gDdnzA/9AH6f1Bv9wP3T4CP6gb0H6C8zAnxDdDqnwvgCvP3bz6wCPj0P3+ABf3xH89QAv/QDf8gAO+wCv4AAM+AB/wAAJ9QBfkAAE0QAdQA"],["I",0.217,"KL3v/tph3//////4///////6///////6///////6///////6///////6///////6///////6///////6///////6///////6///////6///////63//////4KL3v/tph"],["P",0.798,"j////scA//////+w//uqrf/3//MAAK/8//MAAE////MAAE////MAAJ/9//qInP/3///////B/////9gQ//QiEQAA//MAAAAA//MAAAAA//MAAAAA//MAAAAAj7AAAAAA"],["S",0.778,"ABjO/rYABO/////RLv/+3v/0j/5AAEqhv/gAAAAAr/oAAAAAf//IQQAAHf///8cQAZ7////BAAFHvv/5AAAAAa/9AAAAAF/9rpMAAs/77//97//0f/////9wAnvv/ZMA"],["T",0.895,"r//////6////////jMzf/czIAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9wAAAABv9gAAAAAcwgAA"],["0",0.744,"ABe93HEAAt////0wDP/XfP/QT/0QAd/1n/cAAG/6z/QAAD/83/IAAB/+7/EAAB//7/EAAB//3/IAAB/+z/QAAD/8n/cAAG/6T/0QAc/1DP/GbP/QAt////4wABfO7IEA"],["1",0.47,"AAAEne/nAAXP////Bc//////f//+n///3/6CH///zoEAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAACO/n"],["2",0.647,"BZve3JMAb/////+Qn/yprv/2FRAAA+/8AAAAAK/+AAAAAL/9AAAAAe/5AAAACf/zAAAAb/9wAAAH//kAAAGv/4AAAD3/5QAAB//9MAAAn//nZmZi7//////9n//////5"],["3",0.655,"fv/////lz//////5J3d3fv/0AAABv/5QAAA9/9MAAAbv+xAAAE//51EAAH////5gABiZz//1AAAAAt/7AAAAAI/9AAAAAJ/8AQAAAu/5r8mIrv/zn/////5QGL3u23EA"],["4",0.795,"AAAAXeUAAAAD//kAAAAM//kAAAB///kAAAL/r/kAAAz8P/kAAH/zP/kAAu+AP/kADPwAP/kAb/MAP/kA3+qqv/2l///////9a7u7z/62AAAAP/kAAAAAP/kAAAAAHPUA"],["5",0.655,"Lf////+gf//////hj/13d3cwn/oAAAAAr/kAAAAAr/k2ZSAAv/////sgz//97//RS5UQBf/4AAAAAK/8AAAAAI/9AAAAAL/7AAAABf/4vrh4v//hz/////0wKc3uymEA"],["6",0.727,"AAKM7ccAAG////8gBf/6ZXgAHv9QAAAAb/oAAAAAr/VImWEAz/3///5Q7//IjP/z//oAAK/5//IAAD/97/AAAB/+v/IAAD/9f/kAAJ/5Hv+lWv/yBO////5QACjO7IIA"],["7",0.684,"nv/////o7//////+N3d3d7/7AAAAAd/0AAAACP+gAAAAP/4gAAAAv/gAAAAF/+EAAAAM/3AAAABf/hAAAADf+AAAAAX/8gAAAAv/oAAAAD//QAAAAJ/9AAAAAJ/lAAAA"],["8",0.744,"ADnO7JMABv////9wL/+ESP/zb/kAAH/3b/cAAF/3L/0gAc/iB//pnv5AAF////YABe/83/+gT/0wBN/3z/IAAC/97+AAAA7/z/QAAE/9f/50R+/3Cf////+gAEne7aQA"],["9",0.736,"ACjN3IEABO////4wLv+ma//Rn/kAAJ/2z/IAAC/63/EAAB/9z/MAAD/+j/oAAL/+Lv/HfP/9BO///9/7ABaahU/5AAAAAI/1AAAAA+/QAYdVnv9QBf////cAAJ3uyTAA"],["m",1.294,"WAfqAb6Q73//a//2////7//6/+Of/Cv9/3A/9Qb+/1Av8gX//1Av8gT//1Av8gT//1Av8gT//1Av8gT//1Av8gT//1Av8gT//1Av8gT//1Av8gT//0Af8gT+rRALwAHZ"],["W",1.103,"vAAu4wC83zBv9wH+v1B/+QP8n2Cf6wX6f4CtzAb4X6DMvgf2L7DanxnzH9D5jyvxDeL3bzzgC/T1T17ACff0P4+gB/ryH6+ABf7wDu9gA//gDf9AAf/AC/8QAK9wBvsA"],["I",0.222,"KM7v/+yTn//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7n//////7KM7//+2T"],["P",0.706,"W83u23IA3/////9g7/p3jf/17/QAAK/77/QAAD/+7/QAAC/+7/QAAF/87/QABO/47/3M7//R7/////oQ7/l4dSAA7/QAAAAA7/QAAAAA7/QAAAAA7/QAAAAAn8EAAAAA"],["S",0.636,"AErO7bgwCv/////if/+3Z63yz/wAAAAQ3/oAAAAAr/5AAAAAPv/7YgAABN///7QAABbP//+QAAACfv/2AAAAAd/8AAAAAK/+AgAAAd/8f9l3jf/3T/////+gBJzu7JQA"],["T",0.752,"jv/////o3//////8OIjP/IiDAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAACf+AAAAABO5AAA"],["0",0.794,"AAa+62AAAb////sQCf/pnv+QP/4gAu/zj/gAAI/4z/MAAD/87/EAAB/+//AAAA////AAAA//7/EAAB/+z/MAAD/8n/cAAH/4P/4gAu/zCv/Yjv+gAc////wQABfP/HAA"],["1",0.45,"AAFHvv6zKM/////73//////8v/2mr//8BCAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAPO/q"],["2",0.687,"Aozv7JIAPv////9wX/yYr//0BzAAA//6AAAAAM/8AAAAAN/7AAAABv/2AAAATv/AAAAG//0gAACf/9IAABv/+hAAAs//gAAAPv/lAAAA3/+4iIiG////////n//////7"],["3",0.696,"A5zu23EAX/////0wj+qIv//QFQAAB//0AAAAAf/1AAAABf/yACZnnv+QAI////gAAG////5gAAEROf/1AAAAAL/7AAAAAJ/9VQAAAt/779l3rv/1r/////9wBa3/7IIA"],["4",0.84,"AAABz9QAAAAJ//oAAABP//sAAAHf3fsAAAn/XfsAAE/6DfsAAd/iDfsACf9wDfsAT/wADfsAz/YzPfsy///////+v//////+FVVVX/xTAAAAD/sAAAAAD/sAAAAAC/kA"],["5",0.7,"Cf/////zL//////0T/6IiIhgX/sAAAAAf/oAAAAAj/klVBAAn/7//+kQj//////BGthDS//4AAAAAM/9AAAAAH//AAAAAJ/+eyAAA+/67/uIrv/zn/////5QBK3v7IIA"],["6",0.735,"AAKM7tkgAG7///+wBf/9mK6gHv+AAAAQb/wAAAAAr/YCRCAA3/fP//sg7//////S//+EN//57/UAAH/93/QAAE//r/cAAF/+T/4gAL/7C//ofP/0Ac////9wABfO/aQA"],["7",0.704,"ru7u7u7p////////eZmZme/9AAAABP/2AAAADP/QAAAAX/9gAAAAz/0QAAAF//cAAAAN/+EAAABv/3AAAAHf/hAAAAf/9wAAAB7/4QAAAH//cAAAAL/+EAAAAF34AAAA"],["8",0.755,"AErf/ZMACP////9gT//IjP/yn/sAAM/3r/cAAJ/4f/sAAd/1Hf/Gbf+wAc////gACf/73/9wf/0gBO/13/UAAH/7//IAAF/93/gAAK/7j/+3jP/2Cv////+QAFrf/aQA"],["9",0.735,"ADne62AABv////wQT//Inv+wv/sAAu/07/QAAJ/5//QAAF/83/gAAH/+j/+VWv//Hf//////AZ7/+3/9AAAjEG/7AAAAAM/3AQAACP/hHcl43/9gHv////cAA63/2TAA"],["m",1.418,"BM/EGv1QT//+z//zz//////5/6O/+jv9/yA/8QT+/yAf8QL//yAf8QL//yAf8gL//zAf8gP//yAf8QL//yAf8QL//yAf8QL//yAf8QL//yAf8QL//yAf8QL/riAL4QDO"],["W",1.232,"vAAAAADL7yAAAAD/z0AAAAH+v2ACMAL9n3Af8wT8f5A/9gb6X6Bf+Qf5P8CP/Aj3H+Cuvgr1DvDcjyvzDPP6b13xCvf3P47gB/z0D8/ABf/yDP+QAv/gCf9gAK+ABO0g"],["I",0.21,"vN3u3cpx///////3///////4///////4///////4///////4///////5///////5///////5///////4///////4///////4///////4///////47//////4Ss7v/+7W"],["P",0.733,"Sc7/63EA7/////5A//uIrv/i//QAAt/5//QAAI/8//QAAG/9//QAAK/7//QAF//2//7d///A//////oQ//uZhiAA//QAAAAA//QAAAAA//QAAAAA//QAAAAAjdMAAAAA"],["S",0.716,"AErf/rcQCf/////Rb//rq+/zv/wQAARwz/gAAAAAr/1AAAAAP//9lAAABN///+cAAAW+///BAAABW//5AAAAAK/+AQAAAH//jWAAAt/93/66vv/2b/////+QA5zv7ZQA"],["T",0.808,"r//////97///////i7vf/bu3AACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAACP+AAAAAB/+AAAAAA81gAA"],["0",0.75,"AAfP/HEAAc////wQCf+SKf+gL/wAAL/yf/YAAG/4r/MAAC/7z/EAAB/93/EAAA7+3/EAAA/+3/EAAB/9v/MAAD/7f/cAAG/4L/wAAM/zCf+iKf+gAc////wQABfP/HEA"],["1",0.36,"AANq7//9au/////93//s///9qWMB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9"],["2",0.626,"Ba3v7ZMAr/////+AX6UhOv/2AwAAAM/7AAAAAK/9AAAAAN/7AAAABv/2AAAAX/+wAAAF//0QAABv/9IAAAb//BAAAH//oQAACP/4AAAAj/+BERERz//////5v//////3"],["3",0.647,"Fq3v7IEAr/////5ATXMhS//iAAAAAd/2AAAAAL/2AAAABP/yABiJz/5gAC///+UAABia3/+gAAAABO/3AAAAAI/9AAAAAG/+AQAAAK/8ToQhOf/2r/////+AFq3v7IMA"],["4",0.763,"AAAB3/8QAAAH//8QAAAv//8QAAC/zf8QAAX/Pf8QAB35Df8QAI/hDf8QA/9wDf8QDPwADf8Qb/QADf8Q7/u7vv+6///////9VVVVXv9kAAAADf8QAAAADf8QAAAADf8Q"],["5",0.652,"C//////zDP/////xDf9BEREQDv8gAAAADv8QAAAAH/8TQwAAH//v/+gAL//s3/+wK+kQBe/2AAAAAI/8AAAAAF/+AAAAAG/9AgAAAM/6b6UiS//zv/////5QBIzv7IIA"],["6",0.739,"AAAAn/wQAAAG/9IAAAA//jAAAALf9QAAABz/cAAAAJ/7QxAABv///+kQHv/8z//Bj/wgAs/33/MAAD/9//AAAA7/7/EAAB/+v/UAAG/7T/5iJu/0Bv////9gACnf/ZMA"],["7",0.632,"z//////93//////9EiIiJP/4AAAACf/yAAAAHv+gAAAAb/9AAAAAz/wAAAAD//YAAAAK/+EAAAAe/4AAAAB//yAAAADf+gAAAAT/9AAAAAv/wAAAAC//YAAAAI/+EAAA"],["8",0.698,"AErf/ZMACf////+AX/1RJd/0n/IAAE/4r/EAAC/4b/YAAH/0C/+CKP+gAI////kABu/7z/5gb/wgA9/0z+EAAD/7/9AAAA797+EAAD/8j/xBJd/2Cv////+QAFrf/aQA"],["9",0.748,"ADnf/YIAB/////5QT/5iJu/yv/QAAG/57+AAAC/87+AAAC/9v/QAAG/7X/5SJu/2Cf/////QAFvv7/9AAAAB3/cAAAAK/7AAAAB//RAAAAT/8wAAAC7/cAAAAM/6AAAA"],["m",1.494,"xyz5As+Q68//bP/07/3v797576Bf+wX87zAf9QH97xAO8gD+7gAO8ADu7gAO4ADu7gAO4ADu7gAO4ADu7gAO4ADu7gAO4ADu7gAO4ADu7gAO4ADu7gAO4ADu7gAO4ADu"],["W",1.395,"2wAM0ACuvQAO8QDLnwAv8wDpbyBP9QH3T0Bv5wP1L2CdugXyD4C7nAfwDaDYfgnQCsH1TxuwCOPzL02ABvbwDm9gBPvQDL9AAv+gCu8gAO9wB/4AAM9QBfwAAK8gAvoA"],["I",0.202,"j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4j//////4"],["P",0.728,"3///7aQA3/////+g3/MiN+/33/IAAF/83/IAAB/+3/IAAB/+3/IAAH/73/ZEav/03/////9w3/zMynIA3/IAAAAA3/IAAAAA3/IAAAAA3/IAAAAA3/IAAAAA3/IAAAAA"],["S",0.698,"AErf/sgwCf/////zb/+WV67Az/kAAAEw3/YAAAAAv/wgAAAAX//8gwAABu///9cAACfP//+xAAABW//4AAAAAJ/8AAAAAF/9JAAAAJ/7j9llav/1z/////+ABZ3v7JMA"],["T",0.772,"////////////////EiJ/+CIhAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAAAAB/9wAA"],["0",0.775,"ABfP/HAAAc////wQCv/7v/+gP/9ABP/zj/oAAK/4z/UAAF/87/IAAC/+//EAAB////EAAB//7/IAAC/+z/UAAF/8j/kAAK/4P/9ABP/zCv/7v/+gAc////wQABfP/HEA"],["1",0.444,"AABb///+Ao7////+n///7//+3/6jj//+3XEAj//+QAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+"],["2",0.697,"ADnf/ZMAB/////9gX//Znv/0v/wQAd/67/YAAI/9ERAAAJ/7AAAAAu/3AAAAHP/BAAACz/4gAAA9/+MAAATv/SAAAG//wQAACP/8EAAAn//7qqqq3///////3///////"],["3",0.733,"ACnf/YIABe////5AP//Znv/hn/sQAe/1aIMAAL/3AAAAAd/0AABFff+gAADP/9YAAADP//5wAAARJ//3AAAAAJ/9mZMAAH//3/oQAd/9b//rvv/2CP////+AAErf/ZMA"],["4",0.795,"AAAB7/8wAAAJ//8wAAA///8wAADP/v8wAAb/nP8wAB7+HP8wAJ/2DP8wA//ADP8wDP8wDP8wb/kADP8w7/qZnv+p////////////////IiIiLP9CAAAADP8wAAAADP8w"],["5",0.714,"Dv/////yH//////yL/6qqqqhP/wAAAAAX/oAAAAAb/knmVEAj/vv//0wn//83//iSKkQBO/5AAAAAH/9AAAAAE//mZIAAG/+3/oAAc/6b//Inf/iCP////5AADrf/IIA"],["6",0.742,"AAW+/ZIAAJ////5QB//+zv/yHv+AAc/5f/wAADd2v/cDeFEA3/Wv//5A//z+3//i//+BA+/57/wAAF/+3/gAAC//n/oAAD/+T/8wAL/6C//pjP/zAc////9QAAbO/ZIA"],["7",0.692,"////////////////u7u7u+//AAAAAu/5AAAACf/hAAAAP/+AAAAAv/4QAAAE//YAAAAM/9AAAABf/1AAAADf/AAAAAb/9AAAAB3/sAAAAH//MAAAAe/6AAAACP/yAAAA"],["8",0.744,"ABjO7HEABO////4wHv/pnv/hb/4gAu/1f/sAAL/2T/0AAe/zCv+1W/+gAH7//+cABd////1QT/+DOP/0z/gAAI/8//UAAF//3/oAAK/9f/+2a//3Cf////+QAErf/aQA"],["9",0.744,"ACnf7GAABf////wQP//Inv+wr/oAA//07/MAAK/5//EAAI/83/UAAM/+n/5AGf//Lv/+/7/+A9//+U/9AARmIH/6eIMAAM/2n/wQCP/hLv/s7/9wBe////kAACnf60AA"],["m",1.416,"zCjoAb6A/2//Kv/0/8//j//6//rv7q/9/5Bv9gj+/1A/8gX//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT//0Av8QT/"],["W",1.368,"3xAP8AH9vzAv8gP7n1BP9AX5b3Bv9gf2T5CO6An0L7Ct2gvyD9DLvA3wDfDqrg/QCvP4jy+gCPb1X2+ABvnzP59gBPvxH89AAv7gDu8gAO/ADP4AAM+gCvwAAK+ACPoA"],["I",0.205,"///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+///////+"],["P",0.737,"/////qQA//////9w//y7z//0//QAA+/7//QAAJ/+//QAAH////QAAK/9//QABv/5//7d7//i//////0w//y7qWEA//QAAAAA//QAAAAA//QAAAAA//QAAAAA7uQAAAAA"],["S",0.758,"ABjP/aMABO////9wHv/rvv/0f/0QAa/5n/kAADqnj/0gAAAAP//7cwAABv///9cAADnv///BAAADfP/5ERAAAH/+7/IAAD//z/oQAJ/9X//rrf/3CP////+gAErf/aUA"],["T",0.812,"////////////////u7vf/bu7AAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAAAAB/+AAA"],["0",0.991,"ABfP/YEAAc////0gCv/8z/+wP/4wCf/zf/cALv/4v/MAr7/7z/ED/R/93+AL9g7+3+BfwA7+z/LfQA79v/v7AC/7f//zAG/4P/+gA+/zCv/8z/+wAc////0gABfP/YEA"],["1",0.661,"AAGO/kAAAX7//3AAbf///3AAv////3AALuf//3AAAhDv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAO8z//9zIb//////9T//////7"],["2",0.745,"A4zv/aUAn/////+gb/7M3//3ClEABv/9AAAAAO//AAAAAO/9AAAACP/4AAACr//BAAB+//sQACz//nAAA+//ogAALv/1AAAAn/9gAAAA3//MzMzJ7//////+z//////8"],["3",0.784,"A5zv7ZIAf/////5QP/7L3//iBkAAB//2AAAAAv/3AAAAB//1AAfM3//AAAz///8wAAnu7//iAAAABf/6AAAAAL/+AAAAAL/+GUAABf/7f/7L3//1r/////+ABZzv/aQA"],["4",0.872,"AAAAPvwAAAAB3/4AAAAJ//4AAABf//4AAAHv/f4AAAv/fP4AAG/7DP4AA+/iDP4ADP9gDP4Aj/wzPP4x3//////+7///////eZmZz/+XAAAAb/4AAAAAb/4AAAAAX/wA"],["5",0.836,"Df/////iH//////0L/7MzMyxP/sAAAAAT/sBEAAAX/7f/sYAX/////+gP/6pnv/2AkAAAd/7AAAAAJ/9AAAAAI/+AAAAAK/8K1EABf/4n/7M3//in/////4wBJzv7HEA"],["6",0.847,"AAKd/scQAF/////AA//+vO+ADP+RABYQP/wCMxAAj/rf//oQv//////Bz/+SJ//33/wAAK/83/gAAG//z/gAAG/+n/oAAI/9X/8wA+/5DP/8z//yAt////9QABjP/ZIA"],["7",0.817,"3//////97//////+rMzMzf/4AAAACv/yAAAAP/+gAAAAn/8wAAAC//oAAAAI//MAAAAe/7AAAACP/0AAAAHv/AAAAAf/9QAAAA3/0AAAAG//YAAAAM/+EAAAA//3AAAA"],["8",0.847,"ADrf/aQABv////9wL//8vv/yb/8wAu/3f/0AAM/5b/8wAu/3Hf/9z//hA+////9AHf/+7//ij/5AA9/6z/gAAH/+3/gAAG/+v/0gAc/8X//svv/2CP////+QAErf/aQA"],["9",0.847,"ACnf/YEABf////0wLv/8z//Qj/4wA+/1v/oAAK/63/cAAH/83/gAAI/+r/wAAN/+T/+2bP/9CP/////8AEvu2m/5AAAAAI/1AHIABf/hBv/L3/9gCv////kAAGvv60AA"],["m",1.487,"vBnrE86A/5//jf/0///////5//zv/8/7/9Bv+Az9/5BP9Ar9/4BP8wr9/4BP8wr9/4BP8wr9/4BP8wr9/4BP8wr9/4BP8wr9/4BP8wr9/4BP8wr9/4BP8wn9z2Av4Qf7"],["W",1.211,"33AAAAb+v5AJoAn8n8Af8Qv6f9A/9A34T/Fv9w71L/Kf+i/zD/TP/T/xDPfv/2/QCvv9z7+wCP/6n/+ABv/3f/9gA//0T/9AAf/yH/8gAO/gDf4AAL+wCvwAAI+AB/kA"],["I",0.248,"jf/////X7//////87//////87//////87//////87//////87//////87//////87//////87//////87//////87//////87//////87//////87//////8jf/////X"],["P",0.817,"z////rUA//////+g//7Mz//1//kAA//6//kAAL/9//kAAJ/+//kAAL/9//kABf/6///u7//0//////+A//7d3JMA//kAAAAA//kAAAAA//kAAAAA//kAAAAAz/cAAAAA"],["S",0.775,"ACnf/sgwBe/////2Hv/9vO/zX/+QABZwb/9AAAAAT/+QAAAADP/8YQAAAc///pIAAAXP//5wAAADn//1AAAAA+/8AAAAAL/+LGEAAu/9r//bz//5n//////BA4vf/rYA"],["T",0.862,"z//////87//////+nMzv/szJAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACv+gAAAACP+AAA"],["1",0.368,"ABJ57/+ka9//////////////z///////FZmu////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc///3AAAHr/+i"],["W",1.237,"1QAJgABt+AANwAC/+wAv4QDN3ABf8gH7vxBv9QL4j0Cv+AX3b1Df+gj0P4Du7QrhDsL5vgzgDeb2nz6wC/n0b5+QB//yP/9gBP/QL/8wA//ADf8gAN+QDP0AAH5ABPYA"],["5",0.722,"j//////Cj//////3j/2qqqqhj/QAAAAAj/qIhCAAj/////tA3//////0IiIiKN/+AAAAAC3/AAAAAAz/AAAAAAz/AAAAAD//VCAABt/7//uqv//j//////0wWf///oMA"],["m",1.586,"//////9g///////k///////4/VXP9Vr7+QAv0AHd+AAMwAC/+AAMwACP+AAMwACP+AAMwACP+AAMwACP+AAMwACP+AAMwACP+AAMwACP+AAMwACP6AAMwACOlgAHoABp"]]};
+  const GW = 12, GH = 16, OK = 0.2;
+  const ARROW = [[-.626, -.37], [.05, -.287], [.063, -.562], [.693, 0], [.063, .562], [.05, .287], [-.626, .37]];
+  for (const k in T) T[k] = T[k].map(([c, ar, s]) => {
+    const b = atob(s), t = new Float32Array(GW * GH);
+    for (let i = 0; i < b.length; i++) { const v = b.charCodeAt(i); t[i * 2] = (v >> 4) / 15; t[i * 2 + 1] = (v & 15) / 15; }
+    return { c, ar, t };
+  });
+
+  // ก้อนพิกเซลที่ติดกัน (4 ทิศ) ของ mask
+  function blobs(mask, W, H, minA) {
+    const lab = new Int32Array(W * H), st = new Int32Array(W * H), out = [];
+    let id = 0;
+    for (let s = 0; s < mask.length; s++) {
+      if (!mask[s] || lab[s]) continue;
+      id++; let n = 1, a = 0, x0 = W, x1 = 0, y0 = H, y1 = 0, sx = 0, sy = 0;
+      st[0] = s; lab[s] = id;
+      while (n) {
+        const p = st[--n], x = p % W, y = (p - x) / W;
+        a++; sx += x; sy += y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && mask[p - 1] && !lab[p - 1]) { lab[p - 1] = id; st[n++] = p - 1; }
+        if (x < W - 1 && mask[p + 1] && !lab[p + 1]) { lab[p + 1] = id; st[n++] = p + 1; }
+        if (y > 0 && mask[p - W] && !lab[p - W]) { lab[p - W] = id; st[n++] = p - W; }
+        if (y < H - 1 && mask[p + W] && !lab[p + W]) { lab[p + W] = id; st[n++] = p + W; }
+      }
+      if (a >= minA) out.push({ id, a, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, cx: sx / a, cy: sy / a });
+    }
+    return { lab, list: out, W };
+  }
+  function glyph(B, b) {
+    if (b.g) return b.g;
+    const g = new Float32Array(GW * GH), S = 5;
+    for (let j = 0; j < GH * S; j++) for (let i = 0; i < GW * S; i++) {
+      const x = b.x + Math.floor((i + .5) * b.w / (GW * S)), y = b.y + Math.floor((j + .5) * b.h / (GH * S));
+      if (B.lab[y * B.W + x] === b.id) g[Math.floor(j / S) * GW + Math.floor(i / S)] += 1 / (S * S);
+    }
+    return b.g = g;
+  }
+  function match(B, b, set, chars) {
+    const key = set + chars, m = b.m || (b.m = {});
+    if (m[key]) return m[key];
+    const g = glyph(B, b), ar = b.w / b.h;
+    let c = "", e = 9;
+    for (const t of T[set]) {
+      if (!chars.includes(t.c)) continue;
+      let d = 0;
+      for (let i = 0; i < g.length; i++) d += Math.abs(g[i] - t.t[i]);
+      d = d / g.length + .2 * Math.abs(Math.log(ar / t.ar));
+      if (d < e) { e = d; c = t.c; }
+    }
+    return m[key] = { c, e };
+  }
+  const D = "0123456789";
+  // หาตัวปิดท้าย (y / m) แล้วเดินไปทางซ้ายเก็บตัวเลข
+  function numbers(B, cand, set, end) {
+    const out = [];
+    for (const e of cand) {
+      if (e.w < 8 || e.h < 8 || e.w > e.h * 2.2) continue;
+      const me = match(B, e, set, D + "ymOB".replace(set === "nunito" ? "mOB" : set === "game" ? "yOB" : "", ""));
+      if (me.c !== end || me.e > OK) continue;
+      let dh = 0, x = e.x, err = me.e, n = 0, txt = "", first = e, minus = false, dots = 0;
+      const hMin = end === "y" ? .7 : 1.05, hMax = end === "y" ? 1.4 : 1.65;
+      const near = cand.filter(b => b !== e && b.x + b.w <= e.x + 3 && e.x - b.x < e.h * 9 && b.y < e.y + e.h && b.y + b.h > e.y - e.h && b.h < e.h * 2).sort((a, b) => b.x - a.x);
+      for (const b of near) {
+        const ref = dh || e.h * (end === "y" ? 1 : 1.3), gap = x - (b.x + b.w);
+        if (gap > ref * .75) break;
+        const tall = dh ? Math.abs(b.h - dh) < dh * .13 + 1 && Math.abs(b.y - first.y) < dh * .12 + 2 : b.h > e.h * hMin && b.h < e.h * hMax && (end === "y" ? b.y <= e.y + 2 && b.y + b.h > e.y + e.h * .55 : Math.abs(b.y + b.h - e.y - e.h) < e.h * .25);
+        if (tall) {
+          const m = match(B, b, set, D);
+          if (m.e > OK) break;
+          txt = m.c + txt; err = Math.max(err, m.e); n++; dh = dh || b.h; first = b; x = b.x;
+        } else if (dh && b.h < dh * .35 && b.w < dh * .35 && b.y + b.h > first.y + dh * .8 && b.y < first.y + dh) { dots++; if (n) x = b.x; }
+        else if (dh && b.w > b.h * 1.3 && b.w < dh * .7 && b.h < dh * .3 && b.y > first.y + dh * .25 && b.y < first.y + dh * .75) { minus = true; first = { ...b, y: first.y, h: dh }; break; }
+      }
+      if (n) out.push({ txt, err, dots, minus, dh, end: e, box: [first.x, Math.min(first.y, e.y), e.x + e.w, Math.max(first.y + dh, e.y + e.h)] });
+    }
+    return out;
+  }
+  const best = a => a.sort((p, q) => p.err - q.err)[0];
+
+  function club(B, cand) {
+    const all = [];
+    for (const b of cand) {
+      if (b.h < 12 || b.w > b.h * 1.8) continue;
+      for (const a of cand) {
+        if (a === b || Math.abs(a.h - b.h) > b.h * .15 + 1 || Math.abs(a.y - b.y) > b.h * .12 + 1) continue;
+        const gap = b.x - a.x - a.w;
+        if (gap < -2 || gap > b.h * .45) continue;
+        const m2 = match(B, b, "game", "WI"), m1 = match(B, a, "game", "123456789PS");
+        const t = m1.c + m2.c, e = Math.max(m1.e, m2.e);
+        if (e < OK && /^([123]W|[2-9]I|PW|SW)$/.test(t)) all.push({ txt: t, err: e, dh: b.h, box: [a.x, a.y, b.x + b.w, b.y + b.h], r: ring(B, a, b) });
+      }
+    }
+    // ป้ายไม้อยู่บนวงกลมดำในวงแหวนขาว ตัวหนังสืออื่นไม่มีพื้นแบบนี้
+    return best(all.filter(c => c.r));
+  }
+  let px = null;
+  function ring(B, a, b) {
+    const W = B.W, x0 = a.x, x1 = b.x + b.w, y0 = a.y, y1 = b.y + b.h, h = b.h, cx = (x0 + x1) / 2;
+    let dark = 0, n = 0;
+    for (const y of [y0 - h * .25, y1 + h * .25]) for (let i = -3; i <= 3; i++) {
+      const p = (Math.round(y) * W + Math.round(cx + i * h * .12)) * 4;
+      n++; if (px[p] < 50 && px[p + 1] < 50 && px[p + 2] < 50) dark++;
+    }
+    return dark >= n * .8;
+  }
+
+  // หน้าปัดลม: หาจากวงแหวนสีเงินซึ่งทึบเสมอ (ข้างในโปร่งใส สีเปลี่ยนตามฉากหลัง) อยู่ตรงไหนของจอก็ได้
+  function dials(W, H) {
+    const out = [];
+    for (const t of [150, 172, 130]) {
+      const mask = new Uint8Array(W * H);
+      for (let i = 0, p = 0; i < mask.length; i++, p += 4) { const r = px[p], g = px[p + 1], b = px[p + 2], mn = Math.min(r, g, b); if (mn > t && Math.max(r, g, b) - mn < 30) mask[i] = 1; }
+      const B = blobs(mask, W, H, 300);
+      for (const b of B.list) {
+        const ar = b.w / b.h, fill = b.a / b.w / b.h;
+        if (b.w < Math.max(50, W * .03) || ar < .93 || ar > 1.07 || fill < .15 || fill > .42) continue;
+        const o = (b.w + b.h) / 4, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+        let rim = 0, hole = 0;
+        for (let i = 0; i < 36; i++) for (const q of [.89, .7, .5]) {
+          const a = i * Math.PI / 18, on = B.lab[Math.round(cy + Math.sin(a) * o * q) * W + Math.round(cx + Math.cos(a) * o * q)] === b.id;
+          if (q > .8) rim += on; else hole += !on;
+        }
+        if (rim < 24 || hole < 68 || out.some(d => Math.hypot(d.cx - cx, d.cy - cy) < o * .2)) continue;
+        out.push({ R: o * .79, cx, cy });
+      }
+    }
+    return out;
+  }
+  // เลขลมบนหน้าปัด สีตัวหนังสือเปลี่ยนได้ (ขาว/ฟ้า/สีอื่น) จึงดูความสว่างแทนสี
+  function windText(W, H, d) {
+    const x0 = Math.max(0, Math.round(d.cx - d.R * 1.4)), y0 = Math.max(0, Math.round(d.cy - d.R * 1.4)), w = Math.min(W, Math.round(d.cx + d.R * 2.2)) - x0, h = Math.min(H, Math.round(d.cy + d.R * 2)) - y0, res = [];
+    for (const t of [110, 130, 150, 170, 190, 210]) for (const tint of [false, true]) {
+      const m = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const p = ((y + y0) * W + x + x0) * 4, r = px[p], g = px[p + 1], b = px[p + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (tint ? mx - mn > 45 && r * .3 + g * .5 + b * .2 > t : mn > t) m[y * w + x] = 1;
+      }
+      const B = blobs(m, w, h, 6), L = B.list.filter(b => b.h < d.R * .8 && b.w < d.R);
+      for (const o of numbers(B, L, "game", "m")) if (!o.dots && o.txt.length < 3 && +o.txt <= 15) res.push({ ...o, box: [o.box[0] + x0, o.box[1] + y0, o.box[2] + x0, o.box[3] + y0] });
+    }
+    return best(res);
+  }
+  // แยกลูกศรสองวิธี: สีฟ้าน้ำเงินของลูกศร หรือสีที่ต่างจากพื้นหน้าปัด แล้วใช้วิธีที่ซ้อนกับรูปลูกศรได้ดีกว่า
+  function arrow(W, H, d, text) {
+    const a = arrowBy(W, H, d, text, true), b = arrowBy(W, H, d, text, false);
+    return a && (!b || a.iou >= b.iou - .03) ? a : b;
+  }
+  function arrowBy(W, H, d, text, blue) {
+    const { R, cx, cy } = d, N = 96, cell = new Int8Array(N * N), at = (i, j) => (Math.round(cy + ((j + .5) / N * 2 - 1) * R) * W + Math.round(cx + ((i + .5) / N * 2 - 1) * R)) * 4;
+    const hid = p => { const q = p / 4, x = q % W, y = (q - x) / W, mx = Math.max(px[p], px[p + 1], px[p + 2]), mn = Math.min(px[p], px[p + 1], px[p + 2]); return text && x > text.box[0] - text.dh * .3 && y > text.box[1] - text.dh * .3 || mx < 48 || mn > 175; };
+    const inside = (i, j) => Math.hypot((i + .5) / N * 2 - 1, (j + .5) / N * 2 - 1) < .93;
+    // สีพื้น: ค่ากลางของขอบในหน้าปัด ซึ่งลูกศรไปไม่ถึง
+    const edge = [[], [], []];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (inside(i, j) && Math.hypot(i + .5 - N / 2, j + .5 - N / 2) > N * .4) { const p = at(i, j); if (!hid(p)) for (let c = 0; c < 3; c++) edge[c].push(px[p + c]); }
+    const bg = edge.map(e => e.sort((a, b) => a - b)[e.length >> 1] || 0);
+    let on = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (!inside(i, j)) { cell[j * N + i] = -1; continue; }
+      const p = at(i, j), r = px[p], g = px[p + 1], b = px[p + 2];
+      if (hid(p)) cell[j * N + i] = -1;
+      else if (blue ? b > 108 && b - r > 55 && b - bg[2] > 16 : Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) > 60) { cell[j * N + i] = 1; on++; }
+    }
+    if (on < N * N * .05) return null;
+    const score = (deg, k, ox, oy, wd) => {
+      const a = (deg - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), P = ARROW;
+      let inter = 0, uni = 0;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const q = cell[j * N + i]; if (q < 0) continue;
+        const u = (i + .5) / N * 2 - 1, v = (j + .5) / N * 2 - 1, x = (u * ca + v * sa) / k - ox, y = Math.abs((-u * sa + v * ca) / k - oy) / wd;
+        const h = x < P[0][0] || x > P[3][0] ? -1 : x < .06 ? .37 - (x + .626) * .1228 : .562 * (.693 - x) / .63;
+        const z = y <= h;
+        if (z && q) inter++; if (z || q) uni++;
+      }
+      return inter / uni;
+    };
+    let b = { s: 0, a: 0, k: 1, o: 0, l: 0, w: 1 };
+    // ลูกศรในเกมพลิกรอบแกนตัวเอง ความกว้างที่เห็นจึงไม่คงที่
+    const tryit = (a, k, o, l, w) => { const s = score(a, k, o, l, w); if (s > b.s) b = { s, a, k, o, l, w }; };
+    for (let a = 0; a < 360; a += 5) for (const w of [.3, .5, .75, 1]) tryit(a, 1, 0, 0, w);
+    for (const st of [2, 1]) for (let r = 0; r < 2; r++) {
+      const q = b;
+      for (let i = -2; i <= 2; i++) for (const dk of [-.04, 0, .04]) for (const o of [-.04, 0, .04]) for (const l of [-.03, 0, .03]) for (const w of [-.1, 0, .1]) tryit(q.a + i * st, Math.min(1.3, Math.max(.6, q.k + dk * st / 2)), Math.min(.12, Math.max(-.12, q.o + o * st / 2)), Math.min(.1, Math.max(-.1, q.l + l * st / 2)), Math.min(1.1, Math.max(.2, q.w + w * st / 2)));
+    }
+    // ละเอียดสุดท้าย: แกนที่พับลูกศรแล้วสองซีกทับกันพอดี ไม่ขึ้นกับสัดส่วนของรูปลูกศร
+    const pts = [];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (cell[j * N + i] === 1) pts.push([(i + .5) / N * 2 - 1, (j + .5) / N * 2 - 1]);
+    let top = 0, sum = 0, wt = 0; const sy = [];
+    for (let da = -9; da <= 9; da += .5) {
+      const a = (b.a + da - 90) * Math.PI / 180, vx = -Math.sin(a), vy = Math.cos(a);
+      let m = 0;
+      for (let l = b.l * b.k - .08; l <= b.l * b.k + .081; l += .01) {
+        let hit = 0, n = 0;
+        for (const [u, v] of pts) {
+          const d = 2 * (u * vx + v * vy - l), i = Math.floor((u - d * vx + 1) * N / 2), j = Math.floor((v - d * vy + 1) * N / 2);
+          const q = i < 0 || j < 0 || i >= N || j >= N ? 0 : cell[j * N + i];
+          if (q >= 0) { n++; hit += q; }
+        }
+        if (n > pts.length * .6) m = Math.max(m, hit / n);
+      }
+      sy.push([b.a + da, m]); top = Math.max(top, m);
+    }
+    for (const [a, m] of sy) { const w = Math.max(0, m - top + .02); sum += a * w; wt += w; }
+    if (wt) b.a = sum / wt;
+    return { deg: (Math.round(b.a) + 360) % 360, iou: b.s, box: [cx - R, cy - R, cx + R, cy + R].map(Math.round) };
+  }
+
+  // เส้นเขียวบนลูกกอล์ฟ: มุมเอียง -> Break (สเกลเดียวกับเส้นในหน้านี้)
+  function lie(W, H, cl) {
+    const mask = new Uint8Array(W * H), cx = (cl.box[0] + cl.box[2]) / 2, cy = (cl.box[1] + cl.box[3]) / 2, far = cl.dh * 8;
+    for (let i = 0, p = 0; i < mask.length; i++, p += 4) {
+      const r = px[p], g = px[p + 1], b = px[p + 2];
+      if (r < 160 && g > 195 && b > 105 && b < 200 && g - b > 45 && g - r > 70 && Math.abs(i % W - cx) < far && Math.abs(i / W - cy) < far) mask[i] = 1;
+    }
+    const B = blobs(mask, W, H, 20), seg = [];
+    for (const b of B.list) {
+      let xx = 0, yy = 0, xy = 0;
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (B.lab[y * W + x] === b.id) { const dx = x - b.cx, dy = y - b.cy; xx += dx * dx; yy += dy * dy; xy += dx * dy; }
+      const S = [xx, xy];
+      xx /= b.a; yy /= b.a; xy /= b.a;
+      const t = (xx + yy) / 2, q = Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy), lo = Math.max(.1, t - q), ratio = Math.sqrt((t + q) / lo), a = .5 * Math.atan2(2 * xy, xx - yy);
+      const len = Math.sqrt(12 * (t + q)), th = Math.sqrt(12 * lo);
+      if (ratio > 2.2 && Math.abs(a) < .8 && b.a > len * th * .7) seg.push({ ...b, ang: a, len, th, S });
+    }
+    seg.sort((a, b) => b.len - a.len);
+    const m = seg[0]; if (!m || m.len < m.th * 4) return null;
+    let ang = m.ang, box = [m.x, m.y, m.x + m.w, m.y + m.h];
+    for (const s of seg.slice(1)) {
+      const dx = m.cx - s.cx, dy = m.cy - s.cy;
+      if (Math.abs(dx) < m.len * .6 || Math.abs(dx) > m.len * 8 || Math.abs(s.th - m.th) > m.th * .5) continue;
+      const a = Math.atan(dy / dx);
+      if (Math.abs(a - m.ang) < .06) {
+        // เส้นตรงที่เข้ากับพิกเซลของทั้งสองท่อนที่สุด
+        const f = m.a * s.a / (m.a + s.a);
+        ang = Math.atan((m.S[1] + s.S[1] + f * dx * dy) / (m.S[0] + s.S[0] + f * dx * dx)); box = [Math.min(m.x, s.x), Math.min(m.y, s.y), Math.max(m.x + m.w, s.x + s.w), Math.max(m.y + m.h, s.y + s.h)]; break; }
+    }
+    const v = Math.round(Math.tan(ang) / 0.00875 * 2) / 2, c = (box[1] + box[3]) / 2, r = (box[2] - box[0]) / 2;
+    return { v: Math.abs(v) < .75 ? 0 : v, wide: box[2] - box[0], box: [box[0], c - r, box[2], c + r].map(Math.round) };
+  }
+
+  // คืน {ช่อง: {v, box, sure}} เฉพาะช่องที่อ่านได้
+  function read(img) {
+    const W = img.width, H = img.height, out = {};
+    px = img.data;
+    const fit = b => b.h < H * .08 && b.w < W * .06;
+    // ลองหลายระดับความสว่าง เพราะตัวหนังสือเล็กขอบเบลอต่างกันไปตามภาพ แล้วเลือกผลที่ตรงแม่แบบที่สุด
+    const layer = test => {
+      const m = new Uint8Array(W * H);
+      for (let i = 0, p = 0; i < m.length; i++, p += 4) if (test(px[p], px[p + 1], px[p + 2])) m[i] = 1;
+      const B = blobs(m, W, H, 6);
+      return { B, list: B.list.filter(fit) };
+    };
+    const whites = [185, 150, 215].map(t => layer((r, g, b) => r > t && g > t && b > t));
+    const reds = [[165, 100, 110], [145, 135, 140], [180, 75, 90]].map(t => layer((r, g, b) => r > t[0] && g < t[1] && b < t[2]));
+    const all = (L, set, end) => L.flatMap(({ B, list }) => numbers(B, list, set, end).map(o => ({ ...o, w: list })));
+    const put = (k, v, o, sure) => { out[k] = { v, box: o.box, sure }; };
+    const hgt = best(all(whites, "inter", "m").filter(o => o.txt.length >= 3 && o.dots));
+    if (hgt) put("hgt", +hgt.txt / 100 * (hgt.minus ? -1 : 1), hgt, hgt.err < .16);
+    const rng = all(whites, "nunito", "y").filter(o => !o.dots && /^\d{2,3}$/.test(o.txt) && +o.txt >= 30 && +o.txt <= 450).sort((a, b) => b.txt - a.txt || a.err - b.err);
+    if (rng[0]) { const v = +rng[0].txt; put("rng", v, rng[0], rng.some(o => Math.abs(o.box[0] - rng[0].box[0]) > rng[0].dh && (+o.txt === v || Math.abs(o.txt * 2 - v) <= 1))); }
+    // ระยะแดงมีได้สองตัว: ระยะธงอยู่ใต้ป้ายความสูง อีกตัวคือจุดตกของลูก
+    const ds = all(reds, "inter", "y").filter(o => o.txt.length >= 3);
+    if (ds.length) {
+      const gap = o => Math.abs(o.box[1] - hgt.box[3]) + Math.abs((o.box[0] + o.box[2]) / 2 - hgt.box[0]) * .5;
+      const under = hgt ? ds.filter(o => o.box[1] > hgt.box[1] && gap(o) < hgt.dh * 7) : [];
+      const land = o => out.rng && +o.txt === out.rng.v * 100;
+      const d = best(under.length ? under : ds.filter(o => !land(o))) || best(ds);
+      put("dist", +d.txt / 100, d, d.err < .16 && (under.length > 0 || !hgt && !land(d)));
+    }
+    const cl = best(whites.map(({ B, list }) => club(B, list)).filter(Boolean));
+    if (cl) put("club", cl.txt, cl, cl.err < .16);
+    // วงแหวนอื่นบนจอก็มี (ลูกกอล์ฟ ป้ายไม้) หน้าปัดลมคือวงที่มีทั้งเลขลมและลูกศร
+    const dl = dials(W, H).map(d => { const t = windText(W, H, d), a = arrow(W, H, d, t); return { wind: t, ar: a, q: (t ? 1 - t.err : 0) + (a ? a.iou : 0) }; }).sort((a, b) => b.q - a.q)[0];
+    const wind = dl && dl.wind, ar = dl && dl.ar;
+    if (wind) put("ws", +wind.txt, wind, wind.err < .16);
+    if (ar && ar.iou > .7) put("wd", ar.deg, ar, ar.iou > .85 && !!wind);
+    const li = cl && lie(W, H, cl);
+    if (li) put("brk", li.v, li, li.v === 0 || li.wide > 150);
+    px = null;
+    return out;
+  }
+  return { read };
+})();
+</script>
+<script>
+{
+const E=window.PGEngine,$=id=>document.getElementById(id);
+if(!E)$("warn").textContent="โหลดสูตรไม่สำเร็จ ลองเปิดหน้านี้ใหม่";
+else{
+const CHARS=[["Nuri",9,11,6,2,2],["Hana",9,11,6,2,2],["Arthur",11,8,5,5,2],["Cesillia",10,9,6,2,6],["Max",12,10,6,1,1],["Kooh",10,11,4,3,1],["Arin",11,10,9,2,4],["Kaz",12,11,8,3,3],["Lucia",10,11,9,2,3],["Nell",12,11,7,3,2],["Spika",12,11,9,2,3],["NuriR",9,11,6,2,2],["HanaR",9,11,6,2,2],["CesilliaR",10,10,6,2,6]];
+const SHOTN=["ตีปกติ","Tomahawk","Spike","Cobra"];
+const DIRS=["ไปทางธง","ไปทางธง เฉียงขวา","ไปขวา","เข้าหาตัว เฉียงขวา","เข้าหาตัว","เข้าหาตัว เฉียงซ้าย","ไปซ้าย","ไปทางธง เฉียงซ้าย"];
+const LIM={ws:[0,15],spin:[-30,30],curve:[-30,30],brk:[-60,60]};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("char").innerHTML=CHARS.map((c,i)=>`<option value="${i}">${esc(c[0])}</option>`).join("");
+$("club").innerHTML=E.CLUBS.map((c,i)=>`<option value="${i}">${c.name}</option>`).join("");
+$("ticks").innerHTML=Array.from({length:36},(_,i)=>`<path d="M130 ${i%9?13:8}V${i%9?22:26}" stroke="#26343e" stroke-width="${i%9?2:5}" transform="rotate(${i*10} 130 130)"/>`).join("");
+const ids=["char","pwr","ring","mascot","psCard","card","club","shot","ps","dist","hgt","ground","brk","ws","wd","spin","curve"];
+const KEY="pgcalc3";
+let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){}
+for(const k of ids)if(saved[k]!=null)$(k).value=saved[k];
+let log=[];try{log=JSON.parse(localStorage.getItem(KEY+"log")||"[]")||[]}catch(e){}
+const num=k=>{const v=parseFloat($(k).value);return isFinite(v)?v:0};
+const r1=v=>Math.round(v*10)/10;
+const ang=()=>((num("wd")%360)+360)%360;
+
+function showChar(){const c=CHARS[+$("char").value]||CHARS[0];$("charStats").innerHTML=["Power","Control","Impact","Spin","Curve"].map((n,i)=>`<span>${n} ${c[i+1]}</span>`).join("")}
+$("char").addEventListener("change",()=>{const c=CHARS[+$("char").value];if(c)$("pwr").value=c[1];showChar();queue()});
+for(const k of ids)if(k!=="char")$(k).addEventListener("input",queue);
+$("neg").addEventListener("click",()=>{$("hgt").value=-num("hgt");queue()});
+// ระยะไม้ที่เกมแสดง: ปรับ +y ให้ตรง แล้วไม้อื่นคิดตาม
+const setRange=v=>{if(v>=30&&v<=450)$("ring").value=r1(num("ring")+v-E.rangeOf(inputs()))};
+$("rng").addEventListener("change",()=>{
+ setRange(num("rng"));
+ $("rng").blur();calc();
+});
+$("rng").addEventListener("keydown",e=>{if(e.key==="Enter")$("rng").blur()});
+
+// ปุ่ม +/-: แตะ = หนึ่งขั้น, กดค้าง = ไล่ต่อเนื่อง
+let hold=0;
+const stop=()=>{clearTimeout(hold);hold=0};
+function bump(b){
+ const [k,d]=b.dataset.step.split(",");let v=r1(num(k)+ +d);
+ if(k==="wd")v=((v%360)+360)%360;else v=Math.min(LIM[k][1],Math.max(LIM[k][0],v));
+ $(k).value=v;queue();
+}
+for(const b of document.querySelectorAll("[data-step]")){
+ b.addEventListener("pointerdown",e=>{if(e.button)return;bump(b);stop();const rep=()=>{bump(b);hold=setTimeout(rep,70)};hold=setTimeout(rep,400)});
+ for(const n of["pointerup","pointerleave","pointercancel"])b.addEventListener(n,stop);
+ b.addEventListener("click",e=>{if(e.detail===0)bump(b)});
+ b.addEventListener("contextmenu",e=>e.preventDefault());
+}
+const D=$("dial");let turn=null;
+const pa=e=>{const b=D.getBoundingClientRect();return Math.atan2(e.clientX-b.left-b.width/2,-(e.clientY-b.top-b.height/2))*180/Math.PI};
+const setA=a=>{$("wd").value=((Math.round(a)%360)+360)%360;queue()};
+D.addEventListener("pointerdown",e=>{turn=e.pointerId;try{D.setPointerCapture(e.pointerId)}catch(_){}setA(pa(e))});
+D.addEventListener("pointermove",e=>{if(turn===e.pointerId)setA(pa(e))});
+for(const n of["pointerup","pointercancel"])D.addEventListener(n,()=>{turn=null});
+D.addEventListener("keydown",e=>{const s={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(s){e.preventDefault();setA(ang()+s)}});
+
+function inputs(){
+ return {club:+$("club").value,shot:+$("shot").value,ps:+$("ps").value,pwr:num("pwr"),
+  ex:{ring:num("ring"),mascot:num("mascot"),card:num("card"),psCard:num("psCard")},
+  distance:num("dist"),height:num("hgt"),ground:Math.min(100,Math.max(1,num("ground")||100)),
+  wind:Math.max(0,num("ws")),A:ang(),windDeg:-ang(),spin:num("spin"),curve:-num("curve"),slope:-num("brk")};
+}
+let pending=0,R=null,I=null;
+function queue(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;calc()})}
+function calc(){
+ I=inputs();R=null;
+ const warn=[];
+ if(I.distance<=0)warn.push("ใส่ระยะถึงธงก่อน");
+ else{R=E.calculate(I);
+  if(!R.ok)warn.push(R.overMax?"ไกลเกินไป ไม้นี้ตีไม่ถึง ลองไม้ใหญ่ขึ้นหรือใช้ Power Shot":"ใกล้เกินไปสำหรับไม้นี้ ลองไม้เล็กลง");
+  else if(R.pct>1)warn.push("เกิน 100% ตีเต็มก็ไม่ถึง ลองไม้ใหญ่ขึ้นหรือใช้ Power Shot")}
+ if(I.shot>0&&I.ps===0)warn.push(SHOTN[I.shot]+" ต้องใช้ Power Shot ในเกม");
+ if(I.shot>1&&E.CLUBS[I.club].type!==0)warn.push(SHOTN[I.shot]+" ใช้ได้กับไม้ wood เท่านั้น");
+ const ok=R&&R.ok,set=(k,t)=>{$(k).textContent=t};
+ if(ok){
+  const p=R.pb,side=p<0?"ซ้าย":"ขวา",straight=Math.abs(p)<0.05;
+  set("pct",R.yards.toFixed(1)+"y");set("pctY",(R.pct*100).toFixed(1)+"%");
+  
+  set("aim",straight?"ตรงธง":side+" "+Math.abs(R.deg).toFixed(2)+"°");
+  set("aimA",straight?"ไม่ต้องเล็งเผื่อ":Math.abs(R.side).toFixed(1)+"y ที่ระยะธง");
+  set("pbv",straight?"0":`${Math.abs(p).toFixed(2)} / ${(Math.abs(p)/4).toFixed(2)}`);
+  set("drift",Math.abs(R.desvio)<0.05?"ไม่เบี่ยง":`${R.desvio>0?"ขวา":"ซ้าย"} ${Math.abs(R.desvio*1.5).toFixed(1)}y`);
+  set("apex",Math.max(...R.path.map(q=>q[1])).toFixed(1)+" m");
+ }else{for(const k of["pct","aim","pbv","drift","apex"])set(k,"–");set("pctY","");set("aimA","");}
+ if(document.activeElement!==$("rng"))$("rng").value=r1(E.rangeOf(I));
+ const f=I.shot===0?E.fullCarry(I):NaN;set("full",isFinite(f)?f.toFixed(0)+"y":"–");
+ $("logBtn").disabled=!ok;set("warn",warn.join(" • "));
+ $("arrow").setAttribute("transform",`rotate(${I.A} 130 130)`);
+ const nm=DIRS[Math.round(I.A/45)%8];set("wdv",r1(I.A)+"°");set("wname","ลมพัด"+nm);
+ D.setAttribute("aria-valuenow",I.A);D.setAttribute("aria-valuetext",r1(I.A)+" องศา "+nm);
+ const b=num("brk"),t=Math.atan(b*0.00875)*180/Math.PI;
+ $("lieL").setAttribute("transform",`rotate(${t} 42 42)`);
+ set("lieT",b?`เอียงลง${b>0?"ขวา":"ซ้าย"} ≈ ${Math.abs(t).toFixed(1)}°`:"พื้นราบ");
+ draw();
+ try{const o={};for(const k of ids)o[k]=$(k).value;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}
+}
+
+const svg=$("fw");
+function draw(){
+ const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+ const pad=16,sideH=H*0.58,topY0=sideH+10,topH=H-topY0-8;
+ let g=`<rect x="0" y="${sideH}" width="${W}" height="${H-sideH}" fill="var(--grass)"/>`;
+ if(!R||!R.ok){svg.innerHTML=g+`<text x="${W/2}" y="${sideH/2}" text-anchor="middle" font-size="16" fill="var(--mut)">ยังคำนวณไม่ได้</text>`;return}
+ const path=R.path,L=I.distance,h=I.height;
+ const maxZ=Math.max(L,...path.map(p=>p[2]))*1.06,maxY=Math.max(h,...path.map(p=>p[1]),5),minY=Math.min(0,h);
+ const sx=z=>pad+z/maxZ*(W-pad*2),sy=y=>sideH-14-(y-minY)/(maxY-minY)*(sideH-58);
+ const gy=sy(0),py=sy(h),pts=(fy)=>path.map(p=>sx(p[2]).toFixed(1)+","+fy(p).toFixed(1)).join(" ");
+ g+=`<path d="M0 ${gy}L${sx(L*.7)} ${gy}Q${sx(L*.85)} ${gy} ${sx(L*.92)} ${(gy+py)/2}T${sx(L)} ${py}L${W} ${py}V${sideH}H0Z" fill="light-dark(#9fdc8f,#2a6a37)"/>`;
+ g+=`<polyline points="${pts(p=>sy(p[1]))}" fill="none" stroke="light-dark(#1173bd,#fff)" stroke-width="3" stroke-dasharray="7 6"/>`;
+ g+=`<path d="M${sx(L)} ${py}v-40" stroke="var(--ink)" stroke-width="2"/><path d="M${sx(L)} ${py-40}l-18 6l18 6z" fill="#e5484d"/><circle cx="${sx(0)}" cy="${gy-5}" r="5" fill="#fff" stroke="#0e2433"/>`;
+ g+=`<text x="${pad}" y="24" font-size="14" font-weight="600" fill="var(--ink)">ด้านข้าง ${L}y</text>`;
+ const lat=Math.max(4,Math.abs(R.side)*1.3,...path.map(p=>Math.abs(p[0])*1.1)),ly=x=>topY0+topH/2+x/lat*(topH/2-10);
+ g+=`<path d="M${sx(0)} ${ly(0)}L${sx(L)} ${ly(R.side)}" stroke="var(--acc)" stroke-width="3" stroke-dasharray="4 5"/><circle cx="${sx(L)}" cy="${ly(R.side)}" r="8" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
+ g+=`<polyline points="${pts(p=>ly(-p[0]))}" fill="none" stroke="#fff" stroke-width="3"/><circle cx="${sx(L)}" cy="${ly(0)}" r="5" fill="#0e2433"/><circle cx="${sx(0)}" cy="${ly(0)}" r="6" fill="#fff" stroke="#0e2433"/>`;
+ g+=`<text x="${pad}" y="${H-12}" font-size="14" font-weight="600" fill="light-dark(#0e2433,#fff)">มุมบน (เหลือง = จุดเล็ง, ขยายแนวข้าง)</text>`;
+ svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+function saveLog(){try{localStorage.setItem(KEY+"log",JSON.stringify(log))}catch(e){}}
+function renderLog(){
+ $("logN").textContent=log.length;
+ $("logRows").innerHTML=log.map((s,i)=>`<tr><td>${esc(s.club)} ${esc(s.shot)} ${esc(s.dist)}y</td><td>${esc(s.wind)}m ${esc(s.A)}°</td><td>${esc(s.pct)}% ${esc(s.aim)}</td>
+ <td><input data-i="${i}" data-k="long" type="number" step="0.1" value="${esc(s.long??"")}" aria-label="ยาวหรือสั้น"></td>
+ <td><input data-i="${i}" data-k="side" type="number" step="0.1" value="${esc(s.side??"")}" aria-label="ซ้ายหรือขวา"></td>
+ <td><button type="button" class="ghost" data-del="${i}">ลบ</button></td></tr>`).join("");
+ renderAvg();
+}
+function renderAvg(){
+ const avg=k=>{const v=log.map(s=>parseFloat(s[k])).filter(isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+ const a=avg("long"),s=avg("side"),t=[];
+ if(a!=null)t.push((a>0?"ยาวเกิน ":"สั้นไป ")+Math.abs(a).toFixed(1)+"y");
+ if(s!=null)t.push((s>0?"ไปขวา ":"ไปซ้าย ")+Math.abs(s).toFixed(1)+"y");
+ $("logAvg").textContent=t.length?"เฉลี่ย: "+t.join(" • "):"ยังไม่มีผลตีจริง";
+}
+$("logBtn").addEventListener("click",()=>{
+ if(!R||!R.ok)return;const c=CHARS[+$("char").value];
+ log.push({char:c?c[0]:"",pwr:I.pwr,club:E.CLUBS[I.club].name,shot:SHOTN[I.shot],ps:I.ps,dist:I.distance,hgt:I.height,ground:I.ground,wind:I.wind,A:I.A,spin:I.spin,curve:-I.curve,brk:-I.slope,
+  ex:I.ex,range:R.range,pct:(R.pct*100).toFixed(1),aim:Math.abs(R.pb)<0.05?"ตรง":(R.pb<0?"ซ้าย ":"ขวา ")+Math.abs(R.side).toFixed(1)+"y",long:"",side:""});
+ saveLog();renderLog();$("logBox").open=true;
+});
+$("logRows").addEventListener("input",e=>{const t=e.target;if(t.dataset.i!=null&&log[+t.dataset.i]){log[+t.dataset.i][t.dataset.k]=t.value;saveLog();renderAvg()}});
+$("logRows").addEventListener("click",e=>{const d=e.target.dataset.del;if(d!=null){log.splice(+d,1);saveLog();renderLog()}});
+$("clearLog").addEventListener("click",()=>{log=[];saveLog();renderLog()});
+$("copyLog").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(log,null,1));$("copyMsg").textContent="คัดลอกแล้ว"}catch(e){$("copyMsg").textContent="คัดลอกไม่ได้ในหน้านี้"}});
+
+// ---- ภาพแคปหน้าจอ ----
+const FIELDS=[["dist","ระยะถึงธง",v=>v.toFixed(2)+"y"],["hgt","ความสูงธง",v=>v.toFixed(2)+"m"],["club","ไม้",v=>v],["rng","ระยะไม้",v=>v+"y"],["ws","ความแรงลม",v=>v+"m"],["wd","ทิศลม",v=>v+"°"],["brk","Break",v=>v>0?"+"+v:""+v]];
+const PASTE=$("paste").textContent;let before=null,busy=false;
+const say=t=>{$("readMsg").textContent=t};
+async function loadImage(blob){
+ const url=URL.createObjectURL(blob);
+ try{const im=new Image();im.src=url;await im.decode();
+  const m=Math.max(im.naturalWidth,im.naturalHeight),k=m<2300?Math.min(2,2300/m):Math.min(1,3000/m),c=document.createElement("canvas");
+  c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+  const q=c.getContext("2d",{willReadFrequently:true});q.imageSmoothingQuality="high";q.drawImage(im,0,0,c.width,c.height);return c;
+ }finally{URL.revokeObjectURL(url)}
+}
+function crop(src,box){
+ const pad=Math.max(6,(box[3]-box[1])*.2),x=Math.max(0,box[0]-pad),y=Math.max(0,box[1]-pad),w=Math.min(src.width,box[2]+pad)-x,h=Math.min(src.height,box[3]+pad)-y;
+ const c=document.createElement("canvas");c.height=88;c.width=Math.max(1,Math.round(w/h*88));c.getContext("2d").drawImage(src,x,y,w,h,0,0,c.width,88);return c;
+}
+async function readShot(blob){
+ if(busy||!blob)return;busy=true;say("กำลังอ่านภาพ…");
+ try{
+  const c=await loadImage(blob);await new Promise(r=>setTimeout(r,30));
+  const got=window.PGRead.read(c.getContext("2d").getImageData(0,0,c.width,c.height)),n=Object.keys(got).length;
+  $("chips").textContent="";
+  if(!n){say("ไม่พบค่าในภาพนี้ ลองใช้ภาพเต็มจอที่ไม่ถูกย่อ ค่าเดิมยังอยู่ครบ");return}
+  before=Object.fromEntries(ids.map(k=>[k,$(k).value]));$("undo").hidden=false;
+  for(const k of["dist","hgt","ws","wd","brk"])if(got[k])$(k).value=got[k].v;
+  if(got.club)$("club").value=E.CLUBS.findIndex(q=>q.name===got.club.v);
+  if(got.rng)setRange(got.rng.v);
+  calc();
+  const miss=[],chk=[];
+  for(const[k,name,f]of FIELDS){
+   const g=got[k],b=document.createElement("button"),l=document.createElement("span"),v=document.createElement("b");
+   b.type="button";l.textContent=name;v.textContent=g?f(g.v):"–";
+   if(g)b.append(crop(c,g.box));b.append(l,v);
+   if(!g||!g.sure){b.className="chk";const i=document.createElement("i");i.textContent=g?"ไม่แน่ใจ ช่วยตรวจ":"อ่านไม่ได้ ใช้ค่าเดิม";b.append(i);(g?chk:miss).push(name)}
+   b.addEventListener("click",()=>{$(k).focus();$(k).scrollIntoView({block:"center"})});
+   $("chips").append(b);
+  }
+  say(`อ่านได้ ${n} จาก ${FIELDS.length} ค่า`+(miss.length?" • กรอกเอง: "+miss.join(", "):"")+(chk.length?" • ช่วยตรวจ: "+chk.join(", "):"")+" • พื้นที่ลูกอยู่, Spin, Curve, ท่าตี และ Power Shot ยังเป็นค่าเดิม");
+ }catch(e){say("เปิดภาพนี้ไม่ได้ ลองเลือกภาพ PNG หรือ JPEG")}
+ finally{busy=false}
+}
+const pic=d=>d&&[...d.files||[]].find(f=>f.type.startsWith("image/"));
+$("file").addEventListener("change",e=>{const f=e.target.files[0];readShot(f);e.target.value=""});
+document.addEventListener("paste",e=>{const f=pic(e.clipboardData),box=e.target===$("paste")||$("paste").contains(e.target);
+ if(f||box)e.preventDefault();
+ if(f){$("paste").blur();readShot(f)}else if(box)say("ในคลิปบอร์ดไม่มีภาพ คัดลอกภาพแคปหน้าจอก่อน แล้ววางใหม่")});
+$("paste").addEventListener("beforeinput",e=>{if(e.inputType!=="insertFromPaste")e.preventDefault()});
+$("paste").addEventListener("input",()=>{$("paste").textContent=PASTE});
+const SB=$("shotBox");
+document.addEventListener("dragover",e=>{e.preventDefault();SB.classList.add("over")});
+document.addEventListener("dragleave",()=>SB.classList.remove("over"));
+document.addEventListener("drop",e=>{e.preventDefault();SB.classList.remove("over");readShot(pic(e.dataTransfer))});
+$("undo").addEventListener("click",()=>{if(!before)return;for(const k of ids)$(k).value=before[k];before=null;$("undo").hidden=true;$("chips").textContent="";say("ย้อนค่าเดิมแล้ว");showChar();calc()});
+showChar();renderLog();calc();
+}
+}
+</script></body></html>

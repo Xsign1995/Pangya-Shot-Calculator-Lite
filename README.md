@@ -1,1 +1,11 @@
-# Pangya-Shot-Calculator
+# Pangya Shot Calculator
+
+เครื่องคำนวณช็อต Pangya ภาษาไทย ใช้บนมือถือ แท็บเล็ต และคอมพิวเตอร์
+
+เปิดใช้งาน: https://xsign1995.github.io/Pangya-Shot-Calculator/
+
+- เลือกหรือวางภาพแคปหน้าจอ เพื่อกรอกระยะ ความสูง ไม้ ระยะไม้ ลม และ Break ให้อัตโนมัติ
+- ภาพอ่านในเครื่องของผู้ใช้ ไม่ส่งออกไปไหน
+- ทุกอย่างอยู่ใน `index.html` ไฟล์เดียว
+
+สูตรดัดแปลงจาก `smart_calculator.js` ใน [SuperSS-Dev](https://github.com/Acrisio-Filho/SuperSS-Dev) ของ Acrisio Fragoso Vieira Filho (MIT License ข้อความเต็มอยู่ในหน้าเว็บ)
