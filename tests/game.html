@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- หน้าเกมจำลองสำหรับทดสอบแผง: ใช้ CSP และโครงหน้าแบบเดียวกับเกม (2026-12-16) · เปิดผ่านเซิร์ฟเวอร์แล้วดูผลใน window.results -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'">
+<title>ทดสอบแผงในหน้าเกม</title>
+<style>body{margin:0;height:100vh;background:linear-gradient(#79bfe6 45%,#6fae5c 45%)}.shot-hud{position:fixed;bottom:0;left:0;right:0}.tc{position:fixed;bottom:8px;width:150px;height:170px;border:2px dashed #fff}</style></head><body>
+<svg class="course-overlay" width="100%" height="60"><g class="pin-mark"><text class="pin-height" y="20">-3.10 m</text><text class="pin-distance" y="40">152.40y</text></g></svg>
+<div class="aim-readout"><span>มุมเล็ง</span><strong>เล็งตรงธง</strong></div>
+<div class="shot-hud"><power-bar><pb-gauge title="Power 20" spin="0" curve="0" ps="0"></pb-gauge><pb-socket class="club" label="2I"></pb-socket></power-bar>
+<div class="wind-slot"><div class="wind"><svg class="arrow" width="20" height="20" style="transform: rotate(60deg);"></svg><div class="speed">5m</div></div></div></div>
+<div class="tc-special"><button data-special="tomahawk"></button><button data-special="cobra"></button><button data-special="spike"></button></div>
+<div class="tc" style="left:8px"></div><div class="tc" style="right:8px"></div>
+<script src="../pangya-lite.user.js"></script><script src="game.js"></script></body></html>
