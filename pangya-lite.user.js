@@ -1,19 +1,22 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.1.0
+// @version      2.2.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
 // @noframes
 // @inject-into  content
-// @grant        GM_getValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM.xmlHttpRequest
+// @connect      xsign1995.github.io
 // @updateURL    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/pangya-lite.user.js
 // @downloadURL  https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/pangya-lite.user.js
 // ==/UserScript==
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (() => {
+const PGMapWeb = {"url": "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/pangya.pgmap", "tag": "59188faafd8b"};
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
 const K_CURVE = 0.75, K_LIFT = 3, K01 = 0.1, K05 = 0.5, RAD20 = 0.349065847694874, RAD4 = 0.0698131695389748;
@@ -237,6 +240,12 @@ const { o, st } = setup({ ...inp, wind: 0, slope: 0, slopeFwd: 0, curve: 0 }, 0,
 simulate(st, o, 0, 0);
 return st.z / 3.2;
 }
+function fullPath(inp, aimDeg) {
+const { o, st } = setup(inp, aimDeg * Math.PI / 180, 1);
+o.trace = true;
+simulate(st, o, -600, 0);
+return st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2]);
+}
 const PUTT_V = { 10: 21, 20: 30, 30: 36, 40: 42 }, PFRIC = 0.18, PSLOPE = 1.1, HOP = 12;
 function puttRoll(speed, aim, dist, up, side) {
 const ny = 1 / Math.sqrt(1 + up * up + side * side), tan = Math.hypot(up, side);
@@ -282,7 +291,7 @@ ok: true, putt: true, pct, range: scale, yards: pct * scale, side: off, deg: b.a
 lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])
 };
 }
-return { calculate, rangeOf, fullCarry, putt, puttScale, CLUBS, SHOT };
+return { calculate, rangeOf, fullCarry, fullPath, putt, puttScale, CLUBS, SHOT };
 })();
 const PGDigits = [["0",0.864,"ABjf/YEAAt////0gDP/rvv/AT/0gAt/0j/YAAG/4v/IAAC/7z+AAAA7839AAAA7939AAAA79z+AAAA78v/IAAC/7j/YAAG/4P/0gAu/zC//8z/+wAt////0gABfO7HEA"],["1",0.377,"EjRXiavKv//////8v//////8iYds///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8"],["2",0.686,"GL3v7ZIAT/////9QT/7d///iJiAAGf/3AAAAAf/6AAAAAO/6AAAABP/3AAAALf/hAAAD3/5AAABe/+QAAAf//CAAAJ//oQAACP/5AAAAX//5mZmYz//////93//////9"],["3",0.689,"OL3/7IIAj/////9gj/3M7//zRBAAGP/4AAAAAf/5AAAAA//2ABVWjf/RAD////wgAF////+QAAERKP/4AAAAAL/9AAAAAL/+YwAABf/83+3M7//23/////+AWc3/7IMA"],["4",0.798,"AAAACv9wAAAAb/9wAAAD7/9wAAAc//9wAACf9v9wAAX/gv9wAC77Av9wAM/RAv9wCP9AAv9wT/cAAv+C3//////93//////9iZmZnf/IAAAACv9wAAAACv9wAAAACv9w"],["5",0.686,"b//////Af/////+gj/2ZmZlQr/kAAAAAv/gAAAAAv/cREAAAz////scQ3//////BeIiInf/3AAAAAe/8AAAAAL/+AAAAAM/+UxAAF//7v/3d///0v/////9gSc7/7IIA"],["6",0.774,"AASt/9tAAK////9wCf/+zN9wP/5gAAIgn/cAAAAAz/ImiGEA3/v///5Q3//////z3/xRA7/53/IAAC/93/IAAA7+v/MAAA79j/kAAG/6Lv+3ev/0Bv////+AADnf/aQA"],["7",0.692,"7//////97//////9mZmZmv/6AAAAB//zAAAAHv/AAAAAb/9QAAAA3/0AAAAF//YAAAAL/+EAAAA//4AAAACv/hAAAAL/+QAAAAn/8gAAAB7/oAAAAI//MAAAAe/8AAAA"],["8",0.802,"AErf/aQABv////9wLv/JnP/yb/oAAK/3f/YAAG/4X/kAAI/2Hf+UJu/hAt////1ACv/+//+Ab/sgN9/3v/IAAC/83/EAAA/+v/YAAF/8f/+5m//4C/////+xAGvv/rYA"],["9",0.774,"ADrf/aMAB/////9gP/+ne//zn/cAAI/5z/EAAC/83+EAAB/+v/QAAB/+j/1TN9/+Hv/////+A9///p/+AANmQR/9AAAAAG/6AiAABe/0Bv7M7/+gBv////oQA63/61AA"],["0",0.757,"AAfP/HAAAc////sQCv/Xff+gP/wQAc/zj/UAAF/4z/EAAB/879AAAA3+/8AAAAz//8AAAAz/79AAAA3+z/EAAB/8j/UAAF/4P/0QAd/zCv/pnv+gAc////sQAAfP/HAA"],["1",0.544,"AAFb7kAAA57//1AAr////1AAb/7v/1AAKlC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAOqrv/8qqX///////X///////"],["2",0.684,"ABfO/YEAA9////0gLv/rv/+wr/wQBP/yfuEAAN/zAUAAAe/xAAAACf+wAAAAb/8wAAAE//gAAABP/6AAAATv+wAAAE7/sAAAA+/7EAAAPv/7qqqpn//////+P//////+"],["3",0.702,"Df/////0Df/////kCaqqz/5AAAAC3+QAAAAc/kAAAAHP9wAAABz//+gAAB////+wAAiENu/3AAAAAE/9AAAAAB//A3AAAC/+j/gAAK/6T//IfP/iBf////5AACnf/IEA"],["4",0.805,"AAAAHecAAAAAv/cAAAAI//cAAABP//cAAALv7/cAAAz/X/cAAI/2L/cABf+gL/cALv0QL/cAz/qIn/uIn///////L///////ARERP/gRAAAAL/cAAAAAL/cAAAAAL/cA"],["5",0.69,"BP/////2Bv/////2CP+YiIiDC/8QAAAADf0AAAAAH/2Ly3EAL/////5ACf/Kv//iAHIAAt/6AAAAAF/+AAAAAB//AxAAAE/9TsIAAt/5v/+4rv/RG/////0wAFrv7HEA"],["6",0.693,"AABP/hAAAAHf9QAAAAj/oAAAAD/+EAAAAM/1AAAABf/s7aMADf////9QX//Yjf/zr/oAAK/67/EAAB/+/+AAAA7/3/IAAB/9n/oQAK/4Lv/Znf/hA9////4wABfP/YEA"],["7",0.646,"///////7///////+qqqqqu/5AAAABP/iAAAAC/+AAAAAT/4QAAAAz/gAAAAF/+EAAAAN/4AAAABv/hAAAAHf+AAAAAf/4QAAAB7/gAAAAH/+EAAAAe/4AAAAB+7RAAAA"],["8",0.69,"ABjf/YEABO////5AHv/Yjf/hf/wQAc/3j/kAAJ/4T/0QAd/0Cf/qrv+QAL////oAG//93/+gj/0wA9/37/MAAD/9//IAAC//z/kAAI/8X//IjP/1Bv////9gACnf/ZIA"],["9",0.702,"ABjP/IEAA9////4wHv/Ynv/ij/oAAc/53/IAAF/+//AAAD//7/QAAG/9n/0gBO/6Lv/83//1A9/////QABaafP9wAAAAT/4QAAAAz/cAAAAF/9EAAAAM/2AAAABf/QAA"],["0",0.818,"ABjf/YEAA+////4wDP/qrv/AX/0gAt/1n/YAAG/5z/IAAC/87+AAAA7+/+AAAA7//+AAAA7/7+AAAA7+z/IAAC/8n/YAAG/5X/0gAt/1DP/qrv/AA+////4wABjf/YIA"],["1",0.402,"AAJr////N8////////////////6W////2EAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////"],["2",0.67,"A4zv7ZMAr/////9g3+yr7//yyBAACf/4EAAAAf/6AAAAAO/5AAAABP/1AAAADP/AAAAAn/4gAAAH/+MAAACP/TAAABr/sQAABN/3AAAAn//+7u7u////////////////"],["3",0.645,"Fq3/22EAj/////0wj9qa3//QMgAACP/0AAAAAf/1AAAABf/iAEd3r/5QAI////UAAI7u//+AAAAAFu/3AAAAAG/9AAAAAE//lAAAAa/979l3nf/23/////+AFq3/7IIA"],["4",0.785,"AAAAj/0AAAAE//0AAAAu//0AAADP//0AAAj+f/0AAF/2T/0AAu+QT/0AHPwQT/0An+MRX/0R////////////////iIiIr/6IAAAAT/0AAAAAT/0AAAAAT/0AAAAAT/0A"],["5",0.685,"Dv////+gH/////+gP/7MzMyAX/YAAAAAj/QAAAAAr/iaqFEAz/////1Aj//////zCJUzS//6AAAAAM/+AAAAAJ//AAAAAK/+pxAABv/7v/yq3//0v/////5gFq3/7IIA"],["6",0.745,"AAF77+xQAF7///+QBP//yq2QHf/TAAAQb/8wAAAAr/kDVCAA3/fP//sw7//////i//5yJe/5//YAAH/93/YAAE//v/kAAF/+b/4wAc/7Hf/qrf/0BO////9gACnf/ZMA"],["7",0.71,"///////////////////////8AAAAAv/1AAAACf/QAAAAL/9gAAAAn/4QAAAC7/cAAAAI/+EAAAAe/5AAAACP/yAAAAHv+gAAAAj/8wAAAB7/sAAAAH//QAAAAd7rAAAA"],["8",0.764,"AFvv/aQACf////9gP//qrv/yf/0QAu/1j/kAAL/2b/wAAd/0DP+1bP+gAc////wQGv/Znf+hj/sQAb/47/UAAF/+//YAAG//3/wQAc/9f//qrv/3Cf////+gAErf/aQA"],["9",0.745,"ADrf/YIAB/////4wT//arv/Rv/wQA+/27/UAAJ/6//QAAG/93/cAAH//n/5zOP//Lv///+/+Aq//+n/9AAE0IJ/6AAAAAu/2AQAAPf/QCdqc//9ACf///+UABc7+txAA"],["0",0.851,"AAfP/HAAAb////sQCf/rvv+QL/0gAt/yf/QAAE/4v9AAAA3736AAAAr975AAAAn+75AAAAj+36AAAAr9v9AAAAz7f/MAAD/4L/wQAc/yCf/Znf+QAb////sQAAbP/HAA"],["1",0.402,"AAAEr//8ACff///8Sv/////83//Xr//83pQAn//8UQAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8"],["2",0.726,"AXvv7HEALv////0gT/673/+wTEAABv/yEAAAAM/0AAAAAL/0AAAAAO/xAAAACP+QAAAAb/0QAAAI/9IAAAGv/CAAACz/sQAAA9/6AAAATv/WZmZl7//////97//////9"],["3",0.711,"BZ3v7JIAj/////9QjHMiS//hEAAAAM/1AAAAAK/2AAAAAd/zABZmnv+QAD////cAAD3d7/5wAAAAA8/2AAAAAE/8AAAAAC/9AAAAAH/8yFMiSf/27/////+QSc7/7JQA"],["4",0.821,"AAAAT/oAAAAB3/oAAAAJ//oAAABP/foAAAHfmfoAAAr9GfoAAF/0CfoAAe+QCfoACv0QCfoAX/QACfoA3//////9///////9IiIiP/siAAAAD/oAAAAAD/oAAAAAD/oA"],["5",0.708,"H//////AL//////AT/xmZmZQX/kAAAAAb/gAAAAAj/lXdjAAn/////wgf+yqz//iAhAAA9/5AAAAAF/9AAAAAC//AAAAAD/+MAAAAK/77IVEbP/07/////5gOM7/63IA"],["6",0.763,"AAFr7+sAAD3///4AAu/6U0YACv9QAAAAL/kAAAAAf/Imh1EAv+j///1A3//qnf/i7/wQAJ/57/MAAB793/EAAAz+r/EAAA39X/gAAE/6DP+CJu/zAs////9gABfP/ZMA"],["7",0.705,"3//////+3//////+ZmZmZq/6AAAAAM/zAAAABP+wAAAAC/9AAAAAP/sAAAAAr/QAAAAD/8AAAAAK/1AAAAAv/AAAAACf9QAAAAL/0AAAAAn/YAAAAC79AAAAAI/3AAAA"],["8",0.754,"ADnf/ZMABf////9QHv9yJ//hX/cAAH/1b/QAAE/2P/gAAI/zCf+VWf+QAb////sAHP+3e//Bj/YAAG/43+AAAA7979AAAA3+z/MAAD/8b/5iJu/2Cf////+QAErf/aQA"],["9",0.763,"ADnf/HEABv////wgP/5iKP/Ar/QAAH/139AAAB/679AAAB/9z/IAAF/+f/wgBO/+HP/97//9AZ7//F77AAEzID/3AAAAAJ/yAAAABv+gAGQ1r/4gAO///9MAAL7+thAA"],["0",0.812,"AAbP7FAAAL////oACP/Yjf9wL/sQAc/hj/IAAE/2z8AAAA3676AAAAv9/5AAAAr+/5AAAAr976AAAAv8v9AAAA76f/MAAE/2L/sQAc/hCP/Yjf9wAK////kAAAbP7FAA"],["1",0.327,"AAACv//8ABWv///8i+/////8v//////8fbhd///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8"],["2",0.609,"AWvf/ZMAbv////5An/66z//hbmAACP/0IQAAAv/1AAAABP/zAAAACv/QAAAAT/9QAAAC7/sAAAAL/9EAAACf/zAAAAX/9gAAAD7/kAAAAd//qqqqC///////j///////"],["3",0.615,"FZzv7JIAT/////5QH+qHnv/hBAAABP/0AAAAAf/0AAAABv/hAAeZz/9QAAz//+QAAAz///5wAAABOP/2AAAAAK/8AAAAAI/9EgAAAd/7f9l3nv/1z/////9gN73/7IIA"],["4",0.796,"AAAAAu8gAAAAC/8gAAAAb/8gAAAC7/8gAAAL//8gAABv+/8gAALviP8gAAv9CP8gAG/zCP8gAu+RGP8xC///////b///////RVVVWv9lAAAACP8gAAAACP8gAAAACP8g"],["5",0.626,"AM/////xAO/////wAv/szMywBP+wAAAABv+QAAAACP9xEAAACv///qMADP////9wBlQ0ff/0AAAAAd/7AAAAAI/9AAAAAJ/9KCAABO/5f/yqz//iv/////5AFq3/63EA"],["6",0.644,"AAAAKZEAAAAH7/0QAAGv/5IAABz/0wAAAL/7EAAAB/+xAAAALv5Gd0AAj/7///0wz//93//j7/5AAr/6//cAAC/+3/UAAB//n/sAAG/8Lv+2Wf/2BO////+AACjP/aQA"],["7",0.655,"///////6///////zqqqqr/+wAAAAP/9AAAAAr/wAAAAD//UAAAAK/8AAAAAv/2AAAACf/QAAAALv9gAAAAj/4QAAAB7/cAAAAH/+EAAAAe/4AAAAB//hAAAADO6AAAAA"],["8",0.669,"ABjN3HEAA+////0gDP+lWv+gL/oAAM/hP/gAAK/xHv4gA+/QBv/83/9QAc////wQHf/rvv/Rn/kQAZ/57+EAAB7+/+AAAA7/z/YAAG/8b/+nev/2Cf////+QAErf/aQA"],["9",0.652,"AErf/IEACP////5AX//Inf/iz/kAAc/5//EAAG/9//IAAH//v/sQA+//T//s3//8Bu/////5ACerpt/yAAAACf+QAAAAn/0QAAAr/9IAAAbv/SAAAK//oQAAAAjEAAAA"],["0",0.733,"ABjf/HEAAt////wQC//83/+gT/9gB//zn/0AAO/4z/kAAL/77/cAAJ/8//cAAI/9//cAAI/97/cAAJ/8z/kAAL/6n/0AAe/3T/9gCP/yC//83/+QAd////wQABjP/HAA"],["1",0.675,"AABs+wAAAEz//yAAK////yAAz////yAAr+iv/yAABBCv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAXMzv/9zHz///////fv/////5"],["2",0.722,"Anvv7HEAbv////0g3//u//+wbZMAPf/xAAAAB//yAAAAB//xAAAADP/AAAAAj/9QAAAH//oAAABv/7EAAAb//BAAAG//sQAABv/7EAAAP//8zMzHf///////Pf/////6"],["3",0.709,"AWvv/ZMAPv////9gj//t7//yK5MAGP/2AAAAAf/3AAAABP/zAANnnv+gAB7///kAAB7///+AAAJFWf/2AAAAAK/8AAAAAJ/9bIMABO/83//t7//2f/////+AAovv/ZQA"],["4",0.783,"AAAALOcAAAAAv/0AAAAG//0AAAAu//0AAAC///0AAAb/v/0AAC77b/0AAL/ib/0AB/9gb/0ALvsAb/0Ar/y7z/6m7///////fu7u7//pAAAAb/0AAAAAX/0AAAAAHOYA"],["5",0.719,"Lf////+wb//////yb//czMyQb/8gAAAAb/8gAAAAb/8jZSAAb//v//sgb//////Rb/+nff/5KqMAAd/9AAAAAJ//AAAAAK/+jqQQF//67//+///zf/////5QAnvv7IIA"],["6",0.716,"AAKM79pAAF7////6Bf//7v/+Hv/UABa1b/8wAAAAr/sAIxAA3/hN//oQ//r////B///5e//47/9gAK/9z/8QAF//j/8QAG/+P/+AAc/7Cf/8rf/0Ab////9wAAW+/qQA"],["7",0.737,"n//////3///////+fMzMzf/7AAAACP/0AAAALv+wAAAAr/8wAAAD//oAAAAL//IAAABP/4AAAADP/hAAAAb/9wAAAB3/0QAAAH//YAAAAe/8AAAABv/0AAAAAs1wAAAA"],["8",0.741,"ADrf/aMAB/////9wP//qrv/zj/0QAe/4j/oAAK/4b/wAAM/2Hf+2a//RAt////0gCf////+Qf/50R+/33/YAAG/9//MAAE//3/kAAJ/9j//arf/4G/////+xAFrf/aUA"],["9",0.716,"ADrv62AAB/////sQT//az/+gv/wQCP/z7/YAAf/4//UAAf/83/oABP/+j/+Vfv//Hf///8//As//5o/9AANUEL/6AAAAA//2W2EATf/h7//u//9Qr////+UABK3+yCAA"],["0",0.744,"ABe93HEAAt////0wDP/XfP/QT/0QAd/1n/cAAG/6z/QAAD/83/IAAB/+7/EAAB//7/EAAB//3/IAAB/+z/QAAD/8n/cAAG/6T/0QAc/1DP/GbP/QAt////4wABfO7IEA"],["1",0.47,"AAAEne/nAAXP////Bc//////f//+n///3/6CH///zoEAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAACO/n"],["2",0.647,"BZve3JMAb/////+Qn/yprv/2FRAAA+/8AAAAAK/+AAAAAL/9AAAAAe/5AAAACf/zAAAAb/9wAAAH//kAAAGv/4AAAD3/5QAAB//9MAAAn//nZmZi7//////9n//////5"],["3",0.655,"fv/////lz//////5J3d3fv/0AAABv/5QAAA9/9MAAAbv+xAAAE//51EAAH////5gABiZz//1AAAAAt/7AAAAAI/9AAAAAJ/8AQAAAu/5r8mIrv/zn/////5QGL3u23EA"],["4",0.795,"AAAAXeUAAAAD//kAAAAM//kAAAB///kAAAL/r/kAAAz8P/kAAH/zP/kAAu+AP/kADPwAP/kAb/MAP/kA3+qqv/2l///////9a7u7z/62AAAAP/kAAAAAP/kAAAAAHPUA"],["5",0.655,"Lf////+gf//////hj/13d3cwn/oAAAAAr/kAAAAAr/k2ZSAAv/////sgz//97//RS5UQBf/4AAAAAK/8AAAAAI/9AAAAAL/7AAAABf/4vrh4v//hz/////0wKc3uymEA"],["6",0.727,"AAKM7ccAAG////8gBf/6ZXgAHv9QAAAAb/oAAAAAr/VImWEAz/3///5Q7//IjP/z//oAAK/5//IAAD/97/AAAB/+v/IAAD/9f/kAAJ/5Hv+lWv/yBO////5QACjO7IIA"],["7",0.684,"nv/////o7//////+N3d3d7/7AAAAAd/0AAAACP+gAAAAP/4gAAAAv/gAAAAF/+EAAAAM/3AAAABf/hAAAADf+AAAAAX/8gAAAAv/oAAAAD//QAAAAJ/9AAAAAJ/lAAAA"],["8",0.744,"ADnO7JMABv////9wL/+ESP/zb/kAAH/3b/cAAF/3L/0gAc/iB//pnv5AAF////YABe/83/+gT/0wBN/3z/IAAC/97+AAAA7/z/QAAE/9f/50R+/3Cf////+gAEne7aQA"],["9",0.736,"ACjN3IEABO////4wLv+ma//Rn/kAAJ/2z/IAAC/63/EAAB/9z/MAAD/+j/oAAL/+Lv/HfP/9BO///9/7ABaahU/5AAAAAI/1AAAAA+/QAYdVnv9QBf////cAAJ3uyTAA"],["0",0.794,"AAa+62AAAb////sQCf/pnv+QP/4gAu/zj/gAAI/4z/MAAD/87/EAAB/+//AAAA////AAAA//7/EAAB/+z/MAAD/8n/cAAH/4P/4gAu/zCv/Yjv+gAc////wQABfP/HAA"],["1",0.45,"AAFHvv6zKM/////73//////8v/2mr//8BCAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAPO/q"],["2",0.687,"Aozv7JIAPv////9wX/yYr//0BzAAA//6AAAAAM/8AAAAAN/7AAAABv/2AAAATv/AAAAG//0gAACf/9IAABv/+hAAAs//gAAAPv/lAAAA3/+4iIiG////////n//////7"],["3",0.696,"A5zu23EAX/////0wj+qIv//QFQAAB//0AAAAAf/1AAAABf/yACZnnv+QAI////gAAG////5gAAEROf/1AAAAAL/7AAAAAJ/9VQAAAt/779l3rv/1r/////9wBa3/7IIA"],["4",0.84,"AAABz9QAAAAJ//oAAABP//sAAAHf3fsAAAn/XfsAAE/6DfsAAd/iDfsACf9wDfsAT/wADfsAz/YzPfsy///////+v//////+FVVVX/xTAAAAD/sAAAAAD/sAAAAAC/kA"],["5",0.7,"Cf/////zL//////0T/6IiIhgX/sAAAAAf/oAAAAAj/klVBAAn/7//+kQj//////BGthDS//4AAAAAM/9AAAAAH//AAAAAJ/+eyAAA+/67/uIrv/zn/////5QBK3v7IIA"],["6",0.735,"AAKM7tkgAG7///+wBf/9mK6gHv+AAAAQb/wAAAAAr/YCRCAA3/fP//sg7//////S//+EN//57/UAAH/93/QAAE//r/cAAF/+T/4gAL/7C//ofP/0Ac////9wABfO/aQA"],["7",0.704,"ru7u7u7p////////eZmZme/9AAAABP/2AAAADP/QAAAAX/9gAAAAz/0QAAAF//cAAAAN/+EAAABv/3AAAAHf/hAAAAf/9wAAAB7/4QAAAH//cAAAAL/+EAAAAF34AAAA"],["8",0.755,"AErf/ZMACP////9gT//IjP/yn/sAAM/3r/cAAJ/4f/sAAd/1Hf/Gbf+wAc////gACf/73/9wf/0gBO/13/UAAH/7//IAAF/93/gAAK/7j/+3jP/2Cv////+QAFrf/aQA"],["9",0.735,"ADne62AABv////wQT//Inv+wv/sAAu/07/QAAJ/5//QAAF/83/gAAH/+j/+VWv//Hf//////AZ7/+3/9AAAjEG/7AAAAAM/3AQAACP/hHcl43/9gHv////cAA63/2TAA"],["0",0.75,"AAfP/HEAAc////wQCf+SKf+gL/wAAL/yf/YAAG/4r/MAAC/7z/EAAB/93/EAAA7+3/EAAA/+3/EAAB/9v/MAAD/7f/cAAG/4L/wAAM/zCf+iKf+gAc////wQABfP/HEA"],["1",0.36,"AANq7//9au/////93//s///9qWMB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9"],["2",0.626,"Ba3v7ZMAr/////+AX6UhOv/2AwAAAM/7AAAAAK/9AAAAAN/7AAAABv/2AAAAX/+wAAAF//0QAABv/9IAAAb//BAAAH//oQAACP/4AAAAj/+BERERz//////5v//////3"],["3",0.647,"Fq3v7IEAr/////5ATXMhS//iAAAAAd/2AAAAAL/2AAAABP/yABiJz/5gAC///+UAABia3/+gAAAABO/3AAAAAI/9AAAAAG/+AQAAAK/8ToQhOf/2r/////+AFq3v7IMA"],["4",0.763,"AAAB3/8QAAAH//8QAAAv//8QAAC/zf8QAAX/Pf8QAB35Df8QAI/hDf8QA/9wDf8QDPwADf8Qb/QADf8Q7/u7vv+6///////9VVVVXv9kAAAADf8QAAAADf8QAAAADf8Q"],["5",0.652,"C//////zDP/////xDf9BEREQDv8gAAAADv8QAAAAH/8TQwAAH//v/+gAL//s3/+wK+kQBe/2AAAAAI/8AAAAAF/+AAAAAG/9AgAAAM/6b6UiS//zv/////5QBIzv7IIA"],["6",0.739,"AAAAn/wQAAAG/9IAAAA//jAAAALf9QAAABz/cAAAAJ/7QxAABv///+kQHv/8z//Bj/wgAs/33/MAAD/9//AAAA7/7/EAAB/+v/UAAG/7T/5iJu/0Bv////9gACnf/ZMA"],["7",0.632,"z//////93//////9EiIiJP/4AAAACf/yAAAAHv+gAAAAb/9AAAAAz/wAAAAD//YAAAAK/+EAAAAe/4AAAAB//yAAAADf+gAAAAT/9AAAAAv/wAAAAC//YAAAAI/+EAAA"],["8",0.698,"AErf/ZMACf////+AX/1RJd/0n/IAAE/4r/EAAC/4b/YAAH/0C/+CKP+gAI////kABu/7z/5gb/wgA9/0z+EAAD/7/9AAAA797+EAAD/8j/xBJd/2Cv////+QAFrf/aQA"],["9",0.748,"ADnf/YIAB/////5QT/5iJu/yv/QAAG/57+AAAC/87+AAAC/9v/QAAG/7X/5SJu/2Cf/////QAFvv7/9AAAAB3/cAAAAK/7AAAAB//RAAAAT/8wAAAC7/cAAAAM/6AAAA"],["0",0.775,"ABfP/HAAAc////wQCv/7v/+gP/9ABP/zj/oAAK/4z/UAAF/87/IAAC/+//EAAB////EAAB//7/IAAC/+z/UAAF/8j/kAAK/4P/9ABP/zCv/7v/+gAc////wQABfP/HEA"],["1",0.444,"AABb///+Ao7////+n///7//+3/6jj//+3XEAj//+QAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+"],["2",0.697,"ADnf/ZMAB/////9gX//Znv/0v/wQAd/67/YAAI/9ERAAAJ/7AAAAAu/3AAAAHP/BAAACz/4gAAA9/+MAAATv/SAAAG//wQAACP/8EAAAn//7qqqq3///////3///////"],["3",0.733,"ACnf/YIABe////5AP//Znv/hn/sQAe/1aIMAAL/3AAAAAd/0AABFff+gAADP/9YAAADP//5wAAARJ//3AAAAAJ/9mZMAAH//3/oQAd/9b//rvv/2CP////+AAErf/ZMA"],["4",0.795,"AAAB7/8wAAAJ//8wAAA///8wAADP/v8wAAb/nP8wAB7+HP8wAJ/2DP8wA//ADP8wDP8wDP8wb/kADP8w7/qZnv+p////////////////IiIiLP9CAAAADP8wAAAADP8w"],["5",0.714,"Dv/////yH//////yL/6qqqqhP/wAAAAAX/oAAAAAb/knmVEAj/vv//0wn//83//iSKkQBO/5AAAAAH/9AAAAAE//mZIAAG/+3/oAAc/6b//Inf/iCP////5AADrf/IIA"],["6",0.742,"AAW+/ZIAAJ////5QB//+zv/yHv+AAc/5f/wAADd2v/cDeFEA3/Wv//5A//z+3//i//+BA+/57/wAAF/+3/gAAC//n/oAAD/+T/8wAL/6C//pjP/zAc////9QAAbO/ZIA"],["7",0.692,"////////////////u7u7u+//AAAAAu/5AAAACf/hAAAAP/+AAAAAv/4QAAAE//YAAAAM/9AAAABf/1AAAADf/AAAAAb/9AAAAB3/sAAAAH//MAAAAe/6AAAACP/yAAAA"],["8",0.744,"ABjO7HEABO////4wHv/pnv/hb/4gAu/1f/sAAL/2T/0AAe/zCv+1W/+gAH7//+cABd////1QT/+DOP/0z/gAAI/8//UAAF//3/oAAK/9f/+2a//3Cf////+QAErf/aQA"],["9",0.744,"ACnf7GAABf////wQP//Inv+wr/oAA//07/MAAK/5//EAAI/83/UAAM/+n/5AGf//Lv/+/7/+A9//+U/9AARmIH/6eIMAAM/2n/wQCP/hLv/s7/9wBe////kAACnf60AA"],["0",0.991,"ABfP/YEAAc////0gCv/8z/+wP/4wCf/zf/cALv/4v/MAr7/7z/ED/R/93+AL9g7+3+BfwA7+z/LfQA79v/v7AC/7f//zAG/4P/+gA+/zCv/8z/+wAc////0gABfP/YEA"],["1",0.661,"AAGO/kAAAX7//3AAbf///3AAv////3AALuf//3AAAhDv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAO8z//9zIb//////9T//////7"],["2",0.745,"A4zv/aUAn/////+gb/7M3//3ClEABv/9AAAAAO//AAAAAO/9AAAACP/4AAACr//BAAB+//sQACz//nAAA+//ogAALv/1AAAAn/9gAAAA3//MzMzJ7//////+z//////8"],["3",0.784,"A5zv7ZIAf/////5QP/7L3//iBkAAB//2AAAAAv/3AAAAB//1AAfM3//AAAz///8wAAnu7//iAAAABf/6AAAAAL/+AAAAAL/+GUAABf/7f/7L3//1r/////+ABZzv/aQA"],["4",0.872,"AAAAPvwAAAAB3/4AAAAJ//4AAABf//4AAAHv/f4AAAv/fP4AAG/7DP4AA+/iDP4ADP9gDP4Aj/wzPP4x3//////+7///////eZmZz/+XAAAAb/4AAAAAb/4AAAAAX/wA"],["5",0.836,"Df/////iH//////0L/7MzMyxP/sAAAAAT/sBEAAAX/7f/sYAX/////+gP/6pnv/2AkAAAd/7AAAAAJ/9AAAAAI/+AAAAAK/8K1EABf/4n/7M3//in/////4wBJzv7HEA"],["6",0.847,"AAKd/scQAF/////AA//+vO+ADP+RABYQP/wCMxAAj/rf//oQv//////Bz/+SJ//33/wAAK/83/gAAG//z/gAAG/+n/oAAI/9X/8wA+/5DP/8z//yAt////9QABjP/ZIA"],["7",0.817,"3//////97//////+rMzMzf/4AAAACv/yAAAAP/+gAAAAn/8wAAAC//oAAAAI//MAAAAe/7AAAACP/0AAAAHv/AAAAAf/9QAAAA3/0AAAAG//YAAAAM/+EAAAA//3AAAA"],["8",0.847,"ADrf/aQABv////9wL//8vv/yb/8wAu/3f/0AAM/5b/8wAu/3Hf/9z//hA+////9AHf/+7//ij/5AA9/6z/gAAH/+3/gAAG/+v/0gAc/8X//svv/2CP////+QAErf/aQA"],["9",0.847,"ACnf/YEABf////0wLv/8z//Qj/4wA+/1v/oAAK/63/cAAH/83/gAAI/+r/wAAN/+T/+2bP/9CP/////8AEvu2m/5AAAAAI/1AHIABf/hBv/L3/9gCv////kAAGvv60AA"],["1",0.368,"ABJ57/+ka9//////////////z///////FZmu////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc///3AAAHr/+i"],["5",0.722,"j//////Cj//////3j/2qqqqhj/QAAAAAj/qIhCAAj/////tA3//////0IiIiKN/+AAAAAC3/AAAAAAz/AAAAAAz/AAAAAD//VCAABt/7//uqv//j//////0wWf///oMA"]];
 const PGReader = (() => {
@@ -487,6 +496,179 @@ return { side: N[0], fwd: N[2], pct: number(st) };
 }
 return { read };
 })();
+const PGMap = (() => {
+async function open(blob) {
+const h = new DataView(await blob.slice(0, 8).arrayBuffer());
+if (h.byteLength < 8 || h.getUint32(0) !== 0x50474d31) throw Error("ไม่ใช่ไฟล์แผนที่");
+const at = 8 + h.getUint32(4, true);
+if (at > blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
+const head = JSON.parse(await blob.slice(8, at).text()), last = head.holes[head.holes.length - 1];
+if (head.format !== 1) throw Error("ไฟล์แผนที่คนละรุ่น");
+if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
+return { holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
+}
+async function load(part) {
+const buf = await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
+for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
+const tri = new Float32Array(9 * nt);
+for (let i = 0, s = 0; i < 3 * nt; i++) { s += d[3 * nv + i]; tri.set(xyz.subarray(s * 3, s * 3 + 3), i * 3); }
+return grid({ ...meta, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
+}
+function grid(m) {
+const t = m.tri, N = m.nt, lo = [1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0];
+for (let i = 0; i < t.length; i += 3) for (let a = 0; a < 2; a++) { const v = t[i + a * 2]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+const cell = Math.max((hi[0] - lo[0]) / 128, (hi[1] - lo[1]) / 128, 4), nx = Math.floor((hi[0] - lo[0]) / cell) + 1, nz = Math.floor((hi[1] - lo[1]) / cell) + 1;
+const each = f => {
+for (let i = 0; i < N; i++) {
+const k = i * 9, r = a => [Math.min(t[k + a], t[k + a + 3], t[k + a + 6]), Math.max(t[k + a], t[k + a + 3], t[k + a + 6])], x = r(0), z = r(2);
+for (let c = Math.floor((z[0] - lo[1]) / cell); c <= Math.floor((z[1] - lo[1]) / cell); c++)
+for (let b = Math.floor((x[0] - lo[0]) / cell); b <= Math.floor((x[1] - lo[0]) / cell); b++) f(c * nx + b, i);
+}
+};
+const start = new Int32Array(nx * nz + 1);
+each(c => start[c + 1]++);
+for (let i = 0; i < nx * nz; i++) start[i + 1] += start[i];
+const pos = start.slice(), list = new Int32Array(start[nx * nz]);
+each((c, i) => { list[pos[c]++] = i; });
+m.at = (x, z) => {
+const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell), out = [];
+if (b < 0 || c < 0 || b >= nx || c >= nz) return out;
+for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
+const i = list[j], k = i * 9, ax = t[k], az = t[k + 2], cx = t[k + 6], cz = t[k + 8], bx = t[k + 3], bz = t[k + 5];
+const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+if (Math.abs(D) < 1e-9) continue;
+const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / D, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / D, w = 1 - u - v;
+if (Math.min(u, v, w) < -1e-5) continue;
+const e = [bx - ax, t[k + 4] - t[k + 1], bz - az], f = [cx - ax, t[k + 7] - t[k + 1], cz - az];
+let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
+out.push({ y: u * t[k + 1] + v * t[k + 4] + w * t[k + 7], kind: m.kinds[m.kind[i]], n: n.map(q => q / l) });
+}
+return out.sort((p, q) => q.y - p.y);
+};
+const inside = (p, x, z) => {
+let r = false;
+for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][2] > z !== p[j][2] > z && x < (p[j][0] - p[i][0]) * (z - p[i][2]) / (p[j][2] - p[i][2]) + p[i][0]) r = !r;
+return r;
+};
+const named = re => m.nodes.filter(n => re.test(n[0]) && n[2].length > 2).map(n => n[2]);
+const play = named(/^outline/), ob = named(/^\*?ib/), wet = named(/^sea/).map(p => [p, p[0][1] - 1]);
+for (const p of named(/^riverex/)) for (let i = 0; i + 3 < p.length; i += 2) wet.push([[p[i], p[i + 1], p[i + 3], p[i + 2]], Math.min(p[i][1], p[i + 1][1], p[i + 2][1], p[i + 3][1]) - 1]);
+for (const [x0, z0, x1, z1, y] of m.boxes || []) wet.push([[[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], y]);
+m.out = (x, z) => play.length > 0 && !play.some(p => inside(p, x, z)) || ob.some(p => inside(p, x, z));
+m.ground = (x, z, below = 1 / 0) => {
+const s = m.at(x, z).find(a => a.y <= below);
+if (!s) return "outOfBounds";
+if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
+return m.out(x, z) ? "outOfBounds" : s.kind[0];
+};
+m.hit = (a, b) => {
+const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+let best = null;
+for (let c = col(Math.min(a[2], b[2]), lo[1], nz); c <= col(Math.max(a[2], b[2]), lo[1], nz); c++)
+for (let e = col(Math.min(a[0], b[0]), lo[0], nx); e <= col(Math.max(a[0], b[0]), lo[0], nx); e++)
+for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
+const k = list[j] * 9, u = [t[k + 3] - t[k], t[k + 4] - t[k + 1], t[k + 5] - t[k + 2]], v = [t[k + 6] - t[k], t[k + 7] - t[k + 1], t[k + 8] - t[k + 2]];
+const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], D = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
+if (Math.abs(D) < 1e-9) continue;
+const w = [a[0] - t[k], a[1] - t[k + 1], a[2] - t[k + 2]], f = (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / D;
+if (f < 0 || f > 1 || best && f >= best.f) continue;
+const q = [w[1] * d[2] - w[2] * d[1], w[2] * d[0] - w[0] * d[2], w[0] * d[1] - w[1] * d[0]], g = (v[0] * q[0] + v[1] * q[1] + v[2] * q[2]) / D, h = -(u[0] * q[0] + u[1] * q[1] + u[2] * q[2]) / D;
+if (g < -1e-6 || h < -1e-6 || g + h > 1 + 1e-6) continue;
+const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
+best = { f, p: [a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f], n: n.map(x => x / l) };
+}
+return best;
+};
+return m;
+}
+return { open };
+})();
+const PGCourse = (() => {
+const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06;
+async function index(map, step) {
+const out = [];
+for (let i = 0; i < map.holes.length; i++) {
+const h = await map.load(map.holes[i]), on = (p, k) => { const a = h.at(p[0], p[2]); return (a.find(s => s.kind[0] === k) || a[0] || { y: p[1] }).y; };
+const set = (a, k) => a.map(p => [p[0], on(p, k), p[2]]), tees = set(h.tees, "tee"), pins = set(h.pins, "green");
+for (const t of tees) for (const p of pins) out.push([i, Math.hypot(p[0] - t[0], p[2] - t[2]) / Y, (p[1] - t[1]) / M, t, p]);
+if (step && i % 8 === 0) { step(i / map.holes.length); await new Promise(r => setTimeout(r)); }
+}
+return out;
+}
+const same = (a, b) => a[3].every((v, i) => Math.abs(v - b[3][i]) < 0.05) && a[4].every((v, i) => Math.abs(v - b[4][i]) < 0.05);
+function label(holes, list) {
+const by = new Map();
+for (const i of new Set(list.map(m => m[0]))) {
+const e = holes[i], c = e.courses.filter(n => !/TEST/.test(n)), k = (c.length ? c : [e.model]).join("/");
+by.set(k, [...(by.get(k) || []), e.hole]);
+}
+return [...by].map(([k, n]) => k + " " + n.sort((a, b) => a - b).join("/")).join(", ");
+}
+const bearing = (a, b) => Math.atan2(b[2] - a[2], b[0] - a[0]) / RAD;
+const usable = q => q.ws > 0 && q.wind !== null && Math.abs(((q.wind + 540) % 360 + 360) % 360 - 180) > 0.03;
+function track(map, idx, changed) {
+const me = { state: null, update, choose };
+let key = "", cur = null, seq = 0;
+function update(q) {
+const k = [q.dist, q.hgt, q.wind, q.ws].join();
+if (k === key) return;
+key = k;
+let hit = idx.filter(m => Math.abs(m[1] - q.dist) <= SHOWN && Math.abs(m[2] - q.hgt) <= SHOWN);
+if (hit.length) {
+if (usable(q)) { const w = hit.filter(m => { const a = bearing(m[3], m[4]) + q.wind; return Math.abs(a - Math.round(a)) < WHOLE; }); if (w.length) hit = w; }
+const again = cur && hit.filter(m => cur.ids.includes(m[0]));
+if (again && again.length) hit = again;
+const groups = [];
+for (const m of hit) { const g = groups.find(g => same(g[0], m)); if (g) g.push(m); else groups.push([m]); }
+if (groups.length > 1) { cur = null; seq++; me.state = { options: groups.slice(0, 8).map(g => ({ name: label(map.holes, g), g })), q }; return; }
+return start(groups[0], q);
+}
+if (!cur) { seq++; me.state = null; return; }
+place(q);
+}
+function choose(i) { const s = me.state; if (s && s.options) start(s.options[i].g, s.q); }
+function start(g, q) {
+const m = g[0], ids = g.map(x => x[0]), old = cur && cur.ids.includes(m[0]) ? cur : null;
+cur = { ids, name: old ? old.name : label(map.holes, g), tee: m[3], pin: m[4], north: old ? old.north : null, hole: old ? old.hole : null };
+if (usable(q)) { const a = bearing(m[3], m[4]) + q.wind; if (Math.abs(a - Math.round(a)) < WHOLE) cur.north = Math.round(a); }
+const c = cur, n = ++seq, done = () => { if (n === seq) { me.state = { name: c.name, hole: c.hole, ball: c.tee, pin: c.pin, phi: bearing(c.tee, c.pin) }; changed(); } };
+if (c.hole) { done(); return; }
+me.state = { name: c.name, loading: true };
+map.load(map.holes[m[0]]).then(h => { c.hole = h; done(); }, () => { if (n === seq) { cur = null; me.state = { error: true }; changed(); } });
+}
+function place(q) {
+seq++;
+me.state = { name: cur.name, lost: true };
+if (cur.north === null || !cur.hole || !usable(q)) return;
+const phi = cur.north - q.wind, d = q.dist * Y, x = cur.pin[0] - d * Math.cos(phi * RAD), z = cur.pin[2] - d * Math.sin(phi * RAD), y = cur.pin[1] - q.hgt * M;
+const s = cur.hole.at(x, z).filter(a => Math.abs(a.y - y) < 0.15 + d * 0.0005).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
+if (s && !cur.hole.out(x, z)) me.state = { name: cur.name, hole: cur.hole, ball: [x, s.y, z], pin: cur.pin, phi };
+}
+return me;
+}
+function land(S, path, shot, plan) {
+const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), b = S.ball;
+const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] + (z * s + x * c) * Y])];
+const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = P[P.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
+for (let i = 1; i < P.length; i++) {
+const h = S.hole.hit(P[i - 1], P[i]);
+if (!h || flat(h.p, b) < 3 * Y) continue;
+if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.n[1]) > 0.94) continue;
+if (plan && flat(h.p, end) <= near) break;
+return out(S, h.p, true);
+}
+if (plan) return out(S, end, false);
+return { kind: "outOfBounds", carry: flat(end, b) / Y, left: flat(end, S.pin) / Y, short: false };
+}
+function out(S, p, short) {
+const flat = q => Math.hypot(p[0] - q[0], p[2] - q[2]) / Y;
+return { kind: S.hole.ground(p[0], p[2], p[1] + 0.5), carry: flat(S.ball), left: flat(S.pin), short };
+}
+return { index, track, land };
+})();
 (() => {
 const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
 if (old) { old.remove(); return; }
@@ -495,7 +677,7 @@ let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
 let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -508,12 +690,13 @@ root.innerHTML = `<style>
 .s span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
+.g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
 .r{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;font-variant-numeric:tabular-nums}
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><b class="pw"></b><b class="d"></b><span class="x"></span><i>▾</i></div><div class="w"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div></div></div>`;
+</style><div class="p"><div class="s"><b class="pw"></b><b class="d"></b><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 const F = [
 ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
@@ -572,8 +755,80 @@ const I = inputs();
 if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
 if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
 const R = E.calculate(I);
-if (!R.ok) return { wait: R.overMax ? "ไม้นี้ตีไม่ถึงธง" : "ใกล้เกินไปสำหรับไม้นี้" };
+if (!R.ok) return { over: !!R.overMax, wait: R.overMax ? "ไม้นี้ตีไม่ถึงธง" : "ใกล้เกินไปสำหรับไม้นี้" };
 return { R, warn: R.pct > 1 ? "เกิน 100% ตีเต็มก็ไม่ถึง" : I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
+}
+let course = null, mapNote = "", mapJob = 0;
+const store = (mode, f) => new Promise((ok, no) => {
+const o = indexedDB.open(KEY, 1);
+o.onupgradeneeded = () => o.result.createObjectStore("map");
+o.onerror = () => no(o.error);
+o.onsuccess = () => { const t = o.result.transaction("map", mode), q = f(t.objectStore("map")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; };
+});
+const useMap = (map, idx) => { course = PGCourse.track(map, idx, () => draw()); mapNote = ""; };
+const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
+const canLoad = !!gm && !!PGMapWeb;
+const download = say => new Promise((ok, no) => {
+const r = gm({
+method: "GET", url: PGMapWeb.url + "?" + PGMapWeb.tag, responseType: "arraybuffer", anonymous: true, timeout: 120000,
+onprogress: e => { if (e.total > 0 && e.loaded <= e.total) say("กำลังโหลดแผนที่ " + Math.round(e.loaded / e.total * 100) + "%"); },
+onload: e => e.status === 200 && e.response ? ok(e.response) : no(Error("โหลดไม่สำเร็จ")), onerror: no, ontimeout: no, onabort: no
+});
+if (r && r.catch) r.catch(no);
+});
+async function pickMap(file) {
+const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
+const fail = t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); };
+let buf;
+say(file ? "กำลังเปิดแผนที่" : "กำลังโหลดแผนที่");
+try { buf = file ? await file.arrayBuffer() : await download(say); } catch (e) { fail(file ? "เปิดไฟล์แผนที่ไม่ได้" : "โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); return; }
+if (job !== mapJob) return;
+cfg.noMap = false; save();
+try {
+const map = await PGMap.open(new Blob([buf]));
+const idx = await PGCourse.index(map, p => say("กำลังเตรียมแผนที่ " + Math.round(p * 100) + "%"));
+if (job !== mapJob) return;
+useMap(map, idx);
+try { await store("readwrite", t => t.put({ v: 1, buf, idx, tag: file ? null : PGMapWeb.tag }, "file")); } catch (e) { fail("จำไฟล์ไว้ไม่ได้ ครั้งหน้าต้องเลือกใหม่"); }
+} catch (e) { fail("เปิดไฟล์แผนที่ไม่ได้ ต้องเป็นไฟล์ .pgmap"); }
+draw();
+}
+async function savedMap() {
+const job = mapJob;
+try {
+const m = await store("readonly", t => t.get("file"));
+if (m && m.v === 1) {
+const map = await PGMap.open(new Blob([m.buf]));
+if (job !== mapJob) return;
+useMap(map, m.idx); draw();
+if (!m.tag || !canLoad || m.tag === PGMapWeb.tag) return;
+}
+} catch (e) {  }
+if (canLoad && !cfg.noMap && job === mapJob && host.isConnected) pickMap();
+}
+async function dropMap() {
+mapJob++; course = null; mapNote = ""; cfg.noMap = true; save();
+try { await store("readwrite", t => t.delete("file")); } catch (e) { mapNote = "ลบไฟล์ที่จำไว้ไม่ได้"; }
+draw();
+}
+const GROUND = { green: "กรีน", fairway: "แฟร์เวย์", tee: "แท่นที", rough: "รัฟ", highRough: "รัฟหนา", tallGrass: "รัฟหนา", iceRough: "รัฟหิมะ", snowRough: "รัฟหิมะ", bunker: "บังเกอร์", sand: "ทราย", water: "น้ำ", outOfBounds: "OB", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", road: "ถนน", rock: "หิน", cliff: "หน้าผา" };
+let landKey = "", landed = null;
+function mapLine(S) {
+if (mapNote) return [mapNote, false];
+if (!course || !G.turn) return ["", false];
+const C = course.state;
+if (!C) return ["แผนที่: ยังไม่รู้หลุม จะรู้เองบนแท่นทีหลุมถัดไป", false];
+if (C.options) return ["อยู่หลุมไหน", false, C.options.map(o => o.name)];
+if (C.error) return ["เปิดแผนที่หลุมนี้ไม่ได้", false];
+if (C.loading || putt()) return [C.name, false];
+if (C.lost) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
+const far = S.over || !!S.R && S.R.pct > 1;
+if (!far && !S.R) return [C.name, false];
+const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far]);
+if (k !== landKey) { landKey = k; landed = PGCourse.land(C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
+const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
+if (far) return [`${C.name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
+return L.short ? [`${C.name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${C.name} · ตก${on}`, risky];
 }
 const n1 = v => String(Math.round(v * 10) / 10);
 function draw() {
@@ -600,11 +855,16 @@ if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
 const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
 for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
 view.auto = { ground: !own.ground && !!lie && lie.pct !== null, brk: !own.brk && !!lie && lie.side.length > 0 };
+[view.g, view.bad, view.c] = mapLine(S); view.map = !!course;
 const s = JSON.stringify(view);
 if (s === drawn) return;
 drawn = s;
 $(".pw").textContent = view.pw; $(".d").textContent = view.d; $(".x").textContent = view.x; $(".w").textContent = view.w;
 $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
+$(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
+$(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
+$('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
+$('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
 for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k] ? "อ่านจากเกม" : "";
 for (const k in view.f) { const e = $(`[data-f="${k}"]`); e.style.display = view.f[k] === null ? "none" : ""; e.querySelector("output").textContent = view.f[k] ?? ""; }
 }
@@ -615,7 +875,7 @@ if (G.turn && G.dist !== null && G.dist !== lastDist) {
 man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
 }
 if (G.game) first = false;
-if (G.turn) { windNow(now); watchLie(now); }
+if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0 }); }
 draw();
 }
 function step(k, d) {
@@ -659,13 +919,19 @@ root.addEventListener("click", e => {
 const b = e.target.closest("[data-a]");
 if (!b) return;
 if (b.dataset.a === "close") host.remove();
+else if (b.dataset.a === "map") $("input").click();
+else if (b.dataset.a === "web") pickMap();
+else if (b.dataset.a === "unmap") dropMap();
+else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
 else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0 }); own = {}; draw(); }
 });
+$("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
 const onSize = () => place(cfg.x, cfg.y);
 document.body.appendChild(host);
 place(cfg.x, cfg.y);
 open(!!cfg.open);
 tick();
+savedMap();
 addEventListener("resize", onSize);
 const timer = setInterval(() => { if (host.isConnected) tick(); else { clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

@@ -11,6 +11,22 @@ window.game = { side: 0.035, fwd: 0.02, pct: 92, aim: 0, show: true, spin: 0 };
   };
   frame(); setInterval(frame, 50);
 }
+// แผนที่สมมติ 1 หลุม (ไม่ใช่ข้อมูลเกม): พื้นราบ รัฟ แฟร์เวย์ กรีน น้ำ · ธงอยู่ +z จากแท่นที 152.40y
+window.fakeMap = async () => {
+  const D = 152.4 * 3.2, H = -3.1 * 3.2 * 1.094, q = 256, V = [], T = [], K = [];
+  const quad = (x0, z0, x1, z1, y0, y1, k) => { const n = V.length; V.push([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]); T.push(n, n + 1, n + 2, n, n + 2, n + 3); K.push(k, k); };
+  quad(-400, -100, 400, 20, 0, 0, 0); quad(-400, 20, 400, 340, 0, H, 1); quad(-400, 340, 400, 450, H, H, 2); quad(-400, 450, 400, 900, H, H, 3);
+  const r = v => Math.round(v * q), kinds = ["tee", "fairway", "bunker", "green"].map(k => [k, 0.3, 0.3, 90, 100]), box = [[-500, 0, -200], [500, 0, -200], [500, 0, 1000], [-500, 0, 1000]];
+  let j = JSON.stringify({ q, nv: V.length, nt: K.length, kinds, tees: [[0, 0, 0]], pins: [[0, 0, D]], nodes: [["outline", 0, box]], boxes: [[-400, 330, 400, 460, H + 1]] });
+  j += " ".repeat((4 - j.length % 4) % 4);
+  const nums = []; let p;
+  for (let a = 0; a < 3; a++) { p = 0; for (const v of V) { nums.push(r(v[a]) - p); p = r(v[a]); } }
+  p = 0; for (const i of T) { nums.push(i - p); p = i; }
+  const raw = new Blob([new Uint32Array([j.length]), j, new Int32Array(nums), new Uint8Array(K)]);
+  const gz = await new Response(raw.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+  const head = new TextEncoder().encode(JSON.stringify({ format: 1, holes: [{ round: "t", hole: 7, model: "t", courses: ["TEE COURSE"], par: 3, off: 0, len: gz.byteLength }] }));
+  return new File(["PGM1", new Uint32Array([head.length]), head, gz], "x.pgmap");
+};
 window.runTests = async () => {
   const q = s => document.querySelector(s), out = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const t = s => q("#pangya-lite").shadowRoot.querySelector(s).textContent;
@@ -45,5 +61,37 @@ window.runTests = async () => {
   await ready(); is("พัตต์", ui(), /^\d+\.\d%\|ซ้าย \d\.\d\d°\|[\d.]+y\|$/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
   await set(() => { game.show = false; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").removeAttribute("max"); q("[data-special=spike]").classList.remove("chosen"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /พื้น 100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
+  // แผนที่: ลมในโลก = 90 (ทิศไปธง) + 60 = 150 องศา
+  const g = () => t(".g"), box = q("#pangya-lite").shadowRoot, pick = f => { const d = new DataTransfer(), i = box.querySelector("input"); d.items.add(f); i.files = d.files; i.dispatchEvent(new Event("change")); };
+  const btn = a => box.querySelector(`[data-a="${a}"]`);
+  is("ไม่มีแผนที่ = ไม่มีบรรทัดแผนที่", g(), "");
+  await set(() => pick(new File(["abc"], "x.pgmap"))); is("ไฟล์ผิด บอกให้รู้", g(), /เปิดไฟล์แผนที่ไม่ได้/);
+  const shot = (dist, hgt, arrow, club, max) => set(() => { game.show = true; game.pct = 100; game.side = 0; game.fwd = 0; game.aim = 0; q(".aim-readout").hidden = false; q(".aim-readout strong").textContent = "เล็งตรงธง"; q(".pin-distance").textContent = dist + "y"; q(".pin-height").textContent = hgt + " m"; q(".wind .arrow").style.transform = `rotate(${arrow}deg)`; q("pb-socket.club").setAttribute("label", club); q("pb-bar").setAttribute("max", max); }, 600);
+  await shot("152.40", "-3.10", 60, "2I", 205); pick(await fakeMap()); await ready();
+  is("รู้หลุมและตกกรีน", g(), "TEE COURSE 7 · ตกกรีน"); is("แรงไม่เปลี่ยนเมื่อมีแผนที่", ui(), /^\d+\.\d%/);
+  await set(() => { q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ตีไม่ถึง บอกจุดตก", g(), /^TEE COURSE 7 · ตีเต็มตามที่เล็ง ตกแฟร์เวย์ \d+y เหลือ \d+y$/);
+  await set(() => { q("pb-socket.club").setAttribute("label", "9I"); q("pb-bar").setAttribute("max", "125"); }); is("ตกน้ำ เตือน", [g(), box.querySelector(".g").classList.contains("bad")].join(), /ตกน้ำ \d+y เหลือ \d+y,true$/);
+  // ลูกที่ z = 200 เยื้องขวา/ซ้ายไม่มี: ทิศเดิม ลูกศรเดิม
+  const z = 200, left = ((152.4 * 3.2 - z) / 3.2).toFixed(2), up = (-3.1 * (1 - (z - 20) / 320)).toFixed(2);
+  await shot(left, up, 60, "9I", 125); await ready(); is("ช็อตสอง หาตำแหน่งด้วยลม", g(), "TEE COURSE 7 · ตกกรีน");
+  await shot("80.00", "5.00", 60, "PW", 100); await ready(); is("ความสูงไม่ตรง = ไม่รู้ตำแหน่ง", g(), "TEE COURSE 7 · ไม่ทราบตำแหน่งลูก");
+  q("#pangya-lite").remove(); await wait(300);
+  await new Promise(r => { const s = document.createElement("script"); s.src = "../pangya-lite.user.js?again"; s.onload = r; document.body.append(s); });
+  await shot("152.40", "-3.10", 60, "2I", 205); await ready();
+  const again = q("#pangya-lite").shadowRoot; is("เปิดใหม่ จำแผนที่ได้", again.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน");
+  again.querySelector('[data-a="unmap"]').click(); await wait(500); is("ลบแผนที่", again.querySelector(".g").textContent, "");
+  // สคริปต์: โหลดแผนที่จากเว็บเอง (จำลองคำสั่งของตัวจัดการสคริปต์)
+  const open = async n => { if (q("#pangya-lite")) q("#pangya-lite").remove(); await wait(300); await new Promise(r => { const s = document.createElement("script"); s.src = "../pangya-lite.user.js?" + n; s.onload = r; document.body.append(s); }); await ready(); return q("#pangya-lite").shadowRoot; };
+  let asked = [], reply = { status: 404 };
+  window.GM = { xmlHttpRequest: o => { asked.push(o.url); setTimeout(() => o.onload(reply)); } };
+  let w = await open("a"); is("ลบแล้วไม่โหลดกลับเอง", asked.length, 0);
+  w.querySelector('[data-a="web"]').click(); await wait(400); is("โหลดไม่ได้ บอกให้รู้", w.querySelector(".g").textContent, /โหลดแผนที่จากเว็บไม่ได้/);
+  reply = { status: 200, response: await (await fakeMap()).arrayBuffer() };
+  w.querySelector('[data-a="web"]').click(); await ready(); is("โหลดจากเว็บ", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน");
+  is("โหลดจากเว็บของโปรแกรม", asked[1], /^https:\/\/xsign1995\.github\.io\/.*pangya\.pgmap\?\w+$/);
+  w = await open("b"); is("จำไว้แล้ว ไม่โหลดซ้ำ", asked.length + w.querySelector(".g").textContent, "2TEE COURSE 7 · ตกกรีน");
+  q("#pangya-lite").remove(); await new Promise(r => { const d = indexedDB.deleteDatabase("pangya-lite"); d.onsuccess = d.onerror = d.onblocked = r; });
+  w = await open("c"); is("ครั้งแรก โหลดเอง", asked.length + w.querySelector(".g").textContent, "3TEE COURSE 7 · ตกกรีน");
+  w.querySelector('[data-a="unmap"]').click(); await wait(400); delete window.GM; localStorage.removeItem("pangya-lite");
   return (window.results = out);
 };

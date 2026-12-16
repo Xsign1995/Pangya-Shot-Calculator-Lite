@@ -8,7 +8,7 @@
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
   const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -22,12 +22,13 @@
 .s span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
+.g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
 .r{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;font-variant-numeric:tabular-nums}
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><b class="pw"></b><b class="d"></b><span class="x"></span><i>▾</i></div><div class="w"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div></div></div>`;
+</style><div class="p"><div class="s"><b class="pw"></b><b class="d"></b><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
@@ -92,8 +93,84 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
     if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
     const R = E.calculate(I);
-    if (!R.ok) return { wait: R.overMax ? "ไม้นี้ตีไม่ถึงธง" : "ใกล้เกินไปสำหรับไม้นี้" };
+    if (!R.ok) return { over: !!R.overMax, wait: R.overMax ? "ไม้นี้ตีไม่ถึงธง" : "ใกล้เกินไปสำหรับไม้นี้" };
     return { R, warn: R.pct > 1 ? "เกิน 100% ตีเต็มก็ไม่ถึง" : I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
+  }
+  // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
+  let course = null, mapNote = "", mapJob = 0;
+  const store = (mode, f) => new Promise((ok, no) => {
+    const o = indexedDB.open(KEY, 1);
+    o.onupgradeneeded = () => o.result.createObjectStore("map");
+    o.onerror = () => no(o.error);
+    o.onsuccess = () => { const t = o.result.transaction("map", mode), q = f(t.objectStore("map")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; };
+  });
+  const useMap = (map, idx) => { course = PGCourse.track(map, idx, () => draw()); mapNote = ""; };
+  // หน้าเกมห้ามโหลดจากเว็บอื่น มีแต่ตัวจัดการสคริปต์ที่โหลดไฟล์แผนที่จากเว็บของโปรแกรมได้ (บุ๊กมาร์กต้องเลือกไฟล์เอง)
+  const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
+  const canLoad = !!gm && !!PGMapWeb;
+  const download = say => new Promise((ok, no) => {
+    const r = gm({
+      method: "GET", url: PGMapWeb.url + "?" + PGMapWeb.tag, responseType: "arraybuffer", anonymous: true, timeout: 120000,
+      onprogress: e => { if (e.total > 0 && e.loaded <= e.total) say("กำลังโหลดแผนที่ " + Math.round(e.loaded / e.total * 100) + "%"); },
+      onload: e => e.status === 200 && e.response ? ok(e.response) : no(Error("โหลดไม่สำเร็จ")), onerror: no, ontimeout: no, onabort: no
+    });
+    if (r && r.catch) r.catch(no);
+  });
+  // file = ไฟล์ที่ผู้เล่นเลือก หรือไม่ใส่ = โหลดจากเว็บ
+  async function pickMap(file) {
+    const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
+    const fail = t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }; // ข้อความชั่วคราว ไม่บังผลของแผนที่
+    let buf;
+    say(file ? "กำลังเปิดแผนที่" : "กำลังโหลดแผนที่");
+    try { buf = file ? await file.arrayBuffer() : await download(say); } catch (e) { fail(file ? "เปิดไฟล์แผนที่ไม่ได้" : "โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); return; }
+    if (job !== mapJob) return;
+    cfg.noMap = false; save();
+    try {
+      const map = await PGMap.open(new Blob([buf]));
+      const idx = await PGCourse.index(map, p => say("กำลังเตรียมแผนที่ " + Math.round(p * 100) + "%"));
+      if (job !== mapJob) return;
+      useMap(map, idx);
+      try { await store("readwrite", t => t.put({ v: 1, buf, idx, tag: file ? null : PGMapWeb.tag }, "file")); } catch (e) { fail("จำไฟล์ไว้ไม่ได้ ครั้งหน้าต้องเลือกใหม่"); }
+    } catch (e) { fail("เปิดไฟล์แผนที่ไม่ได้ ต้องเป็นไฟล์ .pgmap"); }
+    draw();
+  }
+  async function savedMap() {
+    const job = mapJob;
+    try {
+      const m = await store("readonly", t => t.get("file"));
+      if (m && m.v === 1) {
+        const map = await PGMap.open(new Blob([m.buf]));
+        if (job !== mapJob) return;
+        useMap(map, m.idx); draw();
+        if (!m.tag || !canLoad || m.tag === PGMapWeb.tag) return; // ไฟล์ที่เลือกเองไม่ถูกแทนที่
+      }
+    } catch (e) { /* เปิดไฟล์ที่จำไว้ไม่ได้ โหลดหรือเลือกใหม่ */ }
+    if (canLoad && !cfg.noMap && job === mapJob && host.isConnected) pickMap();
+  }
+  async function dropMap() {
+    mapJob++; course = null; mapNote = ""; cfg.noMap = true; save(); // ลบแล้วไม่โหลดกลับเอง
+    try { await store("readwrite", t => t.delete("file")); } catch (e) { mapNote = "ลบไฟล์ที่จำไว้ไม่ได้"; }
+    draw();
+  }
+  const GROUND = { green: "กรีน", fairway: "แฟร์เวย์", tee: "แท่นที", rough: "รัฟ", highRough: "รัฟหนา", tallGrass: "รัฟหนา", iceRough: "รัฟหิมะ", snowRough: "รัฟหิมะ", bunker: "บังเกอร์", sand: "ทราย", water: "น้ำ", outOfBounds: "OB", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", road: "ถนน", rock: "หิน", cliff: "หน้าผา" };
+  let landKey = "", landed = null;
+  // บรรทัดแผนที่: [ข้อความ, เตือนหรือไม่, ตัวเลือกหลุม]
+  function mapLine(S) {
+    if (mapNote) return [mapNote, false];
+    if (!course || !G.turn) return ["", false];
+    const C = course.state;
+    if (!C) return ["แผนที่: ยังไม่รู้หลุม จะรู้เองบนแท่นทีหลุมถัดไป", false];
+    if (C.options) return ["อยู่หลุมไหน", false, C.options.map(o => o.name)];
+    if (C.error) return ["เปิดแผนที่หลุมนี้ไม่ได้", false];
+    if (C.loading || putt()) return [C.name, false];
+    if (C.lost) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
+    const far = S.over || !!S.R && S.R.pct > 1;
+    if (!far && !S.R) return [C.name, false];
+    const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far]);
+    if (k !== landKey) { landKey = k; landed = PGCourse.land(C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
+    const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
+    if (far) return [`${C.name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
+    return L.short ? [`${C.name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${C.name} · ตก${on}`, risky];
   }
   const n1 = v => String(Math.round(v * 10) / 10);
   function draw() {
@@ -120,11 +197,16 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
     for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
     view.auto = { ground: !own.ground && !!lie && lie.pct !== null, brk: !own.brk && !!lie && lie.side.length > 0 };
+    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course;
     const s = JSON.stringify(view);
     if (s === drawn) return;
     drawn = s;
     $(".pw").textContent = view.pw; $(".d").textContent = view.d; $(".x").textContent = view.x; $(".w").textContent = view.w;
     $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
+    $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
+    $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
+    $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
+    $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
     for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k] ? "อ่านจากเกม" : "";
     for (const k in view.f) { const e = $(`[data-f="${k}"]`); e.style.display = view.f[k] === null ? "none" : ""; e.querySelector("output").textContent = view.f[k] ?? ""; }
   }
@@ -135,7 +217,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
-    if (G.turn) { windNow(now); watchLie(now); }
+    if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0 }); }
     draw();
   }
   function step(k, d) {
@@ -182,13 +264,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const b = e.target.closest("[data-a]");
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
+    else if (b.dataset.a === "map") $("input").click();
+    else if (b.dataset.a === "web") pickMap();
+    else if (b.dataset.a === "unmap") dropMap();
+    else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
     else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0 }); own = {}; draw(); }
   });
+  $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
   const onSize = () => place(cfg.x, cfg.y);
   document.body.appendChild(host);
   place(cfg.x, cfg.y);
   open(!!cfg.open);
   tick();
+  savedMap();
   addEventListener("resize", onSize);
   const timer = setInterval(() => { if (host.isConnected) tick(); else { clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

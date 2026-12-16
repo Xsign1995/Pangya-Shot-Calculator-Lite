@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>ทดสอบเปิดไฟล์แผนที่</title>
+<p>เลือกไฟล์ .pgmap จากในเครื่อง <input type="file" id="f"></p><pre id="o"></pre>
+<script src="../src/map.js"></script>
+<script>
+// เปิดทุกหลุม แล้วตรวจว่าใต้ธงและแท่นทีมีพื้น · คืนสรุป
+async function check(blob) {
+  const t0 = performance.now(), m = await PGMap.open(blob), bad = []; let slow = 0;
+  for (const e of m.holes) {
+    const a = performance.now(), h = await m.load(e); slow = Math.max(slow, performance.now() - a);
+    if (!h.pins.every(p => h.at(p[0], p[2]).length) || !h.tees.every(p => h.at(p[0], p[2]).length)) bad.push(e.model + "_" + e.hole);
+  }
+  return { holes: m.holes.length, bad, slowestMs: Math.round(slow), totalMs: Math.round(performance.now() - t0) };
+}
+f.onchange = async () => { o.textContent = "กำลังเปิด"; try { o.textContent = JSON.stringify(await check(f.files[0]), null, 1); } catch (e) { o.textContent = e.message; } };
+</script>
