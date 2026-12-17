@@ -99,6 +99,12 @@ window.runTests = async () => {
   await shot(left, up, 60.0004, "9I", 125, -0.08, tip); await ready(); is("หน้าปัดเอียงไม่ตรงแผนที่ เชื่อเกม", row("brk").querySelector("small").textContent + g(), "อ่านจากเกมTEE COURSE 7 · ไม่ทราบตำแหน่งลูก"); is("Break ใช้ค่าจากเกม", num("brk"), near(-9.1, 0.3));
   await shot("80.00", "5.00", 60, "PW", 100); await ready(); is("ความสูงไม่ตรง = ไม่รู้ตำแหน่ง", g(), "TEE COURSE 7 · ไม่ทราบตำแหน่งลูก");
   await shot("400.00", "-3.10", 60, "1W", 240); await ready(); is("ไม่มีไม้ไกลกว่า", ui(), /1W ตีไม่ถึงธง ไม่มีไม้ที่ไกลกว่านี้$/);
+  // ปรับขนาดแผง: กว้างขึ้นจริง ไม่ล้นจอ และจำค่าไว้
+  const wide = () => box.querySelector(".p").getBoundingClientRect(), w0 = wide().width, zoom = d => box.querySelector(`[data-a="size"][data-d="${d}"]`).click();
+  zoom(-1); zoom(-1); is("ย่อแผง", [t(".z"), wide().width < w0 * 0.9].join(), "80%,true"); is("จำขนาด", JSON.parse(localStorage.getItem("pangya-lite")).size, 0.8);
+  for (let i = 0; i < 12; i++) zoom(1);
+  is("ขยายแผงไม่ล้นจอ", wide().left >= 7 && wide().right <= innerWidth - 7, true); is("ขยายแผง แถบบนไม่ล้น", box.querySelector(".s").scrollWidth <= box.querySelector(".s").clientWidth, true);
+  for (let i = 0; i < 12; i++) zoom(-1); is("ย่อสุด", t(".z"), "70%"); for (let i = 0; i < 3; i++) zoom(1); is("กลับ 100%", t(".z"), "100%");
   q("#pangya-lite").remove(); await wait(300); is("ปิดแผง เป้าหายด้วย", q("#pangya-lite-aim"), null);
   await new Promise(r => { const s = document.createElement("script"); s.src = "../pangya-lite.user.js?again"; s.onload = r; document.body.append(s); });
   await shot("152.40", "-3.10", 60, "2I", 205); await ready();
