@@ -19,21 +19,23 @@ const PGAim = (() => {
     const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });
     e.id = id; e.setAttribute("aria-hidden", "true");
     const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
-    R.innerHTML = `<style>:host{all:initial;position:fixed;inset:0;z-index:99989;pointer-events:none;overflow:hidden}svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:currentColor}</style>
-<svg><g class="m" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></g></svg>`;
+    R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}</style>
+<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg>`;
     document.body.appendChild(e);
     const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
-    let last = "";
+    let last = "", size = 0; // ภาพเล็กเท่าวงเป้า เลื่อนด้วย transform จึงไม่ต้องวาดทั้งจอใหม่
     return {
       remove: () => e.remove(),
       show(p) { // p = null ซ่อน
         const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
-        if (k === last) return;
+        if (k === last) return false;
         last = k; m.style.display = p ? "" : "none";
-        if (!p) return;
+        if (!p) return true;
         m.style.color = p.ok ? OK : TURN;
-        m.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.kind === "arrow" && p.dir < 0 ? -p.u : p.u} ${p.u})`);
+        if (p.u !== size) { size = p.u; m.style.width = m.style.height = 5 * p.u + "px"; m.style.margin = -2.5 * p.u + "px"; }
+        m.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)` + (p.kind === "arrow" && p.dir < 0 ? " scaleX(-1)" : "");
         for (const n in part) part[n].style.display = n === p.kind ? "" : "none";
+        return true;
       }
     };
   }

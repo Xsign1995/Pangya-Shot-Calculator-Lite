@@ -2,7 +2,7 @@
 (() => {
   const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
   if (old) { old.remove(); return; } // เรียกซ้ำ = ปิด
-  const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000;
+  const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000; // ตัวเลขหมุนครบรอบใน 10 วินาที เกินนี้แล้วเลิกอ่าน
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* ไม่มีค่าเดิม */ }
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
@@ -61,9 +61,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
   const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
   function watchLie(now) {
-    if (!lie || lie.pct !== null && lie.side.length > 8 || now - lie.at < 400 || lie.miss > 40) return;
+    // อ่านภาพจากจอเกมทำให้เกมสะดุด: หยุดทันทีที่ได้ค่าครบ มีเพดานเวลา และเว้นช่วงตามเวลาที่เครื่องนี้ใช้
+    if (!lie || lie.side.length > 8 && (lie.pct !== null || putt() || under()) || now - lie.at < 400 || now - lie.at > LIE_STOP || lie.miss > 40 || now < lie.next) return;
     const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
     lie.off = off;
+    if (still) lie.next = now + Math.min(1000, 12 * (performance.now() - now));
     if (!still) return;
     if (!r) { lie.miss++; return; }
     // หน้าปัดเอียงตามทิศที่เล็ง แปลงกลับเป็นเทียบแนวไปธง (off + = ซ้าย)
@@ -104,6 +106,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     }
     return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
   }
+  // ค่าเท่าเดิม = ใช้ผลเดิม ไม่จำลองวิถีลูกใหม่ทุกรอบ
+  let calcKey = "", calcR = null;
+  const calc = (f, ...a) => { const k = f + JSON.stringify(a); if (k !== calcKey) { calcR = E[f](...a); calcKey = k; } return calcR; };
   function result() {
     if (!G.game) return { wait: "รอเข้าหลุม" };
     if (!G.turn) return { wait: "รอตาตี" };
@@ -112,14 +117,14 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if ((noBrk || noPct) && lie && !gaveUp()) return { wait: "กำลังอ่านพื้น" };
     const check = noBrk && noPct ? "อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี" : noPct ? "อ่านพื้น (%) ไม่ได้ ตรวจก่อนตี" : noBrk ? "อ่าน Break ไม่ได้ ตรวจก่อนตี" : "";
     if (putt()) {
-      const R = E.putt(G.dist, G.hgt, brk(), G.scale);
+      const R = calc("putt", G.dist, G.hgt, brk(), G.scale);
       return R.ok ? { R, warn: R.pct > 1 ? "เกิน 100% เพิ่มสเกลพัตเตอร์" : check } : { wait: "คำนวณพัตต์นี้ไม่ได้" };
     }
     if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
     const I = inputs();
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
     if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
-    const R = E.calculate(I);
+    const R = calc("calculate", I);
     if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: reach(I) };
     if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
     return { R, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
@@ -264,7 +269,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const now = performance.now();
     G = PGReader.read();
     if (G.turn && G.dist !== null && G.dist !== lastDist) { // ช็อตใหม่: พื้นกับ Break ของลูกเดิมใช้ต่อไม่ได้
-      man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
+      man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
     if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
@@ -324,7 +329,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();
     else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
-    else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0 }); own = {}; draw(); }
+    else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
   });
   $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
   const onSize = () => place(cfg.x, cfg.y);
@@ -337,8 +342,14 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const mark = PGAim.mount(ID + "-aim"), scale = {};
   const point = () => {
     const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(), off = v && offOf(v);
-    mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
+    return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
   };
-  (function follow() { if (host.isConnected) { point(); requestAnimationFrame(follow); } else mark.remove(); })(); // ตามกล้องทุกเฟรม
-  const timer = setInterval(() => { if (host.isConnected) { tick(); point(); } else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  // ตามกล้องราว 30 ครั้งต่อวินาทีตอนหัน และ 10 ครั้งตอนกล้องนิ่ง
+  let next = 0, moved = 0;
+  (function follow(t = performance.now()) {
+    if (!host.isConnected) { mark.remove(); return; }
+    if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
+    requestAnimationFrame(follow);
+  })();
+  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

@@ -47,7 +47,7 @@ window.runTests = async () => {
   await turn(-10, "10.00° ขวา ▶"); is("หันเล็งขวา ผลเท่าเดิม", close(ui(), base), true);
   await turn(10, "10.00° ◀ ซ้าย"); is("หันเล็งซ้าย ผลเท่าเดิม", close(ui(), base), true);
   // เป้าเล็ง: จำลองป้ายธงให้ขยับตามมุมที่หันเหมือนกล้องเกม (k = พิกเซลต่อ sin)
-  const aimed = () => { const m = q("#pangya-lite-aim").shadowRoot, g = m.querySelector(".m"), b = [.../translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute("transform") || "") || []]; return { on: g.style.display !== "none", ring: m.querySelector(".ring").style.display !== "none", x: +b[1], y: +b[2], green: g.style.color === "rgb(61, 220, 132)" }; };
+  const aimed = () => { const m = q("#pangya-lite-aim").shadowRoot, g = m.querySelector(".m"), b = [.../translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(g.style.transform) || []]; return { on: g.style.display !== "none", ring: m.querySelector(".ring").style.display !== "none", x: +b[1], y: +b[2], green: g.style.color === "rgb(61, 220, 132)" }; };
   const need = /ซ้าย/.test(t(".d")) ? -parseFloat(t(".d").slice(5)) : parseFloat(t(".d").slice(4)), mid = innerWidth / 2, pin = q(".pin-distance");
   const look = async (right, k, y = 40) => { pin.setAttribute("x", mid - k * Math.sin(right * Math.PI / 180)); pin.setAttribute("y", y); await turn(-right, right ? Math.abs(right).toFixed(2) + (right > 0 ? "° ขวา ▶" : "° ◀ ซ้าย") : "เล็งตรงธง"); return aimed(); };
   const at = (right, k) => mid + k * Math.sin((need - right) * Math.PI / 180), side = Math.sign(need);

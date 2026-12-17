@@ -9,7 +9,7 @@ const PGCourse = (() => {
       const h = await map.load(map.holes[i]), on = (p, k) => { const a = h.at(p[0], p[2]); return (a.find(s => s.kind[0] === k) || a[0] || { y: p[1] }).y; };
       const set = (a, k) => a.map(p => [p[0], on(p, k), p[2]]), tees = set(h.tees, "tee"), pins = set(h.pins, "green");
       for (const t of tees) for (const p of pins) out.push([i, Math.hypot(p[0] - t[0], p[2] - t[2]) / Y, (p[1] - t[1]) / M, t, p]);
-      if (step && i % 8 === 0) { step(i / map.holes.length); await new Promise(r => setTimeout(r)); }
+      if (step) { if (i % 8 === 0) step(i / map.holes.length); await new Promise(r => setTimeout(r)); }
     }
     return out;
   }

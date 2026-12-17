@@ -42,13 +42,14 @@ const PGLie = (() => {
     const D = xx * zz - xz * xz;
     return D > 1e-12 * ps.length * ps.length ? [(xy * zz - zy * xz) / D, (zy * xx - xy * xz) / D] : null;
   }
+  let seen = null; // ระนาบครั้งก่อน: หน้าปัดยังเอียงเท่าเดิมก็ไม่ต้องค้นใหม่ทั้งตาราง
   function plane(ps) {
     const sure = ps.filter(p => p[3] > 0.6), some = sure.filter((_, i) => i % Math.ceil(sure.length / 400) === 0);
     let best = [-1, 0, 0];
-    for (let a = -0.8; a <= 0.801; a += 0.04) for (let b = -0.8; b <= 0.801; b += 0.04) {
-      const m = Math.hypot(1, a, b);
-      let n = 0;
-      for (const p of some) if (off(p, a, b, m) < HALF) n++;
+    const fit = (a, b) => { const m = Math.hypot(1, a, b); let n = 0; for (const p of some) if (off(p, a, b, m) < HALF) n++; return n; };
+    if (seen && fit(seen[0], seen[1]) >= seen[2] * some.length) best = [0, seen[0], seen[1]];
+    else for (let a = -0.8; a <= 0.801; a += 0.04) for (let b = -0.8; b <= 0.801; b += 0.04) {
+      const n = fit(a, b);
       if (n > best[0]) best = [n, a, b];
     }
     let [, a, b] = best, used = [];
@@ -61,6 +62,7 @@ const PGLie = (() => {
       if (!q) return null;
       [a, b] = q;
     }
+    seen = [a, b, 0.9 * fit(a, b) / some.length];
     return { a, b, bins: used.length };
   }
   function strip(g, N) {

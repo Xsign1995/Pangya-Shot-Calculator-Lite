@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.6.1
+// @version      2.7.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -522,13 +522,14 @@ for (const [x, y, z, w] of ps) { xx += w * x * x; xz += w * x * z; zz += w * z *
 const D = xx * zz - xz * xz;
 return D > 1e-12 * ps.length * ps.length ? [(xy * zz - zy * xz) / D, (zy * xx - xy * xz) / D] : null;
 }
+let seen = null;
 function plane(ps) {
 const sure = ps.filter(p => p[3] > 0.6), some = sure.filter((_, i) => i % Math.ceil(sure.length / 400) === 0);
 let best = [-1, 0, 0];
-for (let a = -0.8; a <= 0.801; a += 0.04) for (let b = -0.8; b <= 0.801; b += 0.04) {
-const m = Math.hypot(1, a, b);
-let n = 0;
-for (const p of some) if (off(p, a, b, m) < HALF) n++;
+const fit = (a, b) => { const m = Math.hypot(1, a, b); let n = 0; for (const p of some) if (off(p, a, b, m) < HALF) n++; return n; };
+if (seen && fit(seen[0], seen[1]) >= seen[2] * some.length) best = [0, seen[0], seen[1]];
+else for (let a = -0.8; a <= 0.801; a += 0.04) for (let b = -0.8; b <= 0.801; b += 0.04) {
+const n = fit(a, b);
 if (n > best[0]) best = [n, a, b];
 }
 let [, a, b] = best, used = [];
@@ -540,6 +541,7 @@ const q = used.length >= 8 && solve(used.flatMap(o => o[2]));
 if (!q) return null;
 [a, b] = q;
 }
+seen = [a, b, 0.9 * fit(a, b) / some.length];
 return { a, b, bins: used.length };
 }
 function strip(g, N) {
@@ -655,7 +657,7 @@ for (let i = 0; i < map.holes.length; i++) {
 const h = await map.load(map.holes[i]), on = (p, k) => { const a = h.at(p[0], p[2]); return (a.find(s => s.kind[0] === k) || a[0] || { y: p[1] }).y; };
 const set = (a, k) => a.map(p => [p[0], on(p, k), p[2]]), tees = set(h.tees, "tee"), pins = set(h.pins, "green");
 for (const t of tees) for (const p of pins) out.push([i, Math.hypot(p[0] - t[0], p[2] - t[2]) / Y, (p[1] - t[1]) / M, t, p]);
-if (step && i % 8 === 0) { step(i / map.holes.length); await new Promise(r => setTimeout(r)); }
+if (step) { if (i % 8 === 0) step(i / map.holes.length); await new Promise(r => setTimeout(r)); }
 }
 return out;
 }
@@ -790,21 +792,23 @@ function mount(id) {
 const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });
 e.id = id; e.setAttribute("aria-hidden", "true");
 const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
-R.innerHTML = `<style>:host{all:initial;position:fixed;inset:0;z-index:99989;pointer-events:none;overflow:hidden}svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:currentColor}</style>
-<svg><g class="m" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></g></svg>`;
+R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}</style>
+<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg>`;
 document.body.appendChild(e);
 const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
-let last = "";
+let last = "", size = 0;
 return {
 remove: () => e.remove(),
 show(p) {
 const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
-if (k === last) return;
+if (k === last) return false;
 last = k; m.style.display = p ? "" : "none";
-if (!p) return;
+if (!p) return true;
 m.style.color = p.ok ? OK : TURN;
-m.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.kind === "arrow" && p.dir < 0 ? -p.u : p.u} ${p.u})`);
+if (p.u !== size) { size = p.u; m.style.width = m.style.height = 5 * p.u + "px"; m.style.margin = -2.5 * p.u + "px"; }
+m.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)` + (p.kind === "arrow" && p.dir < 0 ? " scaleX(-1)" : "");
 for (const n in part) part[n].style.display = n === p.kind ? "" : "none";
+return true;
 }
 };
 }
@@ -813,7 +817,7 @@ return { spot, mount };
 (() => {
 const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
 if (old) { old.remove(); return; }
-const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000;
+const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000;
 let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
@@ -865,9 +869,10 @@ const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : man
 const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
 const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
 function watchLie(now) {
-if (!lie || lie.pct !== null && lie.side.length > 8 || now - lie.at < 400 || lie.miss > 40) return;
+if (!lie || lie.side.length > 8 && (lie.pct !== null || putt() || under()) || now - lie.at < 400 || now - lie.at > LIE_STOP || lie.miss > 40 || now < lie.next) return;
 const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
 lie.off = off;
+if (still) lie.next = now + Math.min(1000, 12 * (performance.now() - now));
 if (!still) return;
 if (!r) { lie.miss++; return; }
 const a = -off * Math.PI / 180;
@@ -905,6 +910,8 @@ if (R.ok && R.pct <= 1) reachClub = E.CLUBS[c].name;
 }
 return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
 }
+let calcKey = "", calcR = null;
+const calc = (f, ...a) => { const k = f + JSON.stringify(a); if (k !== calcKey) { calcR = E[f](...a); calcKey = k; } return calcR; };
 function result() {
 if (!G.game) return { wait: "รอเข้าหลุม" };
 if (!G.turn) return { wait: "รอตาตี" };
@@ -913,14 +920,14 @@ const noBrk = !own.brk && !slope(), noPct = !putt() && !own.ground && !pct();
 if ((noBrk || noPct) && lie && !gaveUp()) return { wait: "กำลังอ่านพื้น" };
 const check = noBrk && noPct ? "อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี" : noPct ? "อ่านพื้น (%) ไม่ได้ ตรวจก่อนตี" : noBrk ? "อ่าน Break ไม่ได้ ตรวจก่อนตี" : "";
 if (putt()) {
-const R = E.putt(G.dist, G.hgt, brk(), G.scale);
+const R = calc("putt", G.dist, G.hgt, brk(), G.scale);
 return R.ok ? { R, warn: R.pct > 1 ? "เกิน 100% เพิ่มสเกลพัตเตอร์" : check } : { wait: "คำนวณพัตต์นี้ไม่ได้" };
 }
 if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
 const I = inputs();
 if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
 if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
-const R = E.calculate(I);
+const R = calc("calculate", I);
 if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: reach(I) };
 if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
 return { R, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
@@ -1059,7 +1066,7 @@ function tick() {
 const now = performance.now();
 G = PGReader.read();
 if (G.turn && G.dist !== null && G.dist !== lastDist) {
-man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
+man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
 }
 if (G.game) first = false;
 if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
@@ -1115,7 +1122,7 @@ else if (b.dataset.a === "map") $("input").click();
 else if (b.dataset.a === "web") webMap();
 else if (b.dataset.a === "unmap") dropMap();
 else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
-else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0 }); own = {}; draw(); }
+else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
 });
 $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
 const onSize = () => place(cfg.x, cfg.y);
@@ -1128,9 +1135,14 @@ addEventListener("resize", onSize);
 const mark = PGAim.mount(ID + "-aim"), scale = {};
 const point = () => {
 const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(), off = v && offOf(v);
-mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
+return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
 };
-(function follow() { if (host.isConnected) { point(); requestAnimationFrame(follow); } else mark.remove(); })();
-const timer = setInterval(() => { if (host.isConnected) { tick(); point(); } else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+let next = 0, moved = 0;
+(function follow(t = performance.now()) {
+if (!host.isConnected) { mark.remove(); return; }
+if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
+requestAnimationFrame(follow);
+})();
+const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
 })();
