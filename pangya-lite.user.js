@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.5.0
+// @version      2.5.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -515,8 +515,58 @@ if (head.format !== 1) throw Error("ไฟล์แผนที่คนละ�
 if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
 return { holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
 }
+async function unzip(part) {
+try { return await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); } catch (e) { return inflate(new Uint8Array(await part.arrayBuffer())); }
+}
+function inflate(b) {
+if (b[0] !== 31 || b[1] !== 139 || b.length < 18) throw Error("ไฟล์แผนที่ไม่ถูกต้อง");
+const end = b.length - 8, size = new DataView(b.buffer, b.byteOffset).getUint32(end + 4, true), flag = b[3], o = new Uint8Array(size);
+let p = 10, n = 0, hold = 0, have = 0;
+if (flag & 4) p += 2 + b[p] + b[p + 1] * 256;
+for (const f of [8, 16]) if (flag & f) while (b[p++]);
+if (flag & 2) p += 2;
+const bits = k => { while (have < k) { if (p >= end) throw Error("ไฟล์แผนที่ไม่ครบ"); hold |= b[p++] << have; have += 8; } const v = hold & (1 << k) - 1; hold >>>= k; have -= k; return v; };
+const tree = len => {
+const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(len.length);
+for (const l of len) if (l) count[l]++;
+for (let i = 1; i < 15; i++) at[i + 1] = at[i] + count[i];
+len.forEach((l, i) => { if (l) sym[at[l]++] = i; });
+return () => { for (let l = 1, code = 0, first = 0, i = 0; l < 16; l++) { code |= bits(1); if (code - first < count[l]) return sym[i + code - first]; i += count[l]; first = first + count[l] << 1; code <<= 1; } throw Error("ไฟล์แผนที่เสีย"); };
+};
+const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = i => i < 8 || i === 28 ? 0 : (i >> 2) - 1, DX = i => i < 4 ? 0 : (i >> 1) - 1, DB = i => i < 4 ? i + 1 : (2 + (i & 1) << DX(i)) + 1;
+for (let last = 0; !last;) {
+last = bits(1);
+const type = bits(2);
+if (type === 0) {
+hold = have = 0;
+const l = b[p] + b[p + 1] * 256; p += 4;
+if (p + l > end || n + l > size) throw Error("ไฟล์แผนที่ไม่ครบ");
+o.set(b.subarray(p, p + l), n); p += l; n += l;
+continue;
+}
+if (type === 3) throw Error("ไฟล์แผนที่เสีย");
+let len = [], nl = 288, lit, dist;
+if (type === 1) { for (let i = 0; i < 288; i++) len.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); for (let i = 0; i < 30; i++) len.push(5); }
+else {
+nl = bits(5) + 257;
+const nd = bits(5) + 1, nc = bits(4) + 4, c = new Array(19).fill(0);
+for (let i = 0; i < nc; i++) c[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3);
+const next = tree(c);
+while (len.length < nl + nd) { const s = next(); if (s < 16) len.push(s); else { const v = s === 16 ? len[len.length - 1] : 0; for (let r = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); r--;) len.push(v); } }
+}
+lit = tree(len.slice(0, nl)); dist = tree(len.slice(nl));
+for (let s; (s = lit()) !== 256;) {
+if (s < 256) { o[n++] = s; continue; }
+const l = LB[s - 257] + bits(LX(s - 257)), q = dist(), d = DB(q) + bits(DX(q));
+if (d > n || n + l > size) throw Error("ไฟล์แผนที่เสีย");
+for (let i = 0; i < l; i++, n++) o[n] = o[n - d];
+}
+}
+if (n !== size) throw Error("ไฟล์แผนที่ไม่ครบ");
+return o.buffer;
+}
 async function load(part) {
-const buf = await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+const buf = await unzip(part);
 const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
 const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
 for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
@@ -592,7 +642,7 @@ return best;
 };
 return m;
 }
-return { open, load };
+return { open, load, inflate };
 })();
 const PGCourse = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06, BRK = 0.00875;
@@ -652,8 +702,8 @@ return open(i, page);
 }
 if (cur.find) search(q); else place(q);
 }
-function choose(i) { const s = me.state; if (s && s.options) start(s.options[i].g, s.q, s.page); }
-const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, () => { if (n === seq) { cur = null; me.state = { error: true }; changed(); } });
+function choose(i) { const s = me.state; if (s && s.error) { key = ""; me.state = null; } else if (s && s.options) start(s.options[i].g, s.q, s.page); }
+const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, e => { if (n === seq) { cur = null; me.state = { error: String(e && e.message || e).slice(0, 80), name: c.name }; changed(); } });
 function open(i, page) {
 const pins = [], n = ++seq;
 for (const m of idx) if (m[0] === i && !pins.some(p => p.every((v, a) => Math.abs(v - m[4][a]) < 0.05))) pins.push(m[4]);
@@ -890,6 +940,7 @@ if (r && r.catch) r.catch(bad);
 async function download(path, type) {
 for (let i = 0; ; i++) try { return await request(path, type); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 1000 + 2000 * i)); }
 }
+const unpack = t => new Blob([Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0))]);
 const notes = () => {
 const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
 return [job, say, t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }];
@@ -901,7 +952,7 @@ try {
 const m = JSON.parse(await download("index.json?" + Date.now().toString(36), "text"));
 if (job !== mapJob) return;
 cfg.noMap = false; save();
-useMap({ holes: m.holes, load: async e => PGMap.load(new Blob([await download(`holes/${m.holes.indexOf(e)}.gz?${m.tag}`, "arraybuffer")])) }, m.pairs);
+useMap({ holes: m.holes, load: async e => PGMap.load(unpack(await download(`holes/${m.holes.indexOf(e)}.txt?${m.tag}`, "text"))) }, m.pairs);
 draw();
 } catch (e) { fail("โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); }
 }
@@ -944,7 +995,7 @@ if (!course || !G.turn) return ["", false];
 const C = course.state;
 if (!C) return ["แผนที่: ยังไม่รู้หลุม จะรู้เองบนแท่นทีหลุมถัดไป", false];
 if (C.options) return ["อยู่หลุมไหน", false, C.options.map(o => o.name)];
-if (C.error) return ["เปิดแผนที่หลุมนี้ไม่ได้", false];
+if (C.error) return [`เปิดแผนที่ ${C.name} ไม่ได้ (${C.error})`, false, ["ลองใหม่"]];
 if (C.loading || putt()) return [C.name, false];
 if (C.find) return [C.name + " · รอช็อตถัดไปเพื่อหาตำแหน่งลูก", false];
 if (C.lost || !under()) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];

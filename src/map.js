@@ -12,8 +12,59 @@ const PGMap = (() => {
     if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
     return { holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
   }
+  // คลาย gzip ด้วยเบราว์เซอร์ก่อน · เบราว์เซอร์เก่าหรือคลายไม่ได้ ใช้โค้ดข้างล่าง
+  async function unzip(part) {
+    try { return await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); } catch (e) { return inflate(new Uint8Array(await part.arrayBuffer())); }
+  }
+  function inflate(b) {
+    if (b[0] !== 31 || b[1] !== 139 || b.length < 18) throw Error("ไฟล์แผนที่ไม่ถูกต้อง");
+    const end = b.length - 8, size = new DataView(b.buffer, b.byteOffset).getUint32(end + 4, true), flag = b[3], o = new Uint8Array(size);
+    let p = 10, n = 0, hold = 0, have = 0;
+    if (flag & 4) p += 2 + b[p] + b[p + 1] * 256;
+    for (const f of [8, 16]) if (flag & f) while (b[p++]);
+    if (flag & 2) p += 2;
+    const bits = k => { while (have < k) { if (p >= end) throw Error("ไฟล์แผนที่ไม่ครบ"); hold |= b[p++] << have; have += 8; } const v = hold & (1 << k) - 1; hold >>>= k; have -= k; return v; };
+    const tree = len => { // รหัส Huffman แบบเรียงตามความยาว
+      const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(len.length);
+      for (const l of len) if (l) count[l]++;
+      for (let i = 1; i < 15; i++) at[i + 1] = at[i] + count[i];
+      len.forEach((l, i) => { if (l) sym[at[l]++] = i; });
+      return () => { for (let l = 1, code = 0, first = 0, i = 0; l < 16; l++) { code |= bits(1); if (code - first < count[l]) return sym[i + code - first]; i += count[l]; first = first + count[l] << 1; code <<= 1; } throw Error("ไฟล์แผนที่เสีย"); };
+    };
+    const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = i => i < 8 || i === 28 ? 0 : (i >> 2) - 1, DX = i => i < 4 ? 0 : (i >> 1) - 1, DB = i => i < 4 ? i + 1 : (2 + (i & 1) << DX(i)) + 1;
+    for (let last = 0; !last;) {
+      last = bits(1);
+      const type = bits(2);
+      if (type === 0) {
+        hold = have = 0;
+        const l = b[p] + b[p + 1] * 256; p += 4;
+        if (p + l > end || n + l > size) throw Error("ไฟล์แผนที่ไม่ครบ");
+        o.set(b.subarray(p, p + l), n); p += l; n += l;
+        continue;
+      }
+      if (type === 3) throw Error("ไฟล์แผนที่เสีย");
+      let len = [], nl = 288, lit, dist;
+      if (type === 1) { for (let i = 0; i < 288; i++) len.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); for (let i = 0; i < 30; i++) len.push(5); }
+      else {
+        nl = bits(5) + 257;
+        const nd = bits(5) + 1, nc = bits(4) + 4, c = new Array(19).fill(0);
+        for (let i = 0; i < nc; i++) c[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3);
+        const next = tree(c);
+        while (len.length < nl + nd) { const s = next(); if (s < 16) len.push(s); else { const v = s === 16 ? len[len.length - 1] : 0; for (let r = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); r--;) len.push(v); } }
+      }
+      lit = tree(len.slice(0, nl)); dist = tree(len.slice(nl));
+      for (let s; (s = lit()) !== 256;) {
+        if (s < 256) { o[n++] = s; continue; }
+        const l = LB[s - 257] + bits(LX(s - 257)), q = dist(), d = DB(q) + bits(DX(q));
+        if (d > n || n + l > size) throw Error("ไฟล์แผนที่เสีย");
+        for (let i = 0; i < l; i++, n++) o[n] = o[n - d];
+      }
+    }
+    if (n !== size) throw Error("ไฟล์แผนที่ไม่ครบ");
+    return o.buffer;
+  }
   async function load(part) {
-    const buf = await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const buf = await unzip(part);
     const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
     const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
     for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
@@ -95,5 +146,5 @@ const PGMap = (() => {
     };
     return m;
   }
-  return { open, load };
+  return { open, load, inflate };
 })();

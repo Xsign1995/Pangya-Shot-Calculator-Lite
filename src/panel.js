@@ -145,6 +145,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   async function download(path, type) {
     for (let i = 0; ; i++) try { return await request(path, type); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 1000 + 2000 * i)); }
   }
+  // ไฟล์หลุมเป็น base64: ตัวจัดการสคริปต์บางตัวส่งไฟล์ไบนารีมาผิดรูป แต่ส่งข้อความได้ทุกตัว
+  const unpack = t => new Blob([Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0))]);
   const notes = () => {
     const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
     return [job, say, t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }]; // ข้อความชั่วคราว ไม่บังผลของแผนที่
@@ -157,7 +159,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       const m = JSON.parse(await download("index.json?" + Date.now().toString(36), "text"));
       if (job !== mapJob) return;
       cfg.noMap = false; save();
-      useMap({ holes: m.holes, load: async e => PGMap.load(new Blob([await download(`holes/${m.holes.indexOf(e)}.gz?${m.tag}`, "arraybuffer")])) }, m.pairs);
+      useMap({ holes: m.holes, load: async e => PGMap.load(unpack(await download(`holes/${m.holes.indexOf(e)}.txt?${m.tag}`, "text"))) }, m.pairs);
       draw();
     } catch (e) { fail("โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); }
   }
@@ -201,7 +203,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const C = course.state;
     if (!C) return ["แผนที่: ยังไม่รู้หลุม จะรู้เองบนแท่นทีหลุมถัดไป", false];
     if (C.options) return ["อยู่หลุมไหน", false, C.options.map(o => o.name)];
-    if (C.error) return ["เปิดแผนที่หลุมนี้ไม่ได้", false];
+    if (C.error) return [`เปิดแผนที่ ${C.name} ไม่ได้ (${C.error})`, false, ["ลองใหม่"]];
     if (C.loading || putt()) return [C.name, false];
     if (C.find) return [C.name + " · รอช็อตถัดไปเพื่อหาตำแหน่งลูก", false];
     if (C.lost || !under()) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];

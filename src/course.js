@@ -36,7 +36,7 @@ const PGCourse = (() => {
   }
   const plain = s => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-  // ติดตามหลุมที่เล่น · state: { name, hole, ball, pin, phi } หรือ { options } หรือ { lost } หรือ null = ยังไม่รู้หลุม
+  // ติดตามหลุมที่เล่น · state: { name, hole, ball, pin, phi } หรือ { options } หรือ { lost } หรือ { error } หรือ null = ยังไม่รู้หลุม
   // lost + find = เปิดแผงกลางหลุม รู้หลุมจากชื่อบนจอแล้ว แต่ต้องเห็นสองช็อตจึงรู้ธงกับทิศ
   function track(map, idx, changed) {
     const me = { state: null, update, choose };
@@ -66,8 +66,8 @@ const PGCourse = (() => {
       }
       if (cur.find) search(q); else place(q);
     }
-    function choose(i) { const s = me.state; if (s && s.options) start(s.options[i].g, s.q, s.page); }
-    const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, () => { if (n === seq) { cur = null; me.state = { error: true }; changed(); } });
+    function choose(i) { const s = me.state; if (s && s.error) { key = ""; me.state = null; } else if (s && s.options) start(s.options[i].g, s.q, s.page); }
+    const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, e => { if (n === seq) { cur = null; me.state = { error: String(e && e.message || e).slice(0, 80), name: c.name }; changed(); } });
     function open(i, page) {
       const pins = [], n = ++seq;
       for (const m of idx) if (m[0] === i && !pins.some(p => p.every((v, a) => Math.abs(v - m[4][a]) < 0.05))) pins.push(m[4]);

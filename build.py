@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.5.0"
+VERSION = "2.5.1"
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -24,7 +24,7 @@ def build():
     page = index.read_text("utf-8")
     engine = re.search(r"window\.PGEngine = (\(\(\) => \{.*?\n\}\)\(\);)", page, re.S).group(1)
     digits = [x for x in json.loads(re.search(r'"game":(\[\[.*?\]\])', page).group(1)) if x[0].isdigit()]
-    # แผนที่รายหลุมบนเว็บ (สร้างนอก repo) · ไม่มี = ให้เลือกไฟล์เอง
+    # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
     code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\nconst PGDigits = " + json.dumps(digits, separators=(",", ":")) + ";\n" + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "map.js", "course.js", "aim.js", "panel.js"))
     body = "(() => {\n" + slim(code) + "\n})();"

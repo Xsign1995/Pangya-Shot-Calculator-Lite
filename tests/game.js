@@ -24,7 +24,7 @@ window.fakeMap = async () => {
   p = 0; for (const i of T) { nums.push(i - p); p = i; }
   const raw = new Blob([new Uint32Array([j.length]), j, new Int32Array(nums), new Uint8Array(K)]);
   const gz = await new Response(raw.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
-  window.fakeHole = gz;
+  window.fakeHole = btoa(String.fromCharCode(...new Uint8Array(gz)));
   const head = new TextEncoder().encode(JSON.stringify({ format: 1, holes: [{ round: "t", hole: 7, model: "t", courses: ["TEE COURSE"], par: 3, off: 0, len: gz.byteLength }] }));
   return new File(["PGM1", new Uint32Array([head.length]), head, gz], "x.pgmap");
 };
@@ -114,7 +114,11 @@ window.runTests = async () => {
   const D = 152.4 * 3.2, list = JSON.stringify({ tag: "t1", holes: [{ hole: 7, model: "t", courses: ["TEE COURSE"] }], pairs: [[0, 152.4, -3.1, [0, 0, 0], [0, -3.1 * 3.2 * 1.094, D]]] });
   reply = u => ({ status: 200, response: /index\.json/.test(u) ? list : fakeHole });
   w.querySelector('[data-a="web"]').click(); await ready(); is("โหลดจากเว็บ", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน");
-  is("โหลดเฉพาะสารบัญกับหลุมที่เล่น", asked.join(" "), /^https:\/\/xsign1995\.github\.io\/\S+\/maps\/index\.json\?\w+ https:\/\/xsign1995\.github\.io\/\S+\/maps\/holes\/0\.gz\?t1$/);
+  is("โหลดเฉพาะสารบัญกับหลุมที่เล่น", asked.join(" "), /^https:\/\/xsign1995\.github\.io\/\S+\/maps\/index\.json\?\w+ https:\/\/xsign1995\.github\.io\/\S+\/maps\/holes\/0\.txt\?t1$/);
+  // โหลดไฟล์หลุมพลาด: บอกสาเหตุ มีปุ่มลองใหม่ แล้วกลับมาใช้ได้
+  const good = reply; reply = u => /index\.json/.test(u) ? good(u) : { status: 200, response: "MSwyLDM=" };
+  w = await open("e"); is("โหลดหลุมพลาด บอกสาเหตุ", w.querySelector(".g").textContent, /^เปิดแผนที่ TEE COURSE 7 ไม่ได้ \(.+\)$/);
+  reply = good; w.querySelector('[data-a="hole"]').click(); await ready(); is("กดลองใหม่แล้วเปิดได้", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน"); asked = ["", ""];
   w = await open("b"); is("เปิดใหม่ โหลดเอง", asked.length + w.querySelector(".g").textContent, "4TEE COURSE 7 · ตกกรีน");
   // เปิดแผงกลางหลุม: รู้หลุมจากชื่อสนามกับเลขหลุมบนจอ
   document.body.insertAdjacentHTML("beforeend", '<div id="where"><span class="mf-course-name">Tee Course</span><span class="mf-course-hole">Hole 7</span></div>');
