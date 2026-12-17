@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.7.0
+// @version      2.8.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -247,15 +247,22 @@ simulate(st, o, -600, 0);
 return st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2]);
 }
 const PUTT_V = { 10: 21, 20: 30, 30: 36, 40: 42 }, PFRIC = 0.18, PSLOPE = 1.1, HOP = 12;
-function puttRoll(speed, aim, dist, up, side) {
-const ny = 1 / Math.sqrt(1 + up * up + side * side), tan = Math.hypot(up, side);
-const g = PSLOPE * GRAV * Math.sqrt(Math.max(0, 1 - ny * ny)), fr = PFRIC * GRAV * ny;
-const dx = tan ? side / tan * ny : 0, dz = tan ? -up / tan * ny : 0, dy = -tan * ny;
+function puttRoll(speed, aim, dist, up, side, field) {
+let g, fr, dx, dz, dy, ny, mu = PFRIC;
+const ground = () => {
+ny = 1 / Math.sqrt(1 + up * up + side * side);
+const tan = Math.hypot(up, side);
+g = PSLOPE * GRAV * Math.sqrt(Math.max(0, 1 - ny * ny)); fr = mu * GRAV * ny;
+dx = tan ? side / tan * ny : 0; dz = tan ? -up / tan * ny : 0; dy = -tan * ny;
+};
+if (field) [up, side, mu] = field(0, 0);
+ground();
 let x = 0, z = 0, vx = speed * Math.sin(aim), vz = speed * Math.cos(aim), vy = up * vz - side * vx;
 const path = [[0, 0]];
 for (;;) {
+if (field) { [up, side, mu] = field(x, z); ground(); vy = up * vz - side * vx; }
 const v = Math.sqrt(vx * vx + vy * vy + vz * vz);
-if (v < fr * STEP || path.length > 3000 || vz <= 0) return { ok: false, x, end: -2 * (fr + PSLOPE * GRAV * up * ny) * Math.max(0, dist - z), path };
+if (v < fr * STEP || path.length > 3000 || vz <= 0) return { ok: false, x, end: -2 * (field ? 1 : fr + PSLOPE * GRAV * up * ny) * Math.max(0, dist - z), path };
 vx += (dx * g - vx / v * fr) * STEP; vy += (dy * g - vy / v * fr) * STEP; vz += (dz * g - vz / v * fr) * STEP;
 if (z + vz * STEP >= dist) {
 const t = (dist - z) / vz;
@@ -265,7 +272,8 @@ return { ok: true, x: x + vx * t, end: v * v + (vx * vx + vy * vy + vz * vz - v 
 x += vx * STEP; z += vz * STEP; path.push([x, z]);
 }
 }
-function puttSolve(d, up, side, v2) {
+function puttSolve(d, up, side, v2, field) {
+if (field) return puttField(d, up, side, v2, field);
 let s2 = Math.max(1, v2 + 2 * GRAV * (PFRIC + PSLOPE * up) * d), aim = 0;
 for (let i = 0; i < 60; i++) {
 const q = puttRoll(Math.sqrt(s2), aim, d, up, side);
@@ -276,18 +284,32 @@ if (q.ok) aim = Math.max(-1.2, Math.min(1.2, aim - Math.atan2(q.x, d) * 0.8));
 }
 return null;
 }
+function puttField(d, up, side, v2, field) {
+let aim = 0, a0 = null, x0 = 0;
+for (let i = 0; i < 25; i++) {
+let lo = 0.5, hi = 60 * 60, q = null;
+if (!puttRoll(60, aim, d, up, side, field).ok) return null;
+for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2, r = puttRoll(Math.sqrt(m), aim, d, up, side, field); if (r.ok && r.end >= v2) { hi = m; q = r; } else lo = m; }
+if (!q) return null;
+if (Math.abs(q.x) < 0.02) return { s2: hi, aim, path: q.path, end: q.end };
+let next = aim - Math.atan2(q.x, d) * 0.8;
+if (a0 !== null && Math.abs(q.x - x0) > 1e-6) { const t = aim - q.x * (aim - a0) / (q.x - x0); if (Math.abs(t - aim) < 0.35) next = t; }
+a0 = aim; x0 = q.x; aim = Math.max(-1.2, Math.min(1.2, next));
+}
+return null;
+}
 const puttScale = d => d < 10 ? 10 : d < 15 ? 20 : d < 28 ? 30 : 40;
-function putt(dist, height, brk = 0, scale) {
+function putt(dist, height, brk = 0, scale, field) {
 if (!(dist > 0)) return { ok: false, overMax: false };
 if (!PUTT_V[scale]) scale = puttScale(dist);
 const d = dist * 3.2, full = PUTT_V[scale] ** 2, up = height * 3.2 * 1.094 / d;
 const side = Math.tan(Math.asin(Math.max(-0.7, Math.min(0.7, brk * SLOPE_K))));
 let b = null;
-for (const v of [Math.min(2 * GRAV * PFRIC * 3.2, (HOP * 0.7) ** 2), 70, 100, 130]) if ((b = puttSolve(d, up, side, v))) break;
+for (const v of [Math.min(2 * GRAV * PFRIC * 3.2, (HOP * 0.7) ** 2), 70, 100, 130]) if ((b = puttSolve(d, up, side, v, field))) break;
 if (!b) return { ok: false, overMax: up > 0 };
 const pct = b.s2 / full, base = 2 * GRAV * (PFRIC + PSLOPE * up) * d, off = Math.tan(b.aim) * dist;
 return {
-ok: true, putt: true, pct, range: scale, yards: pct * scale, side: off, deg: b.aim * 180 / Math.PI, pb: off / 1.5 / YARDS_TO_PB, desvio: -off / 1.5,
+ok: true, putt: true, map: !!field, pct, range: scale, yards: pct * scale, side: off, deg: b.aim * 180 / Math.PI, pb: off / 1.5 / YARDS_TO_PB, desvio: -off / 1.5,
 lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])
 };
 }
@@ -775,6 +797,98 @@ return { kind: S.hole.ground(p[0], p[2], p[1] + 0.5), carry: flat(S.ball), left:
 }
 return { index, track, land, lie };
 })();
+const PGRoll = (() => {
+const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, G = 34.295295715332, PULL = 1.1, DT = 0.02, LOSS = 0.65, SPIN = 20, SOFT = 4;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
+const gone = k => k === "water" || k === "outOfBounds";
+function run(S, path, phi, spin, shot) {
+const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, h = S.hole;
+const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
+let p = null, v = null, n = null;
+for (let i = 2; i < P.length && !n; i++) {
+const e = h.hit(P[i - 1], P[i]);
+if (i < P.length - 1 || !v) v = add(P[i], P[i - 1], -1).map(q => q / (3 * DT));
+if (!e || Math.hypot(e.p[0] - b[0], e.p[2] - b[2]) < 3 * Y) continue;
+if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(e.n[1]) > 0.94) continue;
+p = e.p; n = e.n;
+}
+if (!v) return null;
+if (!n) p = P[P.length - 1];
+const way = Math.hypot(v[0], v[2]) || 1, back = [-v[0] / way, 0, -v[2] / way];
+let w = spin * SPIN, from = n && p, air = true;
+for (let t = 0; t < 40; t += DT) {
+if (air) {
+if (!n) {
+const q = add(p, v, DT), e = h.hit(p, q);
+if (!e) { p = q; v[1] -= G * DT; if (p[1] < b[1] - 900) return null; continue; }
+p = e.p; n = e.n; from = from || p;
+}
+if (n[1] < 0) n = n.map(q => -q);
+const g = near(h, p[0], p[2], p[1]), kind = h.ground(p[0], p[2], p[1] + 0.5);
+if (!g || gone(kind)) return { from, rest: p, kind, time: t };
+const vn = dot(v, n);
+if (vn < 0) {
+const T = add(v, n, -vn), N = add(T.map(q => q * Math.max(0, 1 - LOSS * Math.sqrt(g.kind[1] / 0.18))), add(back, n, -dot(back, n)), w * 0.5), up = -vn * g.kind[2];
+w *= 0.5;
+if (up < SOFT) { v = N; air = false; } else v = add(N, n, up);
+}
+p = add(p, n, 0.01); n = null;
+continue;
+}
+const g = near(h, p[0], p[2], p[1]), kind = h.ground(p[0], p[2], p[1] + 0.5);
+if (!g || gone(kind)) return { from, rest: p, kind, time: t };
+const k = g.n[1] < 0 ? g.n.map(q => -q) : g.n, fr = g.kind[1] * G * k[1], a = [PULL * G * k[0] * k[1], 0, PULL * G * k[2] * k[1]], sp = Math.hypot(v[0], v[2]);
+if (sp <= fr * DT * 1.5) { if (Math.hypot(a[0], a[2]) <= fr) return { from, rest: p, kind, time: t }; v = [a[0] * DT, 0, a[2] * DT]; }
+else v = [v[0] + (a[0] - v[0] / sp * fr) * DT, 0, v[2] + (a[2] - v[2] / sp * fr) * DT];
+const x = p[0] + v[0] * DT, z = p[2] + v[2] * DT, f = near(h, x, z, p[1]);
+if (!f) return { from, rest: p, kind: "outOfBounds", time: t };
+if (p[1] - f.y > 0.4 + Math.hypot(v[0], v[2]) * DT) { v[1] = 0; p = [x, p[1], z]; air = true; n = null; } else p = [x, f.y, z];
+}
+return { from, rest: p, kind: h.ground(p[0], p[2], p[1] + 0.5), time: 40 };
+}
+function local(S, p) {
+const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), dx = p[0] - S.pin[0], dz = p[2] - S.pin[2];
+return { far: (dx * c - dz * s) / Y, right: (-dx * s - dz * c) / Y };
+}
+function settle(S, aim, spin, shot, k, plan) {
+const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD);
+let at = { far: 0, right: 0 }, best = null;
+for (let i = 0; i < (plan ? 7 : 1); i++) {
+const x = S.pin[0] + (at.far * c - at.right * s) * Y, z = S.pin[2] - (at.far * s + at.right * c) * Y;
+const g = i ? near(S.hole, x, z, S.pin[1]) : { y: S.pin[1] };
+if (!g) break;
+const dx = x - S.ball[0], dz = z - S.ball[2], phi = Math.atan2(-dz, dx) / RAD, turn = ((phi - S.phi + 540) % 360 + 360) % 360 - 180;
+const R = aim(Math.hypot(dx, dz) / Y, (g.y - S.ball[1]) / M, i ? turn : 0);
+if (!R || !R.ok || R.pct > 1) break;
+const q = run(S, R.path, i ? phi : S.phi, spin, shot);
+if (!q) break;
+const f = local(S, q.from), e = local(S, q.rest), end = { far: f.far + (e.far - f.far) * k, right: f.right + (e.right - f.right) * k };
+const miss = Math.hypot(end.far, end.right) + (gone(q.kind) ? 1000 : 0);
+if (!best || miss < best.miss) best = { R, turn: i ? turn : 0, phi: i ? phi : S.phi, from: f, end, kind: q.kind, miss, raw: { far: e.far - f.far, right: e.right - f.right }, roll: Math.hypot(end.far - f.far, end.right - f.right) };
+if (miss < 0.4) break;
+at = { far: at.far - end.far * 0.8, right: at.right - end.right * 0.8 };
+}
+return best;
+}
+function green(S) {
+const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), D = Math.hypot(S.pin[0] - S.ball[0], S.pin[2] - S.ball[2]);
+const W = Math.ceil(6 + D * 0.2), L = Math.ceil(D) + 4, nx = 2 * W + 1, T = new Float32Array(nx * (L + 1) * 3), dy = S.pin[1] - S.ball[1];
+for (let j = 0; j <= L; j++) for (let i = 0; i < nx; i++) {
+const x = i - W, g = near(S.hole, S.ball[0] + j * c - x * s, S.ball[2] - j * s - x * c, S.ball[1] + dy * Math.min(1, j / D)), o = (j * nx + i) * 3;
+if (!g) { T[o + 2] = 0.5; continue; }
+const n = g.n;
+T[o] = -(n[0] * c - n[2] * s) / n[1]; T[o + 1] = (-n[0] * s - n[2] * c) / n[1]; T[o + 2] = g.kind[1];
+}
+const out = [0, 0, 0];
+return (x, z) => {
+const a = Math.min(nx - 1.001, Math.max(0, x + W)), b = Math.min(L - 0.001, Math.max(0, z)), i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, o = (j * nx + i) * 3;
+for (let k = 0; k < 3; k++) out[k] = (T[o + k] * (1 - u) + T[o + 3 + k] * u) * (1 - v) + (T[o + nx * 3 + k] * (1 - u) + T[o + nx * 3 + 3 + k] * u) * v;
+return out;
+};
+}
+return { run, settle, green, local, gone };
+})();
 const PGAim = (() => {
 const RAD = Math.PI / 180, OK = "#3DDC84", TURN = "#F2C14E", DARK = "#0F1D17";
 const FRONT = 1.32;
@@ -820,9 +934,9 @@ if (old) { old.remove(); return; }
 const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000;
 let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
-const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
+const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: cfg.roll ?? 100 };
 let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, learn: cfg.learn })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -841,14 +955,15 @@ root.innerHTML = `<style>
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="auto"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 const F = [
 ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
 ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && g.pwr === null],
 ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
-["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
+["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null],
+["roll", "ระยะกลิ้ง (% ของที่ประเมิน)", 10, 0, 200, () => !!course && !putt()]
 ];
 const putt = () => !!G && G.club === "PT";
 $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label><button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`).join("");
@@ -912,6 +1027,38 @@ return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? 
 }
 let calcKey = "", calcR = null;
 const calc = (f, ...a) => { const k = f + JSON.stringify(a); if (k !== calcKey) { calcR = E[f](...a); calcKey = k; } return calcR; };
+let greenOf = null, green = null, rollKey = "", rollZ = null, last = null, offer = null;
+function rolling(I) {
+const C = under() ? course.state : null;
+if (!C) return null;
+const k = JSON.stringify([I, C.name, C.ball, C.phi, cfg.auto, man.roll]);
+if (k === rollKey) return rollZ;
+rollKey = k;
+const side = -I.slope * BRK, fwd = I.slopeFwd;
+const aim = (distance, height, turn) => {
+const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
+return E.calculate({ ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s });
+};
+const Z = rollZ = PGRoll.settle(C, aim, I.spin / 30, I.shot, man.roll / 100, !!cfg.auto);
+if (Z) { const deg = Z.R.deg + Z.turn; Z.R = { ...Z.R, deg, pb: I.distance * Math.sin(deg * Math.PI / 180) / 1.5 / 0.2167 }; last = { ...Z, pin: C.pin, phi: C.phi, ball: C.ball, hole: C.hole }; offer = null; }
+return Z;
+}
+function learn() {
+const C = course && course.state, L = last;
+if (!L || !C || !C.ball || C.hole !== L.hole || Math.hypot(C.ball[0] - L.ball[0], C.ball[2] - L.ball[2]) < 3.2) return;
+last = null;
+const a = PGRoll.local(L, C.ball), x = a.far - L.from.far, y = a.right - L.from.right, size = Math.hypot(L.raw.far, L.raw.right), k = (x * L.raw.far + y * L.raw.right) / size / size;
+if (size > 2 && k > -0.5 && k < 2.5 && Math.hypot(x - k * L.raw.far, y - k * L.raw.right) < Math.max(3, size)) offer = Math.min(200, Math.max(0, Math.round(k * 10) * 10));
+}
+const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
+function rollLine(S) {
+if (!G.turn || putt() || !S.R) return ["", false];
+const Z = S.Z;
+if (!Z) return [cfg.auto ? "เผื่อกลิ้งไม่ได้: " + (course ? "ไม่ทราบตำแหน่งลูก" : "ไม่มีแผนที่") + " ตัวเลขนี้ให้ลูกตกที่ธง" : "", true];
+if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + (Z.kind === "water" ? "ตกน้ำ" : "ออก OB"), true];
+if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : " แล้วไหลไปที่ธง"), Z.miss > 5];
+return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end), false];
+}
 function result() {
 if (!G.game) return { wait: "รอเข้าหลุม" };
 if (!G.turn) return { wait: "รอตาตี" };
@@ -920,7 +1067,10 @@ const noBrk = !own.brk && !slope(), noPct = !putt() && !own.ground && !pct();
 if ((noBrk || noPct) && lie && !gaveUp()) return { wait: "กำลังอ่านพื้น" };
 const check = noBrk && noPct ? "อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี" : noPct ? "อ่านพื้น (%) ไม่ได้ ตรวจก่อนตี" : noBrk ? "อ่าน Break ไม่ได้ ตรวจก่อนตี" : "";
 if (putt()) {
-const R = calc("putt", G.dist, G.hgt, brk(), G.scale);
+const C = !own.brk && under() ? course.state : null;
+if (C && C !== greenOf) { greenOf = C; green = PGRoll.green(C); }
+let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, C.ball) : null;
+if (!R || !R.ok) R = calc("putt", G.dist, G.hgt, brk(), G.scale);
 return R.ok ? { R, warn: R.pct > 1 ? "เกิน 100% เพิ่มสเกลพัตเตอร์" : check } : { wait: "คำนวณพัตต์นี้ไม่ได้" };
 }
 if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
@@ -930,7 +1080,8 @@ if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่า�
 const R = calc("calculate", I);
 if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: reach(I) };
 if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
-return { R, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
+const Z = rolling(I);
+return { R: cfg.auto && Z ? Z.R : R, Z, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
 }
 let course = null, mapNote = "", mapJob = 0;
 const store = (mode, f) => new Promise((ok, no) => {
@@ -1006,13 +1157,13 @@ const C = course.state;
 if (!C) return ["แผนที่: ยังไม่รู้หลุม จะรู้เองบนแท่นทีหลุมถัดไป", false];
 if (C.options) return ["อยู่หลุมไหน", false, C.options.map(o => o.name)];
 if (C.error) return [`เปิดแผนที่ ${C.name} ไม่ได้ (${C.error})`, false, ["ลองใหม่"]];
-if (C.loading || putt()) return [C.name, false];
+if (C.loading || putt()) return [C.name + (S.R && S.R.map ? " · คิดความลาดทั้งแนวพัตต์" : ""), false];
 if (C.find) return [C.name + " · รอช็อตถัดไปเพื่อหาตำแหน่งลูก", false];
 if (C.lost || !under()) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
 const far = !!S.over;
 if (!far && !S.R) return [C.name, false];
-const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far]);
-if (k !== landKey) { landKey = k; landed = PGCourse.land(C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
+const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, cfg.auto, man.roll]);
+if (k !== landKey) { landKey = k; landed = PGCourse.land(cfg.auto && S.Z ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
 const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
 if (far) return [`${C.name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
 return L.short ? [`${C.name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${C.name} · ตก${on}`, risky];
@@ -1047,6 +1198,7 @@ const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
 for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
+[view.q, view.qb] = rollLine(S); view.auto2 = !!cfg.auto; view.offer = G.turn && offer !== null && offer !== man.roll ? offer : null;
 [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim;
 const s = JSON.stringify(view);
 if (s === drawn) return;
@@ -1056,6 +1208,9 @@ $(".k").textContent = view.k; $(".l").textContent = view.l; $(".pw").textContent
 $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
 $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
 $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
+$(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
+if (view.offer !== null) { const b = Object.assign(document.createElement("button"), { textContent: `ช็อตที่แล้วตีตามที่บอก? ปรับกลิ้งเป็น ${view.offer}%` }); b.dataset.a = "learn"; $(".c").style.display = "flex"; $(".c").append(b); }
+$('[data-a="auto"]').textContent = view.auto2 ? "เผื่อกลิ้ง: เปิด" : "เผื่อกลิ้ง: ปิด";
 $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
 $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
 $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
@@ -1070,7 +1225,7 @@ man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [],
 }
 if (G.game) first = false;
 if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
-draw();
+learn(); draw();
 }
 function step(k, d) {
 const [, , size, lo, hi] = F.find(f => f[0] === k);
@@ -1116,6 +1271,10 @@ root.addEventListener("click", e => {
 const b = e.target.closest("[data-a]");
 if (!b) return;
 if (b.dataset.a === "close") host.remove();
+else if (b.dataset.a === "auto") { cfg.auto = !cfg.auto; save(); draw(); }
+else if (b.dataset.a === "learn") {
+cfg.learn = [...(cfg.learn || []), offer].slice(-8); man.roll = Math.round(mid(cfg.learn) / 10) * 10; offer = null; save(); draw();
+}
 else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
 else if (b.dataset.a === "size") { cfg.size = Math.min(1.6, Math.max(0.7, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
 else if (b.dataset.a === "map") $("input").click();

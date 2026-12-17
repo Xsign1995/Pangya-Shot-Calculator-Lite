@@ -85,13 +85,29 @@ window.runTests = async () => {
   await set(() => pick(new File(["abc"], "x.pgmap"))); is("ไฟล์ผิด บอกให้รู้", g(), /เปิดไฟล์แผนที่ไม่ได้/);
   const shot = (dist, hgt, arrow, club, max, side = 0, fwd = 0) => set(() => { game.show = true; game.pct = 100; game.side = side; game.fwd = fwd; game.aim = 0; q(".aim-readout").hidden = false; q(".aim-readout strong").textContent = "เล็งตรงธง"; q(".pin-distance").textContent = dist + "y"; q(".pin-height").textContent = hgt + " m"; q(".wind .arrow").style.transform = `rotate(${arrow}deg)`; q("pb-socket.club").setAttribute("label", club); q("pb-bar").setAttribute("max", max); }, 600);
   await shot("152.40", "-3.10", 60, "2I", 205); pick(await fakeMap()); await ready();
-  is("รู้หลุมและตกกรีน", g(), "TEE COURSE 7 · ตกกรีน"); is("มีแผนที่แล้วยังบอกระยะตี", ui(), /^2I\|\d+\.\dy/);
+  is("รู้หลุมและตกกรีน", g(), "TEE COURSE 7 · ตกกรีน");
+  // กลิ้งหลังตก: กรีนจำลองราบ ลูกต้องเลยธง · เปิดเผื่อกลิ้ง = ตีเบาลงให้ตกก่อนธง
+  const rollText = () => box.querySelector(".q").textContent, force = () => parseFloat(t(".pw"));
+  const straight = force(); is("บอกระยะกลิ้ง", rollText(), /^กลิ้งต่อราว \d+y หยุดเลยธง \d+y/);
+  btn("auto").click(); await wait(300); is("เผื่อกลิ้ง ตกก่อนธง", rollText(), /^เผื่อกลิ้งแล้ว: ให้ตกก่อนธง \d+y.*ไหลไปที่ธง$/); is("เผื่อกลิ้ง ตีเบาลง", straight - force(), v => v > 2 && v < 30);
+  for (let i = 0; i < 10; i++) press("roll", -1); await wait(300); is("ปรับกลิ้งเป็น 0 = เท่าไม่เผื่อ", force() - straight, near(0, 0.3)); for (let i = 0; i < 10; i++) press("roll", 1);
+  btn("auto").click(); await wait(300); is("ปิดเผื่อกลิ้ง กลับค่าเดิม", force(), straight); is("มีแผนที่แล้วยังบอกระยะตี", ui(), /^2I\|\d+\.\dy/);
   await set(() => { q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ตีไม่ถึง บอกจุดตก", g(), /^TEE COURSE 7 · ตีเต็มตามที่เล็ง ตกแฟร์เวย์ \d+y เหลือ \d+y$/);
   await set(() => { q("pb-socket.club").setAttribute("label", "9I"); q("pb-bar").setAttribute("max", "125"); }); is("ตกน้ำ เตือน", [g(), box.querySelector(".g").classList.contains("bad")].join(), /ตกน้ำ \d+y เหลือ \d+y,true$/);
   // ลูกที่ z = 200 เยื้องขวา/ซ้ายไม่มี: ทิศเดิม ลูกศรเดิม
   const z = 200, left = ((152.4 * 3.2 - z) / 3.2).toFixed(2), up = (-3.1 * (1 - (z - 20) / 320)).toFixed(2), tip = Math.sin(Math.atan(3.1 * 3.2 * 1.094 / 320)); // แฟร์เวย์ลาดลงไปทาง +z
   await shot(left, up, 60, "9I", 125, 0, tip); is("รู้ตำแหน่งลูก ใช้ความเอียงจากแผนที่ทันที", row("brk").querySelector("small").textContent + num("brk"), "จากแผนที่0");
   await ready(); is("ช็อตสอง หาตำแหน่งด้วยลม", g(), "TEE COURSE 7 · ตกกรีน");
+  // พัตต์บนกรีนที่รู้ตำแหน่ง: ใช้ความฝืดกับความลาดจากแผนที่ (กรีนจำลองฝืด 0.3 มากกว่าค่าปกติ 0.18)
+  const flat = v => parseFloat(v), zp = 470, dp = ((152.4 * 3.2 - zp) / 3.2).toFixed(2);
+  await set(() => { game.pct = 100; game.side = 0; game.fwd = 0; game.aim = 0; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = dp + "y"; q(".pin-height").textContent = "0.00 m"; q(".wind .arrow").style.transform = "rotate(60deg)"; });
+  await ready(); is("พัตต์ ใช้แผนที่", g(), "TEE COURSE 7 · คิดความลาดทั้งแนวพัตต์"); const withMap = flat(t(".pw")); press("brk", 1); await wait(200); press("brk", -1); await wait(200);
+  is("ปรับ Break เอง = กลับไปใช้ระนาบเดียว", withMap / flat(t(".pw")), v => v > 1.2 && v < 1.9);
+  // ปรับจากผลจริง: ลูกหยุดเลยธงครึ่งเดียวของที่ประเมิน → เสนอราว 50%
+  await shot("152.40", "-3.10", 60, "2I", 205); await ready(); const N = +/หยุดเลยธง (\d+)y/.exec(rollText())[1];
+  await set(() => { q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = (N / 2).toFixed(2) + "y"; q(".pin-height").textContent = "0.00 m"; q(".wind .arrow").style.transform = "rotate(-120deg)"; });
+  await ready(); const ask = btn("learn"); is("เสนอค่าปรับกลิ้งจากผลจริง", ask && ask.textContent, /ปรับกลิ้งเป็น (40|50|60)%$/);
+  if (ask) ask.click(); await wait(300); is("ใช้ค่าปรับแล้วจำไว้", [JSON.parse(localStorage.getItem("pangya-lite")).roll > 30, !btn("learn")].join(), "true,true");
   // ลูกอยู่ขวาของแนวทีถึงธง 60 หน่วย: ธงอยู่ค่อนไปทางซ้าย ลูกศรจึงหมุนขวาขึ้น · สลับซ้ายขวา = ได้จุดใน OB
   const dz = 152.4 * 3.2 - z, turn2 = Math.atan2(60, dz) * 180 / Math.PI;
   await shot((Math.hypot(60, dz) / 3.2).toFixed(2), up, 60 + turn2, "9I", 125, tip * Math.sin(turn2 * Math.PI / 180), tip * Math.cos(turn2 * Math.PI / 180)); await ready(); is("ลูกเยื้องขวา ไม่สลับซ้ายขวา", g(), "TEE COURSE 7 · ตกกรีน");

@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -35,6 +35,35 @@ return [..."%s"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Ar
 """ % (z, json.dumps([x[1] for x in digits], separators=(",", ":")), "".join(x[0] for x in digits))
 
 
+def thai(js):
+    """ย้ายข้อความไทยกับหน้าตาแผงทั้งหมดไปรวมเป็น gzip ก้อนเดียว (คลายด้วย PGMap.inflate) · โค้ดต้องผ่าน slim แล้ว"""
+    words, out, stack, i = [], [], [], 0
+    ref = lambda t: "TH[%d]" % (words.index(t) if t in words else words.append(t) or len(words) - 1)
+    is_thai = re.compile("[\u0e00-\u0e7f]")
+    while i < len(js):
+        c = js[i]
+        if stack and stack[-1] == "`":
+            m = re.compile("[\u0e00-\u0e7f](?:[\u0e00-\u0e7f ]*[\u0e00-\u0e7f])?").match(js, i)
+            if c == "`": stack.pop()
+            elif js.startswith("${", i): stack.append("{"); out.append("${"); i += 2; continue
+            elif m: out.append("${" + ref(m[0]) + "}"); i = m.end(); continue
+        elif c == '"' or c == "'":
+            m = re.compile(r"%s(?:[^%s\\\n]|\\.)*%s" % (c, c, c)).match(js, i)
+            if m:
+                t = m[0]
+                out.append(ref(t[1:-1]) if is_thai.search(t) and "\\" not in t else t); i = m.end(); continue
+        elif c == "`":
+            m = re.compile(r"`[^`$\\]{300,}`").match(js, i) # หน้าตาแผง (CSS + HTML) ทั้งก้อน
+            if m: out.append(ref(m[0][1:-1])); i = m.end(); continue
+            stack.append("`")
+        elif c == "{" and stack: stack.append("{")
+        elif c == "}" and stack: stack.pop()
+        out.append(c); i += 1
+    assert not stack
+    z = base64.b64encode(gzip.compress("\x01".join(words).encode(), 9, mtime=0)).decode()
+    return "".join(out), 'const TH = new TextDecoder().decode(PGMap.inflate(Uint8Array.from(atob("%s"), c => c.charCodeAt(0)))).split("\\x01");\n' % z
+
+
 def mini(js):
     """ย่อโค้ดสำหรับบุ๊กมาร์กด้วย terser (ต้องมี Node) · อักษรไทยเป็น \\uXXXX เพราะในลิงก์สั้นกว่า %XX"""
     npx = shutil.which("npx")
@@ -50,10 +79,15 @@ def build():
     digits = [x for x in json.loads(re.search(r'"game":(\[\[.*?\]\])', page).group(1)) if x[0].isdigit()]
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
-    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\n" + pack(digits) + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "course.js", "aim.js", "panel.js"))
+    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\n" + pack(digits) + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "course.js", "roll.js", "aim.js", "panel.js"))
     body = "(() => {\n" + slim(code) + "\n})();"
     # ขึ้นต้นด้วย ; เพราะถ้าขึ้นต้นด้วย / หรือมี ? เบราว์เซอร์จะแปลงอักษรในลิงก์จนยาวขึ้น
-    link = "javascript:;" + quote(CREDIT.replace("\n  ", "").replace("·", "-") + mini(body), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
+    # ตาราง TH ต้องอยู่หลัง PGMap และก่อนโค้ดอื่นที่ใช้ข้อความ
+    head, mark, rest = slim(code).partition("const PGDigits")
+    rest, table = thai(mark + rest)
+    short = "(() => {\n" + head + table + rest + "\n})();"
+    link = "javascript:;" + quote(CREDIT.replace("\n  ", "").replace("·", "-") + mini(short), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
+    print("link", len(link), "thai table", len(table))
     assert len(link) < 65536, "บุ๊กมาร์กยาวเกิน 65,535 ตัวอักษร Firefox จะตัดท้าย"
     (HERE / "pangya-lite.user.js").write_text(f"""// ==UserScript==
 // @name         Pangya Shot Calculator Lite

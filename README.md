@@ -14,7 +14,7 @@
 
 ## สำหรับแก้โค้ด
 
-- `index.html` หน้าเว็บและสูตร (`PGEngine`) · `src/reader.js` อ่านค่าจากหน้าเกม · `src/lie.js` อ่านพื้น (%) กับ Break จากภาพหน้าปัดลูก · `src/map.js` เปิดไฟล์แผนที่ · `src/course.js` หาหลุม ตำแหน่งลูก และพื้นที่ลูกตก · `src/aim.js` วงเป้าเล็งบนจอ · `src/panel.js` แผง
+- `index.html` หน้าเว็บและสูตร (`PGEngine`) · `src/reader.js` อ่านค่าจากหน้าเกม · `src/lie.js` อ่านพื้น (%) กับ Break จากภาพหน้าปัดลูก · `src/map.js` เปิดไฟล์แผนที่ · `src/course.js` หาหลุม ตำแหน่งลูก และพื้นที่ลูกตก · `src/roll.js` ลูกกลิ้งหลังตกและความลาดกรีน (วิธีเด้งเป็นค่าประมาณ) · `src/aim.js` วงเป้าเล็งบนจอ · `src/panel.js` แผง
 - แก้สูตรหรือไฟล์ใน `src/` แล้วรัน `python build.py` เพื่อสร้างบุ๊กมาร์กและ `pangya-lite.user.js` ใหม่ (เพิ่ม `VERSION` ด้วย · ต้องมี Node.js ไว้ย่อบุ๊กมาร์ก)
 - ทดสอบแผง: `python -m http.server` เปิด `tests/game.html` แล้วเรียก `runTests()` ใน console
 
