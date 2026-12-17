@@ -42,7 +42,7 @@ const PGCourse = (() => {
     const me = { state: null, update, choose };
     let key = "", cur = null, seq = 0;
     function update(q) { // { dist, hgt, wind, ws, course, no, lie: ที่หน้าปัดอ่านได้ หรือ null }
-      const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie].join();
+      const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie, !!q.putt].join();
       if (k === key) return;
       key = k;
       if (cur && page && cur.page && page !== cur.page) { cur = null; seq++; } // เกมขึ้นหลุมใหม่แล้ว
@@ -65,6 +65,7 @@ const PGCourse = (() => {
         return open(i, page);
       }
       if (cur.find) search(q); else place(q);
+      if (q.putt && q.lie && cur.hole && !me.state.ball) me.state.spots = guess(q);
     }
     function choose(i) { const s = me.state; if (s && s.error) { key = ""; me.state = null; } else if (s && s.options) start(s.options[i].g, s.q, s.page); }
     const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, e => { if (n === seq) { cur = null; me.state = { error: String(e && e.message || e).slice(0, 80), name: c.name }; changed(); } });
@@ -97,6 +98,20 @@ const PGCourse = (() => {
       if (a && both.every(b => Math.hypot(a.x - b.x, a.z - b.z) < 1)) { cur.pin = a.pin; cur.north = a.north; cur.find = false; place(q); return; }
       cur.seen = { shot, ids: new Set((a ? both : got).map(b => b.id)) };
     }
+    // พัตต์ที่ยังไม่รู้ตำแหน่ง (ไม่มีลม หรือเปิดแผงกลางหลุม): จุดบนกรีนที่ระยะ ความสูง และความเอียงตรงกับที่เกมแสดง เรียงจากตรงที่สุด
+    // เทียบพัตต์จริง 645 ครั้ง (tools/test_putt.js): จุดแรกถูกราว 9 ใน 10
+    function guess(q) {
+      const d = q.dist * Y, got = [], out = [];
+      for (const p of cur.pin ? [cur.pin] : cur.pins) for (let phi = 0; phi < 360; phi += d > 40 ? 0.25 : 0.5) {
+        const x = p[0] - d * Math.cos(phi * RAD), z = p[2] + d * Math.sin(phi * RAD), y = p[1] - q.hgt * M, g = floor(cur.hole, x, y, z, 0.1);
+        if (!g || g.kind[0] !== "green") continue;
+        const t = tilt(g.n, phi), miss = Math.hypot((g.y - y) / 0.03, (t.side - q.lie.side) / 0.3 / BRK, (t.fwd - q.lie.fwd) / 0.3 / BRK);
+        if (miss < 3) got.push({ hole: cur.hole, ball: [x, g.y, z], pin: p, phi, miss });
+      }
+      got.sort((a, b) => a.miss - b.miss);
+      for (const a of got) if (out.length < 6 && out.every(b => Math.hypot(a.ball[0] - b.ball[0], a.ball[2] - b.ball[2]) > Y / 2)) out.push(a);
+      return out;
+    }
     function start(g, q, page) {
       const m = g[0], ids = g.map(x => x[0]), old = cur && cur.ids.includes(m[0]) ? cur : null;
       cur = { ids, name: old ? old.name : label(map.holes, g), page: page || old && old.page || "", tee: m[3], pin: m[4], north: old ? old.north : null, hole: old ? old.hole : null };
@@ -125,12 +140,12 @@ const PGCourse = (() => {
     const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
     const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = P[P.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
     for (let i = 1; i < P.length; i++) {
-      const h = S.hole.hit(P[i - 1], P[i]);
-      if (!h || flat(h.p, b) < 3 * Y) continue;
+      const h = S.hole.sweep(P[i - 1], P[i], 0);
+      if (!h || flat(h.point, b) < 3 * Y) continue;
       // Cobra ช่วงเลียดพื้น: เกมยกลูกตามเนินที่ชันไม่เกิน 20 องศา
-      if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.n[1]) > 0.94) continue;
-      if (plan && flat(h.p, end) <= near) break;
-      return out(S, h.p, true);
+      if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
+      if (plan && flat(h.point, end) <= near) break;
+      return out(S, h.point, true);
     }
     if (plan) return out(S, end, false);
     return { kind: "outOfBounds", carry: flat(end, b) / Y, left: flat(end, S.pin) / Y, short: false };

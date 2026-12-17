@@ -6,9 +6,11 @@
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* ไม่มีค่าเดิม */ }
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
-  const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: cfg.roll ?? 100 };
+  const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: 100 };
+  // ค่าปรับกลิ้งที่จำไว้ก่อน 2.9.0 คิดจากสูตรแบบประมาณ ใช้กับสูตรของเกมไม่ได้
+  if (cfg.rv === 2) man.roll = cfg.roll; else cfg.learn = [];
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, learn: cfg.learn })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, rv: 2, learn: cfg.learn })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -123,7 +125,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
       return E.calculate({ ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s });
     };
-    const Z = rollZ = PGRoll.settle(C, aim, I.spin / 30, I.shot, man.roll / 100, !!cfg.auto);
+    const Z = rollZ = PGRoll.settle(C, aim, I.shot, man.roll / 100, !!cfg.auto);
     if (Z) { const deg = Z.R.deg + Z.turn; Z.R = { ...Z.R, deg, pb: I.distance * Math.sin(deg * Math.PI / 180) / 1.5 / 0.2167 }; last = { ...Z, pin: C.pin, phi: C.phi, ball: C.ball, hole: C.hole }; offer = null; }
     return Z;
   }
@@ -141,8 +143,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const Z = S.Z;
     if (!Z) return [cfg.auto ? "เผื่อกลิ้งไม่ได้: " + (course ? "ไม่ทราบตำแหน่งลูก" : "ไม่มีแผนที่") + " ตัวเลขนี้ให้ลูกตกที่ธง" : "", true];
     if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + (Z.kind === "water" ? "ตกน้ำ" : "ออก OB"), true];
-    if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : " แล้วไหลไปที่ธง"), Z.miss > 5];
-    return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end), false];
+    if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : Z.hole ? " แล้วไหลลงหลุม" : " แล้วไหลไปที่ธง"), Z.miss > 5];
+    return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
+  }
+  // ยังไม่รู้ตำแหน่งลูกแน่ชัด: ใช้จุดที่ตรงที่สุด · จุดอื่นที่เป็นไปได้ให้คำตอบต่างจนไม่ลงหลุม = เตือน
+  let nearKey = "", nearR = null;
+  function nearPutt(list) {
+    const k = JSON.stringify([G.dist, G.hgt, G.scale, list.map(S => S.ball)]);
+    if (k !== nearKey) {
+      nearKey = k;
+      const A = list.map(S => ({ miss: S.miss, ...E.putt(G.dist, G.hgt, 0, G.scale, PGRoll.green(S)) })).filter(R => R.ok), a = A[0];
+      nearR = a ? { ...a, unsure: A.some(b => b.miss < a.miss + 1 && (Math.abs(b.side - a.side) > 0.12 || Math.abs(b.pct / a.pct - 1) > 0.15)) } : null;
+    }
+    return nearR;
   }
   function result() {
     if (!G.game) return { wait: "รอเข้าหลุม" };
@@ -154,9 +167,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (putt()) {
       const C = !own.brk && under() ? course.state : null;
       if (C && C !== greenOf) { greenOf = C; green = PGRoll.green(C); }
-      let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, C.ball) : null; // ความลาดทุกจุดตามแนวพัตต์
+      let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, C.ball) : !own.brk && course && course.state && course.state.spots ? nearPutt(course.state.spots) : null; // ความลาดทุกจุดตามแนวพัตต์
       if (!R || !R.ok) R = calc("putt", G.dist, G.hgt, brk(), G.scale);
-      return R.ok ? { R, warn: R.pct > 1 ? "เกิน 100% เพิ่มสเกลพัตเตอร์" : check } : { wait: "คำนวณพัตต์นี้ไม่ได้" };
+      if (!R.ok) return { wait: "คำนวณพัตต์นี้ไม่ได้" };
+      if (C && lieMap.pct < 100) R = { ...R, pct: R.pct * 100 / lieMap.pct, yards: R.yards * 100 / lieMap.pct }; // พัตต์นอกกรีน
+      const up = R.pct > 1 && [20, 30, 40].find(s => s > R.range && R.pct * E.PUTT_V[R.range] ** 2 <= E.PUTT_V[s] ** 2);
+      if (up) return { over: true, warn: `PT ${R.range}y แรงไม่พอ เปลี่ยนเป็น PT ${up}y` };
+      return { R, warn: R.pct > 1 ? "แรงไม่พอ ตีเต็มก็ไม่ถึงหลุม" : check || (R.map ? R.unsure ? "ยังไม่แน่ใจตำแหน่งลูก ทิศอาจคลาด" : "" : G.dist > 8 && !own.brk ? "ไม่รู้ความลาดตลอดทาง ทิศอาจคลาดมาก" : "") };
     }
     if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
     const I = inputs();
@@ -315,7 +332,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
-    if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
+    if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
     learn(); draw();
   }
   function step(k, d) {

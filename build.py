@@ -3,13 +3,14 @@ import base64
 import gzip
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.8.1"
+VERSION = "2.9.0"
 UPDATED = "17&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
@@ -24,16 +25,36 @@ def slim(js):
     return "\n".join(s for s in (re.sub(r"(^|\s)// .*$", "", x).strip() for x in js.splitlines()) if s)
 
 
+def b85(raw):
+    """ไบต์เป็นข้อความฐาน 85 (สั้นกว่า base64) ใช้อักษรรหัส 40-126 เว้น ? กับ \\ ซึ่งลิงก์ไม่ต้องแปลง · คลายด้วย un85"""
+    pad, out = -len(raw) % 4, []
+    raw += bytes(pad)
+    for i in range(0, len(raw), 4):
+        n = int.from_bytes(raw[i:i + 4], "big")
+        for k in (4, 3, 2, 1, 0):
+            v = n // 85 ** k % 85 + 40
+            v += v >= 63
+            out.append(chr(v + (v >= 92)))
+    return 'PGMap.inflate(un85("%s", %d))' % ("".join(out), pad)
+
+
+UN85 = """const un85 = (s, pad) => {
+const o = new Uint8Array(s.length / 5 * 4), d = new DataView(o.buffer);
+for (let i = 0, n = 0; i < s.length;) { const c = s.charCodeAt(i++); n = n * 85 + c - 40 - (c > 63) - (c > 92); if (i % 5 === 0) { d.setUint32(i / 5 * 4 - 4, n); n = 0; } }
+return o.subarray(0, o.length - pad);
+};
+"""
+
+
 def pack(digits):
     """แม่แบบตัวเลขรวมเป็น gzip ก้อนเดียว คลายด้วย PGMap.inflate (map.js ต้องมาก่อน)"""
     raw = [base64.b64decode(x[2]) for x in digits]
     assert {len(b) for b in raw} == {96}
-    z = base64.b64encode(gzip.compress(b"".join(raw), 9, mtime=0)).decode()
-    return """const PGDigits = (() => {
-const b = PGMap.inflate(Uint8Array.from(atob("%s"), c => c.charCodeAt(0))), r = %s;
+    return UN85 + """const PGDigits = (() => {
+const b = %s, r = %s;
 return [..."%s"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
 })();
-""" % (z, json.dumps([x[1] for x in digits], separators=(",", ":")), "".join(x[0] for x in digits))
+""" % (b85(gzip.compress(b"".join(raw), 9, mtime=0)), json.dumps([x[1] for x in digits], separators=(",", ":")), "".join(x[0] for x in digits))
 
 
 def thai(js):
@@ -61,16 +82,56 @@ def thai(js):
         elif c == "}" and stack: stack.pop()
         out.append(c); i += 1
     assert not stack
-    z = base64.b64encode(gzip.compress("\x01".join(words).encode(), 9, mtime=0)).decode()
-    return "".join(out), 'const TH = new TextDecoder().decode(PGMap.inflate(Uint8Array.from(atob("%s"), c => c.charCodeAt(0)))).split("\\x01");\n' % z
+    return "".join(out), 'const TH = new TextDecoder().decode(%s).split("\\x01");\n' % b85(gzip.compress("\x01".join(words).encode(), 9, mtime=0))
+
+
+# ชื่อค่าภายในที่ย่อในบุ๊กมาร์ก · ห้ามใส่ชื่อที่เป็นของเบราว์เซอร์ ชื่อในไฟล์แผนที่/ไฟล์ตั้งค่า หรือชื่อที่เรียกผ่านข้อความ
+SHORT = """ball card curveMiss desvio facing fullPath gone landed lift lost markY mascot moved north offer overMax phi pinX pinY
+psCard rangeOf raw rotS settle sight slopeFwd slopeX slopeZ steep sweep targetY under votes warn windDeg windX windZ yards
+hgt dist far fwd turn miss distScale CLUBS TOMAHAWK COBRA SPIKE pct state loading unsure spots PUTT_V seen ids power""".split()
+
+
+QUOTED = re.compile(r""""(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`""")
+
+
+def words(js):
+    """ย่อชื่อที่ซ้ำบ่อยก่อนส่งให้ตัวย่อโค้ด: Math.x, const, null, document, ชื่อใน SHORT และคำสั่งชื่อยาวของเบราว์เซอร์"""
+    texts = re.sub(r"\$\{[^{}]*\}", "", " ".join(QUOTED.findall(js)))
+    plain = lambda w: not re.search(r"\b%s\b" % w, texts)
+    count = lambda w: len(re.findall(r"\b%s\b" % w, js))
+    code = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    for i, w in enumerate(sorted(SHORT, key=count, reverse=True)):
+        assert plain(w), w + " อยู่ในข้อความ ย่อไม่ได้"
+        js = re.sub(r"\b%s\b" % w, "$" + code[i], js)
+    first = []
+    for w in ("null", "document"):
+        assert plain(w), w
+        js = re.sub(r"(?<!\.)\b%s\b" % w, "W_" + w, js)
+        first.append("W_%s=%s" % (w, w))
+    used = sorted(set(re.findall(r"\bMath\.(\w+)", js)))
+    js = re.sub(r"\bMath\.(\w+)", r"M_\1", re.sub(r"\bconst ", "let ", js))
+    first.append("{" + ",".join("%s:M_%s" % (n, n) for n in used) + "}=Math")
+    # el.textContent → el[T] เมื่อใช้บ่อยพอที่จะสั้นลง
+    for w in sorted(set(re.findall(r"\.([a-zA-Z]{6,})\b", js))):
+        n = len(re.findall(r"\.%s\b" % w, js))
+        if n * (len(w) - 3) > len(w) + 8 and plain(w):
+            js = re.sub(r"(\?)?\.%s\b" % w, lambda m: ("?." if m[1] else "") + "[P_%s]" % w, js)
+            first.append('P_%s="%s"' % (w, w))
+    return "let " + ",".join(first) + ";\n" + js
 
 
 def mini(js):
-    """ย่อโค้ดสำหรับบุ๊กมาร์กด้วย terser (ต้องมี Node) · อักษรไทยเป็น \\uXXXX เพราะในลิงก์สั้นกว่า %XX"""
+    """ย่อโค้ดสำหรับบุ๊กมาร์กด้วย esbuild (ใช้ไฟล์จากตัวแปร ESBUILD หรือใน PATH ไม่มีก็โหลดผ่าน npx ของ Node.js)"""
+    exe = os.environ.get("ESBUILD") or shutil.which("esbuild")
     npx = shutil.which("npx")
-    assert npx, "ต้องติดตั้ง Node.js ก่อน (ใช้ย่อบุ๊กมาร์ก)"
-    cmd = [npx, "--yes", "terser@5", "-c", "passes=3", "-m", "--ecma", "2020", "-f", "quote_style=1,ascii_only=true"]
-    return subprocess.run(cmd, input=js, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+    assert exe or npx, "ต้องมี esbuild หรือ Node.js ก่อน (ใช้ย่อบุ๊กมาร์ก)"
+    cmd = ([exe] if exe else [npx, "--yes", "esbuild@0.24.0"]) + ["--minify", "--charset=ascii", "--target=es2020", "--loader=js"]
+    run = lambda t: subprocess.run(cmd, input=t, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+    out = run(js)
+    # ในลิงก์ " กลายเป็น %22 จึงใช้ ' แทน · ย่อซ้ำแล้วต้องได้โค้ดเดิม
+    one = QUOTED.sub(lambda m: "'" + m[0][1:-1] + "'" if m[0][0] == '"' and "'" not in m[0] and "\\" not in m[0] else m[0], out)
+    assert run(one) == run(out), "เปลี่ยนเครื่องหมายคำพูดแล้วโค้ดเพี้ยน"
+    return one
 
 
 def build():
@@ -80,13 +141,26 @@ def build():
     digits = [x for x in json.loads(re.search(r'"game":(\[\[.*?\]\])', page).group(1)) if x[0].isdigit()]
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
-    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\n" + pack(digits) + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "course.js", "roll.js", "aim.js", "panel.js"))
-    body = "(() => {\n" + slim(code) + "\n})();"
+    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "course.js", "roll.js", "aim.js", "panel.js"))
+    # ข้อมูลฐาน 85 อาจมี /* จึงใส่หลัง slim
+    data = pack(digits)
+    body = "(() => {\n" + slim(code).replace("PACKED;", data) + "\n})();"
     # ขึ้นต้นด้วย ; เพราะถ้าขึ้นต้นด้วย / หรือมี ? เบราว์เซอร์จะแปลงอักษรในลิงก์จนยาวขึ้น
-    # ตาราง TH ต้องอยู่หลัง PGMap และก่อนโค้ดอื่นที่ใช้ข้อความ
-    head, mark, rest = slim(code).partition("const PGDigits")
-    rest, table = thai(mark + rest)
-    short = "(() => {\n" + head + table + rest + "\n})();"
+    # ตาราง TH ต้องอยู่หลัง PGMap และก่อนโค้ดอื่นที่ใช้ข้อความ (ใน PGMap มีแค่ข้อความตอนไฟล์เสีย ซึ่งใช้ทีหลัง)
+    # ส่วนขอบหลุมใน roll.js ไม่ใส่ในบุ๊กมาร์กเพราะลิงก์ยาวเกิน
+    light, n = re.subn(r"^[ \t]*// <cup>\n.*?// </cup>\n", "", code, flags=re.S | re.M)
+    assert n == 8 and "</cup>" not in light, n
+    # สูตรที่มีแต่หน้าเว็บใช้ ไม่ต้องใส่
+    light, n = re.subn(r"^  function fullCarry\(.*?^  }\n", "", light, flags=re.S | re.M)
+    assert n == 1 and light.count("fullCarry, ") == 1
+    for old, new in (("fullCarry, ", ""), ("puttScale, ", ""), (", SHOT };", " };"), (", base = 2 * GRAV * (PFRIC + PSLOPE * up) * d, off", ", off"),
+                     ("lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])", "")):
+        assert light.count(old) == 1, old
+        light = light.replace(old, new)
+    js, table = thai(slim(light).replace("PACKED;", data))
+    head, mark, rest = js.partition("const un85")
+    assert mark and "TH[" not in re.sub(r"Error\(TH\[\d+\]\)", "", head), "ใช้ข้อความก่อนมีตาราง TH"
+    short = "(() => {\n" + words(head + mark + rest.replace("const PGDigits", table + "const PGDigits", 1)) + "\n})();"
     link = "javascript:;" + quote(CREDIT.replace("\n  ", "").replace("·", "-") + mini(short), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
     print("link", len(link), "thai table", len(table))
     assert len(link) < 65536, "บุ๊กมาร์กยาวเกิน 65,535 ตัวอักษร Firefox จะตัดท้าย"

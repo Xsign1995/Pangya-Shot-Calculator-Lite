@@ -15,9 +15,9 @@ window.game = { side: 0.035, fwd: 0.02, pct: 92, aim: 0, show: true, spin: 0 };
 window.fakeMap = async () => {
   const D = 152.4 * 3.2, H = -3.1 * 3.2 * 1.094, q = 256, V = [], T = [], K = [];
   const quad = (x0, z0, x1, z1, y0, y1, k) => { const n = V.length; V.push([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]); T.push(n, n + 1, n + 2, n, n + 2, n + 3); K.push(k, k); };
-  quad(-400, -100, 400, 20, 0, 0, 0); quad(-400, 20, 400, 340, 0, H, 1); quad(-400, 340, 400, 450, H, H, 2); quad(-400, 450, 400, 900, H, H, 3);
+  quad(-400, -100, 400, 20, 0, 0, 0); quad(-400, 20, 400, 340, 0, H, 1); quad(-400, 340, 400, 380, H, H, 2); quad(-400, 380, 400, 900, H, H, 3); // กรีนเริ่ม 34y ก่อนธง พอให้ลูกไหลเข้าหา
   const r = v => Math.round(v * q), kinds = ["tee", "fairway", "bunker", "green"].map(k => [k, 0.3, 0.3, 90, 100]), box = [[-30, 0, -200], [500, 0, -200], [500, 0, 1000], [-30, 0, 1000]];
-  let j = JSON.stringify({ q, nv: V.length, nt: K.length, kinds, tees: [[0, 0, 0]], pins: [[0, 0, D]], nodes: [["outline", 0, box]], boxes: [[-400, 330, 400, 460, H + 1]] });
+  let j = JSON.stringify({ q, nv: V.length, nt: K.length, kinds, tees: [[0, 0, 0]], pins: [[0, 0, D]], nodes: [["outline", 0, box]], boxes: [[-400, 330, 400, 380, H + 1]] });
   j += " ".repeat((4 - j.length % 4) % 4);
   const nums = []; let p;
   for (let a = 0; a < 3; a++) { p = 0; for (const v of V) { nums.push(r(v[a]) - p); p = r(v[a]); } }
@@ -77,7 +77,7 @@ window.runTests = async () => {
   await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ไม้ไม่ถึง", ui(), /^SW\|ไม่ถึง\|–\|92%\|SW ตีไม่ถึงธง เปลี่ยนเป็น \d[IW]$/); is("ตีไม่ถึง = ไม่มีเป้า", aimed().on, false);
   await set(() => { q("pb-socket.club").setAttribute("label", "1W"); q("pb-bar").setAttribute("max", "240"); q("[data-special=spike]").classList.add("chosen"); }); is("Spike ต้องใช้ PS", ui(), /Spike ต้องใช้ Power Shot$/);
   await set(() => { game.aim = 0; game.pct = 100; game.side = 0.03; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = "12.00y"; q(".pin-height").textContent = "0.10 m"; });
-  await ready(); is("พัตต์", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|$/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
+  await ready(); is("พัตต์ไกลไม่มีแผนที่ ต้องเตือน", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|ไม่รู้ความลาดตลอดทาง/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
   await set(() => { game.show = false; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").removeAttribute("max"); q("[data-special=spike]").classList.remove("chosen"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /\|100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
   // แผนที่: ลมในโลก = 90 (ทิศไปธง) + 60 = 150 องศา
@@ -91,7 +91,7 @@ window.runTests = async () => {
   // กลิ้งหลังตก: กรีนจำลองราบ ลูกต้องเลยธง · เปิดเผื่อกลิ้ง = ตีเบาลงให้ตกก่อนธง
   const rollText = () => box.querySelector(".q").textContent, force = () => parseFloat(t(".pw"));
   const straight = force(); is("บอกระยะกลิ้ง", rollText(), /^กลิ้งต่อราว \d+y หยุดเลยธง \d+y/);
-  btn("auto").click(); await wait(300); is("เผื่อกลิ้ง ตกก่อนธง", rollText(), /^เผื่อกลิ้งแล้ว: ให้ตกก่อนธง \d+y.*ไหลไปที่ธง$/); is("เผื่อกลิ้ง ตีเบาลง", straight - force(), v => v > 2 && v < 30);
+  btn("auto").click(); await wait(300); is("เผื่อกลิ้ง ตกก่อนธง", rollText(), /^เผื่อกลิ้งแล้ว: ให้ตกก่อนธง \d+y.*ไหล(ไปที่ธง|ลงหลุม)$/); is("เผื่อกลิ้ง ตีเบาลง", straight - force(), v => v > 2 && v < 30);
   for (let i = 0; i < 10; i++) press("roll", -1); await wait(300); is("ปรับกลิ้งเป็น 0 = เท่าไม่เผื่อ", force() - straight, near(0, 0.3)); for (let i = 0; i < 10; i++) press("roll", 1);
   btn("auto").click(); await wait(300); is("ปิดเผื่อกลิ้ง กลับค่าเดิม", force(), straight); is("มีแผนที่แล้วยังบอกระยะตี", ui(), /^2I\|\d+\.\dy/);
   await set(() => { q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ตีไม่ถึง บอกจุดตก", g(), /^TEE COURSE 7 · ตีเต็มตามที่เล็ง ตกแฟร์เวย์ \d+y เหลือ \d+y$/);
@@ -105,6 +105,10 @@ window.runTests = async () => {
   await set(() => { game.pct = 100; game.side = 0; game.fwd = 0; game.aim = 0; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = dp + "y"; q(".pin-height").textContent = "0.00 m"; q(".wind .arrow").style.transform = "rotate(60deg)"; });
   await ready(); is("พัตต์ ใช้แผนที่", g(), "TEE COURSE 7 · คิดความลาดทั้งแนวพัตต์"); const withMap = flat(t(".pw")); press("brk", 1); await wait(200); press("brk", -1); await wait(200);
   is("ปรับ Break เอง = กลับไปใช้ระนาบเดียว", withMap / flat(t(".pw")), v => v > 1.2 && v < 1.9);
+  // ไม่มีลม หาตำแหน่งด้วยเข็มทิศไม่ได้: ใช้จุดบนกรีนที่ระยะ ความสูง และความเอียงตรงกัน ต้องได้แรงเท่าตอนรู้ตำแหน่ง
+  await set(() => { q(".wind .speed").textContent = "0m"; q(".pin-distance").textContent = (dp - 0.01).toFixed(2) + "y"; }); await ready();
+  is("พัตต์ตอนไม่มีลม ยังใช้ความลาดจากแผนที่", g() + "|" + (Math.abs(flat(t(".pw")) / withMap - 1) < 0.02), "TEE COURSE 7 · คิดความลาดทั้งแนวพัตต์|true");
+  await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "PT 10y"); q(".pin-distance").textContent = (+dp + 3).toFixed(2) + "y"; }); await ready(); is("สเกลไม่พอ บอกสเกลที่ต้องใช้", ui(), /^PT\|ไม่ถึง\|.*PT 10y แรงไม่พอ เปลี่ยนเป็น PT (20|30|40)y$/);
   // ปรับจากผลจริง: ลูกหยุดเลยธงครึ่งเดียวของที่ประเมิน → เสนอราว 50%
   await shot("152.40", "-3.10", 60, "2I", 205); await ready(); const N = +/หยุดเลยธง (\d+)y/.exec(rollText())[1];
   await set(() => { q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = (N / 2).toFixed(2) + "y"; q(".pin-height").textContent = "0.00 m"; q(".wind .arrow").style.transform = "rotate(-120deg)"; });

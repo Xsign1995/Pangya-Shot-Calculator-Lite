@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.8.1
+// @version      2.9.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -136,6 +136,7 @@ final = STEP * (dy !== 0 ? Math.abs((targetY - back[1]) / dy) : 1);
 }
 if (o.trace) path.push([px, py, pz]);
 st.x = px; st.z = pz; st.path = path;
+st.land = { vel: [vx, vy, vz], rotS, spin, lift: rsk, wind: [o.windX, 0, o.windZ] };
 const miss = distScale - pz;
 return Math.abs(miss) <= 0.05 ? 0 : miss;
 }
@@ -230,7 +231,7 @@ r.o.trace = true;
 simulate(r.st, r.o, r.targetY, r.distScale);
 return {
 ok: true, pct: r.power, range: r.range, yards: r.range * r.power, pb: yardsSide / YARDS_TO_PB, desvio: r.desvio,
-side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI,
+side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI, land: r.st.land,
 path: r.st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2])
 };
 }
@@ -313,7 +314,7 @@ ok: true, putt: true, map: !!field, pct, range: scale, yards: pct * scale, side:
 lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])
 };
 }
-return { calculate, rangeOf, fullCarry, fullPath, putt, puttScale, CLUBS, SHOT };
+return { calculate, rangeOf, fullCarry, fullPath, putt, puttScale, PUTT_V, CLUBS, SHOT };
 })();
 const PGMap = (() => {
 async function open(blob) {
@@ -433,21 +434,60 @@ if (!s) return "outOfBounds";
 if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
 return m.out(x, z) ? "outOfBounds" : s.kind[0];
 };
-m.hit = (a, b) => {
-const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+let pl = null, two = null, wall = null;
+const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+function planes() {
+pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
+for (let i = 0, k = 0; i < N; i++, k += 9) {
+const ux = t[k + 3] - t[k], uy = t[k + 4] - t[k + 1], uz = t[k + 5] - t[k + 2], vx = t[k + 6] - t[k], vy = t[k + 7] - t[k + 1], vz = t[k + 8] - t[k + 2];
+const a = uy * vz - uz * vy, b = uz * vx - ux * vz, c = ux * vy - uy * vx, L = Math.sqrt(a * a + b * b + c * c), q = L > 1e-12 ? (b < 0 ? -1 : 1) / L : 0;
+two[i] = b < 0 ? 1 : 0;
+pl.set([a * q, b * q, c * q, -(a * q * t[k] + b * q * t[k + 1] + c * q * t[k + 2])], i * 4);
+}
+for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) if (pl[list[j] * 4 + 1] < 0.5 || two[list[j]]) wall[c] = 1;
+}
+m.up = i => { if (!pl) planes(); return [pl[i * 4], pl[i * 4 + 1], pl[i * 4 + 2]]; };
+m.under = (x, z, below) => {
+const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell);
+let best = -1, by = 0;
+if (b < 0 || c < 0 || b >= nx || c >= nz) return null;
+for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
+const i = list[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
+if (Math.abs(d) < 1e-9) continue;
+const u = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, v = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, w = 1 - u - v;
+if (Math.min(u, v, w) < -1e-6) continue;
+const y = u * t[k + 1] + v * t[k + 4] + w * t[k + 7];
+if (y <= below && (best < 0 || y > by)) { best = i; by = y; }
+}
+return best < 0 ? null : { t: best, y: by };
+};
+m.steep = (x0, z0, x1, z1) => {
+if (!pl) planes();
+for (let c = col(Math.min(z0, z1) - 0.3, lo[1], nz); c <= col(Math.max(z0, z1) + 0.3, lo[1], nz); c++)
+for (let b = col(Math.min(x0, x1) - 0.3, lo[0], nx); b <= col(Math.max(x0, x1) + 0.3, lo[0], nx); b++) if (wall[c * nx + b]) return true;
+return false;
+};
+m.sweep = (a, b, rad) => {
+if (!pl) planes();
+const mg = 0.0501 + 2 * rad, mc = 0.05 + rad, y0 = Math.min(a[1], b[1]) - mg, y1 = Math.max(a[1], b[1]) + mg;
 let best = null;
-for (let c = col(Math.min(a[2], b[2]), lo[1], nz); c <= col(Math.max(a[2], b[2]), lo[1], nz); c++)
-for (let e = col(Math.min(a[0], b[0]), lo[0], nx); e <= col(Math.max(a[0], b[0]), lo[0], nx); e++)
+for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= col(Math.max(a[2], b[2]) + mc, lo[1], nz); c++)
+for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= col(Math.max(a[0], b[0]) + mc, lo[0], nx); e++)
 for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
-const k = list[j] * 9, u = [t[k + 3] - t[k], t[k + 4] - t[k + 1], t[k + 5] - t[k + 2]], v = [t[k + 6] - t[k], t[k + 7] - t[k + 1], t[k + 8] - t[k + 2]];
-const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], D = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
-if (Math.abs(D) < 1e-9) continue;
-const w = [a[0] - t[k], a[1] - t[k + 1], a[2] - t[k + 2]], f = (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / D;
-if (f < 0 || f > 1 || best && f >= best.f) continue;
-const q = [w[1] * d[2] - w[2] * d[1], w[2] * d[0] - w[0] * d[2], w[0] * d[1] - w[1] * d[0]], g = (v[0] * q[0] + v[1] * q[1] + v[2] * q[2]) / D, h = -(u[0] * q[0] + u[1] * q[1] + u[2] * q[2]) / D;
-if (g < -1e-6 || h < -1e-6 || g + h > 1 + 1e-6) continue;
-const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
-best = { f, p: [a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f], n: n.map(x => x / l) };
+const i = list[j], k = i * 9, p = i * 4;
+if (Math.min(t[k + 1], t[k + 4], t[k + 7]) > y1 || Math.max(t[k + 1], t[k + 4], t[k + 7]) < y0) continue;
+const X = pl[p], Y = pl[p + 1], Z = pl[p + 2], S = X * a[0] + Y * a[1] + Z * a[2] + pl[p + 3], C = X * b[0] + Y * b[1] + Z * b[2] + pl[p + 3];
+const w = Y >= 0.5 ? 0 : rad * (1 - Y), T = rad * (1 + Y), down = S >= -1e-4;
+if (down ? !(C - w < -1e-4 && C < S) : !(two[i] && C + T > 1e-4 && C > S)) continue;
+const s = down ? S - w : S + T, f = down ? C - w : C + T, g = (down ? s <= 0 : s >= 0) ? 0 : s / (Math.abs(s - f) > 1e-12 ? s - f : 1);
+if (best && g >= best.t) continue;
+const o = down ? w : -T, q = [a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g], r = [q[0] - X * o, q[1] - Y * o, q[2] - Z * o], sg = two[i] ? -1 : 1;
+let ok = true;
+for (let h = 0; h < 9 && ok; h += 3) {
+const n = (h + 3) % 9, ex = t[k + n] - t[k + h], ey = t[k + n + 1] - t[k + h + 1], ez = t[k + n + 2] - t[k + h + 2], dx = r[0] - t[k + h], dy = r[1] - t[k + h + 1], dz = r[2] - t[k + h + 2];
+ok = ((ey * dz - ez * dy) * X + (ez * dx - ex * dz) * Y + (ex * dy - ey * dx) * Z) * sg / (Math.sqrt(ex * ex + ey * ey + ez * ez) || 1) >= -0.05;
+}
+if (ok) best = { t: g, tri: i, normal: down ? [X, Y, Z] : [-X, -Y, -Z], point: q };
 }
 return best;
 };
@@ -455,10 +495,16 @@ return m;
 }
 return { open, load, inflate };
 })();
+const un85 = (s, pad) => {
+const o = new Uint8Array(s.length / 5 * 4), d = new DataView(o.buffer);
+for (let i = 0, n = 0; i < s.length;) { const c = s.charCodeAt(i++); n = n * 85 + c - 40 - (c > 63) - (c > 92); if (i % 5 === 0) { d.setUint32(i / 5 * 4 - 4, n); n = 0; } }
+return o.subarray(0, o.length - pad);
+};
 const PGDigits = (() => {
-const b = PGMap.inflate(Uint8Array.from(atob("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"), c => c.charCodeAt(0))), r = [0.864,0.377,0.686,0.689,0.798,0.686,0.774,0.692,0.802,0.774,0.757,0.544,0.684,0.702,0.805,0.69,0.693,0.646,0.69,0.702,0.818,0.402,0.67,0.645,0.785,0.685,0.745,0.71,0.764,0.745,0.851,0.402,0.726,0.711,0.821,0.708,0.763,0.705,0.754,0.763,0.812,0.327,0.609,0.615,0.796,0.626,0.644,0.655,0.669,0.652,0.733,0.675,0.722,0.709,0.783,0.719,0.716,0.737,0.741,0.716,0.744,0.47,0.647,0.655,0.795,0.655,0.727,0.684,0.744,0.736,0.794,0.45,0.687,0.696,0.84,0.7,0.735,0.704,0.755,0.735,0.75,0.36,0.626,0.647,0.763,0.652,0.739,0.632,0.698,0.748,0.775,0.444,0.697,0.733,0.795,0.714,0.742,0.692,0.744,0.744,0.991,0.661,0.745,0.784,0.872,0.836,0.847,0.817,0.847,0.847,0.368,0.722];
+const b = PGMap.inflate(un85("23gK0((((((al-<KV/ALY2o-Tdz0L^Y=8`.-.nbV(>M4|7|Lo`KitIA>^O[fRC)Ze:1`bfId:->Gu:EA>94=3o`gAra_.V[iMHXXp.b-vwg|ov7T^143jLkPJQ)hGdfOLU;t-=fuxN=q1y4VBrqJ90].tH{qT((5QP]J++c<F{rW@s*GsrT`)24nTl~@/d)a90o:d>,sI,j31FqB*lub:M.td;)ZHE8dc[-0TGEPEmM18^2jlNMc@-3}z.8~T])pJ[p-TSA<5gXcEuX(+A]=}}hk`4[qcP}lMQ*}=)s,tC>P3d@6o6zk{-(t1|uMIX=]=y@,O2m9FR-5UQ^0n0_k/sWA(m=1xl3zv1Y4Ja}Af2j,`SgE}bEAy9x]3wC/=4]</29]7<){f2SOX9LWu[G8M^lu7W0ji-2K[6V`+A`H}xiwu=8fF{6;hZYz(L5OPWI4UCo){lH1SL<LN^9pm>1wLfhHV5-EjrWx7a/cYBYQLVB-A(V[M|/q0f7N^@|[.[vAZ(Q-4L+zG@=eyQDbI`vMqvfG7|a]A:uEq)uY8FFrGdtI2|,>miZJ>G8D`1@M*r1>[tEYBS_iQQtb+mtC*g4LH|E77JqMlcjZQzWExA,:GPtj5e:Lu@}f=}_+(Eq<:9(ZQLq}syY^k,;0VKJj1KRP(UA}tbjD}L+j(5PFi9o7=x6d@LNYC<Xn~eeP/X~~hy@jkApMJDRvbHiw6Pg@r>>;_8,FgXHd|9[T674.LEO_M:YExBJij)-Z@5g]G7/m0v@PG(=Lj<WYuKqez/e3-J|jTsd@S5@i2GKW3`e^T/<IQD,Acu->2s`GlhHQ~DJD`5rMj/;Dyk)3+RC*>@m1gUc.jZua[HNJDy-cfiv<:IFC=9tq~uopqS(|{-,JwGZl1{>gnrcHP{i5o>};6.YOy(ykp./vE}YLTg>y34OL@@~J;vguoPB^nmQkU|OV:;,)AxPMfcNP{D)n[{f+n>eR)NFr_qMcN-s~i3iHY]A4ky^y)-Fb*:AC-AWTc76iv;M0e;{uOyX1||=Vp|4q.m3VVPNdAKc{=a>+*EUhBlJsom1k7Z4kv(:WeJ=vkLTpyIPvbG[,yAQ9AmV(z+5z+OB)Z8~62=jo~oPY(az*FhOtCgvKxRCB{_zik]CPTonY3ya/Z7>uGU=I`e9=TE[)uYttU1N{19}/wN+4;+:_QD^(5CQQ-F.cT}`=T5ncLM+{LRpEN`:)lpwz)+O6me,1Iz^876_lGwm3u^D9~mp9EYj9W]6;sRK6D_F>JeYwh_fW)HV+kXJMoie8=e:a[Yiwz,P<(51b.7E(X=(6L,nI]P_)pC==,3^k-I<n6I+TX{M)rTQ44|u=m5~+]d:xSSC/x3wm2pRr)[iZ|ZK}9Cb4m6+Fi~8qqCv5(DUCTnL[eympv@f)s<6}dGkIt=QzED[rZV_:.VUQC-4X2@`.i^_M4lx@V^3yv:j19*pisIhaJ9ldlAOn3q>Fb5vuzz1Y)P6J7ijRogjZj5ss@WH6MQF|dwbwr>{cQ5Q5U},<h5(j@^nM(Ng[dHrRr26|Y}x.evbEax|>00ET]FRQwo<mC/1)Joy[Zs(W]9(rwxRi5yl)qH{0B+ihjv}xuE}2@bV]Gm[kjl~RofwHi{388Uu|4q@~zzr|3Y;V^h4)nyyi<m>H{C[Z6|wmU;dIeux3Sa4)LdcxxI:ep=It25[4.16pa|@=cMw/@uA1Qu=RbrB6A21/+=j[pz|(]SkICoL[}dV4{2s4gP2m.iS{SbD*EIL/M]5VVp7FaiG|^s+JW4L5@U*IbdiYGMNn-gMn<C`p_UOkp[(XFHp3W5QkJm1Whg^jgE|Z}F,i:>oHYGnQNIUh3Jkdzvyih=90={@0hBLVJj7Jej@g9zwTua1KY10Q^LT-guaqu*XRPyu]3T=~BF;VDKf>FrD`HRtkLHsA8]:FpE8t~JgKF`BSbj`l^{w@[S*74Lr5ZQkj+RW3a}8<iifgz(6(L[j3k+BMcgiy<g.n}>4=D4H)N]qiWo)jXg/L]d]d_6;@st8X,k3QkJC3qRF^}90N*V5U:0RvpzcSae>c,-}EYV-:qN~fe{,h/KAl+RFN+Yu:Qg0b[X-+Z_0DYm6I32Q~ZBlz2{5HhJybw){WdpIEkbR0RUFB<3^HATIg^5kcIBgEPDn4D1]krSdz]gIn1Q2Rf{b6EVzpJ>lXVAFh/;@OZ,ex*,LGu(Mz(a4ySJmhuUTa1wZ*Zx=ziF2HZ<p:P6c)CB1G9F)XB/GA0I^y7_=I>T6XhqIBx]c_l[a0BzawV{Vzul2^rE]0hsO[fk:V~iw2)Y]W.ub9a(p<DwU0[Sld,viy;G7>^/3)QUm`Fu:2=ol__1g;9}:f<[sHtGB<K2vPri8kgwl*e{37lRpTk=7p0b:Ka;O^-FRHN[4-kYgUk)MvBs,]rKJnlq3f0>ukU[RG_J0ua4`/aw[QLN2fLy[9Ge-AFpndnD-ek1bhl6]H5q.*|FxAVn32sfUYFEN>6l:yZOvC~0B@+5dZI@RGcEPXcEk>7=S*.Jh0>k1g^eH>=96KlkiM<GxaQp7obKIR_T{eEcP}-~`s1q0|S/,ajVyv]Z`RsCcr`rXoSBPSUGG4]XptpShXyd~p<dp+db<SY,O*K~/;H_PFxZ^(m{Cu(k0rsJCM]wIlEaVAOyQS[D`>:>x)7rQs=svp>5gW[gw_mE`B(cdVU{/a6u5qPiX`4oC1+OX4qV6fw8sll]Gwcl}XJt8O4wmARfwD<Sq~wJ^I_s^QqolW+;CfDc.H:4g|2V5YY3tu*^a{[J0X~+_ORl^U8b]l_GD0v{+E+VleuANggez88GFH2DEnMEJbn){yuv;,FP0j;RE=[F_]*Nz[OMQK12yyPb9dRr{VyyDp,.~4qmo2J_.FNAm5BjW^(=pZXn@uQkN_grUa^Y8F<X7-3LZ,8x0Eue,_:t9LT}=8(HhbTFy,aLCyvt_;{.q/s5=ZjdHDu]~rL8fTt9H`e2c`Q0q}2fc[;m.U_b5.ox}Y2xG{P|WS(HLSU./.:k7r6CONVsW^AywS/D}21=g*I*ewz;1l47o-K3M0*R9,P.dU22qg6nV}W+FD/Hu=1Gt956guJwTubf23ytD;(OwMdfF>qvQ[C|bIbe5h1FH8h~e>h9d=DA>S,,.r<mDzw}u<[q+~KPG64c;Kobo>CO{^HueW6_Px@<Qwaka-lND(P4yC.p7jqkF1+yz;[u`>Zr3]odt1vKWu.gyKbxEsFkhHNtAxPW5Uy7A].)@x]obaID~>5HHd4XS0J}Qx`zd(3F}ATchJ0_FP2/m,Iln(@1_VeUH]D~,9)h(^pbq-]K<Inwbdw,vY0/:w-BK3e(h2E;Mrz-Z).R,8/:4>4`jiOiVChBx:x`r7<c;~e_`,N_51;_np{DEz8|/ZkB[ytaQp)KEsY{5zMQm<R;7o`*f*JeZuf1-RlZu@@*;_8z=~FKv[T:1yk:1>7g_tOA,qyGB-1~QrP<(PY0g_jG@<N9Z00^<^WT:O<yHSF1E*q(NDKx/9Zvumy]lmQJG~d_imP>fCj]Jo4l`4T1lFnW:fDht|7_mO{.>d*KOh=Q=`1.Uj({+7=.k.u_fKyP@aMQFrO*G{wG:[FmsT/SD(4c^SZX*/>izFELJ=g;o4qSg*P5r2Bx+AO]{p,Q13.r,{NdeEW8h;2yzB;eQloVTZ)-|Dv<oau9QzOEfU7AX_u*i*S/1(s12{6dn`PF)QxDz<h-aLES}JSn:Kj[4+p1<sur,`q>).Wi9Z6HSu6Y=DwsLFFE[=7xB}JKMogrPv{OCJbfuoo({l0y|SMH;uudUPWknN{=[[rY)k~9{.cG@Nj:~sNJu*N1.m*OSW2gy|hGj[DECYw2+^tM>3RvN].^4NUKu3Z<XOoOKf3B(7TA_WoTjtRSzR4>>HyLq+^fMl]WP;xl=l5B9W<HuJ{UX]c>9^B(>DqI]W6k>4uuo[_eoPmLEyx]ziUuU<Ti+c)-Yil/*h.w0xKVUU)3^2r,EfpW+7Ui]qakVUlxuLHo`8[z9`4FgH;rY2]UZ{=7:-<T[1-8Q5NF7)cx_0G[Jn|dXXosu+r126hnInQSBFsema*kgkQ};@>Dn,1/xuM+J9=[X``/x)FQUX}a,I+l:TVP]~Hu/Bnxq9[fzJ,Nhz~{v(X+[;PpfjWeNx^h9pV|scYZJHrQ0nUVK{+eRJHYTFGdXensX{_SD,|96(cxEJL[wWo<Z+gSkjj>UV4,Uh@@u57FZk9235xONzZT;0p<p]sr9,bBgM8}HgbfDuFmV^vA;q:zR_QQ~7QcGTRHFD:{i5rQBSgp)gBazN{ZTwkh+]LYnMr@n>;q{5,M/Yt__*_|A)]iUWqp(@jg@S{sW0d.gWAagr>ZGtf+So(hMBnRf(dx.n,tPMq8VyPNjMGdK`QE1_*J6R|66j[*}V^SeY/5vVpztCUF3fwwy07;pn8uGA;XIoW@aq/2r4FT>x{YH]`6e=Wl1IO[f<+FW*`r.PN;@53p*[twF;<t7ZzyV<-aCmmwP6|aeI*90]EBO/rCJwnqCJ}dgcKHZ:l_sqsW97o/|dcUqySaTvzU_KBkv}wV;c3HtG[^o`cWC.yd4Wtc,IjTpXju.EBDH1M{ACC=0nICy.dKm3H^:d415]mX6f=MkXA)jt/LZ{8@B0w47*9]u[vwZ0+CKI.6DJgPGQwb`[Ia^~)t;RDqb~m00KXWTzgxONdd4pnRANrOUXdEMb@Qhfa>/(^tqRRj]ruEPq,zY:N9Gu29IyhS=j`YJ65+J3SLtn.2J;[2@l6tKaP-`{C1^eO|j=967vk4B`4cTyj-00Z)y2S5A9@+W.JaZP/z_,AM6`>H7Pv@]6zxoHJiu5{_,R{i|g1@HBb}uHDV~-yUpa(gJwh+:Su_JuGMa3Pa*kY-ahT{F>ls2A2`tyXN;>/}OKz*GLH,/]Lq0LxgzF/yeB97T->fg`:ZEhco[Z6O9aT41GQ<q1XJ=BWxwUUc6w80hgPZZl.7e_gm2{Gk+5=_1;2bYmU1edYd5V]*/A;4U_Z9GjYOqj)mWog8LldU>ReL2JSbk_QW,[)Fc*-Ysy<J/AaNE6SElHjW|0u(lza*jh7E,0mhjxzi(EcHRr7CvEhm;v^,).AFo|^({UGiDK[XD/Ep6Re;dpiTpsi`_FZJ[PsuKvV2mSfho(XBe*uZBpC(9fgZhGWU4k].F>W{SjnEuB,dSM[:@4sl=-bKvF3~_rss,Sz5{mhPt3q{8N7LN6YaGe5N.:g(cDdNu^@tM*bD7ipiHRX(;wq)E@(4l:04nrf;=ztcaWZ+YNV{36ZxN[B7w/_*ZM>cVfCtlsO{`tPJanqsj1,~<^az9J)}o_Za[6rTV<E1Pv^+(2uRJPJ=EKZ2SO<5r/xMsAypFGCbRyNWr*zE9q:>a-Z3:}x,8MbAqDcaOBn8G-bNL/GJQn}zQrk/WmY^vGTkP-t1xuU`wEgeUztmAj{2Q-@FVq0NTD<WGd~7=Pc;|;^lj^j=e-7wNDXwNQ7gjl{bCoF*<WUGtTsF;=COQBkqcISban7Wby+gat7D]nnR2sRs7Tph-t3HQ<6<vX4FgIC.{4W/bGVH7`1O[{8mX3|^aR8l_Rd[bScL)w+wRp1jTQAt:E}hhu0Qh{XnOv-Tu->q2@wQq{Yj=q_UZlGWO:Yb14d6~PBInEs_h)zIR+WOdQcd}EqxB(GpRabKB@(,60j=sIwG=FCOF>q/PaosLM~Fbw8po/jw:9Pf/k,/{80I4DBd5-X<=(;FgzZ)dd@sWks5eT]^e+htG^h4|l@mMVsUOYA9X{@yV9CR@yw:F5v:Od_/4c_`_YeLOJGjnewqPwNN@w>n==]H{<F2:GiO8+aV37u{xL~F353bYgDqEz,7wz]Byf^lz/]s0U6)QTVgk>[Nb+[pDJ0(g5bC2mXVTf2jyE//u^B-WEkSF0hquv||sy[@sq~nGlnvPFa2*Hc5v[TUW_k(fR_lJsmBO<r`o|Rlo/A4`x^{~d6x{84I]GrcA7rN8d/KcFeHw-X50vL([*<z]UnpM1vwuc7D<{zoTQd.dweaM-^L5D:I{*-5w{,9sAv.J{e0Bil5@2JWml]:fDehGuoR6txkA_Q}j.Rt8`Nx=SklN,iK5~Sata;KM6`LJ2+T6*teFvdVuBrXJ)Z{7xotP+KzR0L}/`)xu]+9AD~vFy8Tf0^Z0cll77nT_ITufdu>W7BU}xxM,kbFSC>XqdUPCr{Mh8xQ[5q;2|fFLuOTR~[GSo;b;<,>CV~w8TsK`Y~S/4*y^)DvSNj63MG;d-=Wv5=bWgyhFigur0cZ(pyQ,RGvgq*~OYJj>c0ED;/cNEZQA{xK:bC1nbVj/Q*O}7yzQxuVOI5nbHpnbZplH@A,y8tE>Lk,<H+f),3/GtR.0EF(YCT^5z[]*n|mmQtAquQGjk~l52,KnxNsR=jB8Dw2lW8zP.ogRjWU/)<F<jusI/*ZNU7i9(NJI:4+}mSme;pTExiCL-vNhp]LDlAkyw].[1u8xviz8m0|UP2G_jhM2Z5[3xEGf7S;fvsw*<^OO4piNN|G`EYFY.qgtJbbb+6eA[J0kxn2@({9ijGNvuqmwqvbBw{PUKY<3]N7b6:^Y/|A;atlHJ[;[^jPCNqrmwc7M:SI*ewhRBIM>cZR^c30gM*)JLM1tt{`X;:Drprpn;`mg,NG(YGT8H7nZELqBq1M+2yGc3/QqP~kNb~*Q]j(EDu1[d3Ns40gLBWrNm15-ETIW;4Y..b3vI0}nAV,,(I>(T2CDvW_DD/{QppC_6bZv^-cZcJX7>k0i:de8eEbcYqWw5T959XnOG[6i>f)3]K0QhmlD(Dz7VfYbbv^HRQk.75L`u^]UQee0eqo)kTq06~)wfO53`DY4{nVLKi.3+[)sI1vEzjDsACoc,{7I2:UBTWjX:bFV-),ybE`IW7jgmR1T_w,G^zkK{e[l,:/eZ2(7WQkN(-ty>;Bt:5U3W(XQjUZd1LZRzF-t.;@6KUn)Vqg5i*/T[C{i-mq3=8>4N8/E-dL/PHf{4)FI-z^x9IL`fD[SlsySNoeHaHgN*ldX{_|;DkEdAr)5,78)WMe+d1c<rHDMMKyzC-r7z[*^PK{<Rq/tPoIAOds{WaX>)694CbfvQCH0e[4xW~g1[KW*p_CPo_6h/6AV>j_)Jd{|s/;I}H|sb`_r3[nHt^17,Iwev|mjpss=e0_52]Ozjkg+.X-n3(+;B91G6{n,8_Aeb{@gZc:[{@y.0{BoKV`+^j/,1)J]ZJ+MV1Qi6K+VI2OtG6^a+0UN{x9noo[)ylGJLrpUp(@RwyrrcD+v-t{(>h,tqI<vSY~Hai|+eE^5Y:[HaK_+4b[L:}2b/Ppm73F_CeEPuG;>T:6H[QZIFt(7w=AYTQmVY7;[D/9gNK{fIRq|NCk,2Jy~rD5S.I:s2[MKiM~DS1DwrD+R<:F@l+b*t+8@u)wzImXC}mVFza=G:66b4.92=6:h@m:E.(Vu,ua+7H@uU[YijM>1<T@>/C3OQ6D|Y~o8wnulz0(]IhK1290H@t9){v7mN=p_`lvZa)4o=kbuRNe-f`_M{]K2,LC9hrNwAi8T3`{Sl]*u*jf6|zE9q1.`t_.H4Ejga2hP*4roO<3Isjd=s<kleVQ~z~_[P~}vTb]5wS:9K)e@5TLho6vanKkFdHrN;l6Ql(P;8e[v<Cg@X,on.c(((((", 3)), r = [0.864,0.377,0.686,0.689,0.798,0.686,0.774,0.692,0.802,0.774,0.757,0.544,0.684,0.702,0.805,0.69,0.693,0.646,0.69,0.702,0.818,0.402,0.67,0.645,0.785,0.685,0.745,0.71,0.764,0.745,0.851,0.402,0.726,0.711,0.821,0.708,0.763,0.705,0.754,0.763,0.812,0.327,0.609,0.615,0.796,0.626,0.644,0.655,0.669,0.652,0.733,0.675,0.722,0.709,0.783,0.719,0.716,0.737,0.741,0.716,0.744,0.47,0.647,0.655,0.795,0.655,0.727,0.684,0.744,0.736,0.794,0.45,0.687,0.696,0.84,0.7,0.735,0.704,0.755,0.735,0.75,0.36,0.626,0.647,0.763,0.652,0.739,0.632,0.698,0.748,0.775,0.444,0.697,0.733,0.795,0.714,0.742,0.692,0.744,0.744,0.991,0.661,0.745,0.784,0.872,0.836,0.847,0.817,0.847,0.847,0.368,0.722];
 return [..."0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678915"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
 })();
+
 const PGReader = (() => {
 const q = s => document.querySelector(s);
 const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
@@ -706,7 +752,7 @@ function track(map, idx, changed) {
 const me = { state: null, update, choose };
 let key = "", cur = null, seq = 0;
 function update(q) {
-const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie].join();
+const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie, !!q.putt].join();
 if (k === key) return;
 key = k;
 if (cur && page && cur.page && page !== cur.page) { cur = null; seq++; }
@@ -729,6 +775,7 @@ if (i < 0) { seq++; me.state = null; return; }
 return open(i, page);
 }
 if (cur.find) search(q); else place(q);
+if (q.putt && q.lie && cur.hole && !me.state.ball) me.state.spots = guess(q);
 }
 function choose(i) { const s = me.state; if (s && s.error) { key = ""; me.state = null; } else if (s && s.options) start(s.options[i].g, s.q, s.page); }
 const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, e => { if (n === seq) { cur = null; me.state = { error: String(e && e.message || e).slice(0, 80), name: c.name }; changed(); } });
@@ -759,6 +806,18 @@ const both = old ? got.filter(a => old.ids.has(a.id)) : [], a = both[0];
 if (a && both.every(b => Math.hypot(a.x - b.x, a.z - b.z) < 1)) { cur.pin = a.pin; cur.north = a.north; cur.find = false; place(q); return; }
 cur.seen = { shot, ids: new Set((a ? both : got).map(b => b.id)) };
 }
+function guess(q) {
+const d = q.dist * Y, got = [], out = [];
+for (const p of cur.pin ? [cur.pin] : cur.pins) for (let phi = 0; phi < 360; phi += d > 40 ? 0.25 : 0.5) {
+const x = p[0] - d * Math.cos(phi * RAD), z = p[2] + d * Math.sin(phi * RAD), y = p[1] - q.hgt * M, g = floor(cur.hole, x, y, z, 0.1);
+if (!g || g.kind[0] !== "green") continue;
+const t = tilt(g.n, phi), miss = Math.hypot((g.y - y) / 0.03, (t.side - q.lie.side) / 0.3 / BRK, (t.fwd - q.lie.fwd) / 0.3 / BRK);
+if (miss < 3) got.push({ hole: cur.hole, ball: [x, g.y, z], pin: p, phi, miss });
+}
+got.sort((a, b) => a.miss - b.miss);
+for (const a of got) if (out.length < 6 && out.every(b => Math.hypot(a.ball[0] - b.ball[0], a.ball[2] - b.ball[2]) > Y / 2)) out.push(a);
+return out;
+}
 function start(g, q, page) {
 const m = g[0], ids = g.map(x => x[0]), old = cur && cur.ids.includes(m[0]) ? cur : null;
 cur = { ids, name: old ? old.name : label(map.holes, g), page: page || old && old.page || "", tee: m[3], pin: m[4], north: old ? old.north : null, hole: old ? old.hole : null };
@@ -783,11 +842,11 @@ const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), b = S.ball;
 const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
 const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = P[P.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
 for (let i = 1; i < P.length; i++) {
-const h = S.hole.hit(P[i - 1], P[i]);
-if (!h || flat(h.p, b) < 3 * Y) continue;
-if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.n[1]) > 0.94) continue;
-if (plan && flat(h.p, end) <= near) break;
-return out(S, h.p, true);
+const h = S.hole.sweep(P[i - 1], P[i], 0);
+if (!h || flat(h.point, b) < 3 * Y) continue;
+if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
+if (plan && flat(h.point, end) <= near) break;
+return out(S, h.point, true);
 }
 if (plan) return out(S, end, false);
 return { kind: "outOfBounds", carry: flat(end, b) / Y, left: flat(end, S.pin) / Y, short: false };
@@ -799,77 +858,315 @@ return { kind: S.hole.ground(p[0], p[2], p[1] + 0.5), carry: flat(S.ball), left:
 return { index, track, land, lie };
 })();
 const PGRoll = (() => {
-const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, G = 34.295295715332, PULL = 1.1, DT = 0.02, LOSS = 0.65, SPIN = 20, SOFT = 4;
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
-const gone = k => k === "water" || k === "outOfBounds";
-function run(S, path, phi, spin, shot) {
-const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, h = S.hole;
-const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
-let p = null, v = null, n = null;
-for (let i = 2; i < P.length && !n; i++) {
-const e = h.hit(P[i - 1], P[i]);
-if (i < P.length - 1 || !v) v = add(P[i], P[i - 1], -1).map(q => q / (3 * DT));
-if (!e || Math.hypot(e.p[0] - b[0], e.p[2] - b[2]) < 3 * Y) continue;
-if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(e.n[1]) > 0.94) continue;
-p = e.p; n = e.n;
+const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
+const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
+const WALL = 0.5, PLUG = Math.cos(0.3490658476948738), FOLLOW = Math.sin(1.0471975511965976), TAN60 = Math.tan(1.0471975511965976);
+const LATE = 1500, MAX = 3000;
+const lost = k => /^(water|outOfBounds|hazard|none)$/.test(k), hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a, b, c) => Math.sqrt(a * a + b * b + c * c), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function fold(H, h, n) {
+const eps = 1e-6, r = h.normal, i = h.point, wn = (e, t) => { const k = dot(e, t) - eps; return e.map((v, j) => v - t[j] * k); };
+const a = wn(n.map((v, j) => v - i[j]), r), o = i.map((v, j) => v + a[j]), s = H.sweep(i, o, R);
+if (!s) return [o, null];
+const c = s.normal, l = 1 - s.t;
+let u = wn(a.map(v => v * l), c);
+if (dot(u, r) < 0) {
+const e = [r[1] * c[2] - r[2] * c[1], r[2] * c[0] - r[0] * c[2], r[0] * c[1] - r[1] * c[0]], tt = dot(e, e), k = tt > 1e-12 ? dot(u, e) / tt : 0;
+u = e.map((v, j) => v * k + (r[j] + c[j]) * eps);
 }
-if (!v) return null;
-if (!n) p = P[P.length - 1];
-const way = Math.hypot(v[0], v[2]) || 1, back = [-v[0] / way, 0, -v[2] / way];
-let w = spin * SPIN, from = n && p, air = true;
-for (let t = 0; t < 40; t += DT) {
-if (air) {
-if (!n) {
-const q = add(p, v, DT), e = h.hit(p, q);
-if (!e) { p = q; v[1] -= G * DT; if (p[1] < b[1] - 900) return null; continue; }
-p = e.p; n = e.n; from = from || p;
+const d = s.point.map((v, j) => v + u[j]), s2 = H.sweep(s.point, d, R);
+return [s2 ? s2.point : d, s];
 }
-if (n[1] < 0) n = n.map(q => -q);
-const g = near(h, p[0], p[2], p[1]), kind = h.ground(p[0], p[2], p[1] + 0.5);
-if (!g || gone(kind)) return { from, rest: p, kind, time: t };
-const vn = dot(v, n);
-if (vn < 0) {
-const T = add(v, n, -vn), N = add(T.map(q => q * Math.max(0, 1 - LOSS * Math.sqrt(g.kind[1] / 0.18))), add(back, n, -dot(back, n)), w * 0.5), up = -vn * g.kind[2];
-w *= 0.5;
-if (up < SOFT) { v = N; air = false; } else v = add(N, n, up);
+const CUP = 3 * R, HOP = 12, LIP = [0.8, 1.5], DECEL = 24, KEEP = 0.6, SWEEP = 1.25 * Math.PI;
+function segPt(x0, z0, x1, z1, p) {
+const ex = x1 - x0, ez = z1 - z0, L2 = ex * ex + ez * ez, u = L2 > 0 ? clamp(((p[0] - x0) * ex + (p[2] - z0) * ez) / L2, 0, 1) : 0;
+return hyp(x0 + ex * u - p[0], z0 + ez * u - p[2]);
 }
-p = add(p, n, 0.01); n = null;
+function lipOut(p0, v0, cup, a) {
+const [bMin, k] = LIP, tx = v0[0], tz = v0[2], L = hyp(tx, tz), u = p0[0] - cup[0], d = p0[2] - cup[2];
+if (L < 1e-9 || hyp(u, d) <= a) return null;
+const f = u * tz - d * tx, p = Math.abs(f) / L;
+if (p < bMin * a || p >= a || L <= k * 2 * Math.sqrt(a * a - p * p) / Math.sqrt(2 * R / G)) return null;
+const m = f > 0 ? 1 : -1, h = tx / L, g = tz / L, w0 = Math.max(0, -(h * u + g * d) - Math.sqrt(a * a - p * p)), v = w0 / L, y = Math.atan2(d + g * w0, u + h * w0), b = L * p / a;
+if (b < 1e-6) return null;
+let x = KEEP * b, S = (b * b - x * x) / (2 * DECEL);
+if (S > SWEEP * a) { S = SWEEP * a; x = Math.sqrt(b * b - 2 * DECEL * S); }
+const w = v + (b - x) / DECEL, E = Math.max(1, Math.ceil(w / DT)), O = y + m * S / a, ee = -m * Math.sin(O), kk = m * Math.cos(O), A = x * (E * DT - w), j = a + 0.001;
+return [[cup[0] + Math.cos(O) * j + ee * A, cup[1], cup[2] + Math.sin(O) * j + kk * A], [ee * x, 0, kk * x]];
+}
+function mouthAt(p0, p1, cup, r) {
+const c = p1[0] - p0[0], l = p1[1] - p0[1], u = p1[2] - p0[2], d = cup[0] - p0[0], f = cup[1] - 6 * R - (p0[1] + R), p = cup[2] - p0[2];
+const m = l, h = c * c + l * l + u * u, g = f, q = c * d + l * f + u * p, v = h - m * m;
+let b = v, S = v, y, x;
+if (v < 1e-5) { y = 0; b = 1; x = q; S = h; }
+else { y = m * q - h * g; x = q - m * g; if (y < 0) { y = 0; x = q; S = h; } }
+if (x < 0) { x = 0; y = Math.max(-g, 0); b = 1; } else if (x > S) { x = S; y = Math.max(m - g, 0); b = 1; }
+const C = Math.abs(y) < 1e-5 ? 0 : y / b, w = Math.abs(x) < 1e-5 || S === 0 ? 0 : x / S;
+return len(d - w * c, f + C - w * l, p - w * u) < r - R ? w : null;
+}
+function cupSim(pos, vel, cup, r, rolled, bound) {
+const [cx, cy, cz] = cup, s = R, c = r - s, l = cy - 6 * s;
+let [mx, my, mz] = pos, [hx, hy, hz] = vel, S = !rolled, C = 0, clearShot = false, clearSpin = false;
+my += s;
+const unit = (a, b, d) => { const n = len(a, b, d); return n < 1e-9 ? [0, 1, 0] : [a / n, b / n, d / n]; };
+const toward = () => { const n = hyp(cx - mx, cz - mz); return n < 1e-9 ? [0, 0] : [(cx - mx) / n, (cz - mz) / n]; };
+const out = landed => ({ p: [mx, my - s, mz], v: [hx, hy, hz], landed, shot: clearShot, spin: clearSpin });
+for (let e = 0; e < 400; e++) {
+const t = hyp(mx - cx, mz - cz);
+C = t < r ? C + 1 : 0;
+if (C >= 100 || t < r && my < l + s) return null;
+if (e > 0 && !rolled && (segPt(mx, mz, mx + hx * DT, mz + hz * DT, cup) >= r + s || my + hy * DT > cy + s + 0.01)) return out(false);
+hy -= G * DT;
+const w = my - s - l, T = w + hy * DT, E = w * T < 0 && hy < 0, D = E && Math.abs(w) >= 1e-5 ? w / (w - T) : 1;
+const ox = hx * DT * D, oy = hy * DT * D, oz = hz * DT * D, i0 = my - s - cy, i1 = i0 + oy;
+let k = 1;
+if (!(i0 < 0 || i1 >= 0)) { k = i0 / (i0 - i1); if (hyp(mx + ox * k - cx, mz + oz * k - cz) < r) k = 1; }
+const ax = mx + ox, ay = my + oy, az = mz + oz, j = hyp(ax - cx, az - cz) - c;
+let te = false;
+if (!S || t <= c) {
+if (j < 0) { mx = ax; my = ay; mz = az; if (E) return null; }
+else {
+const qx = mx - cx, qz = mz - cz, oo = ox * ox + oz * oz, ss = qx * ox + qz * oz, cc = qx * qx + qz * qz, ll = ss * ss - (cc - c * c) * oo;
+let e2 = 1;
+if (!(oo < 1e-12 || ll < 0)) { const uu = Math.sqrt(ll); e2 = cc === c * c ? 0 : cc < c * c ? Math.min(1, (uu - ss) / oo) : (-ss - uu) / oo; }
+if (k > e2) { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
+else if (e2 >= 1) { mx = ax; my = ay; mz = az; }
+else {
+mx += ox * e2; my += oy * e2; mz += oz * e2;
+const [tx, tz] = toward(), n = len(hx, hy, hz) * 0.3;
+hx = tx * n; hy = 0; hz = tz * n; clearShot = true;
+}
+}
+} else if (j <= s) {
+mx = ax; my = ay; mz = az;
+const e3 = cy + Math.sqrt(Math.max(0, s * s - (s - j) ** 2));
+if (j > 0 && my < e3) {
+const n0 = hyp(mx - cx, mz - cz) || 1, ux = (mx - cx) / n0, uz = (mz - cz) / n0, [ix, iy, iz] = unit(mx - (cx + ux * r), my - cy, mz - (cz + uz * r));
+my = e3;
+const a = 1.3 * Math.abs(hx * ix + hy * iy + hz * iz);
+hx += a * ix; hy += a * iy; hz += a * iz;
+clearSpin = clearShot = true; S = false;
 continue;
 }
-const g = near(h, p[0], p[2], p[1]), kind = h.ground(p[0], p[2], p[1] + 0.5);
-if (!g || gone(kind)) return { from, rest: p, kind, time: t };
-const k = g.n[1] < 0 ? g.n.map(q => -q) : g.n, fr = g.kind[1] * G * k[1], a = [PULL * G * k[0] * k[1], 0, PULL * G * k[2] * k[1]], sp = Math.hypot(v[0], v[2]);
-if (sp <= fr * DT * 1.5) { if (Math.hypot(a[0], a[2]) <= fr) return { from, rest: p, kind, time: t }; v = [a[0] * DT, 0, a[2] * DT]; }
-else v = [v[0] + (a[0] - v[0] / sp * fr) * DT, 0, v[2] + (a[2] - v[2] / sp * fr) * DT];
-const x = p[0] + v[0] * DT, z = p[2] + v[2] * DT, f = near(h, x, z, p[1]);
-if (!f) return { from, rest: p, kind: "outOfBounds", time: t };
-if (p[1] - f.y > 0.4 + Math.hypot(v[0], v[2]) * DT) { v[1] = 0; p = [x, p[1], z]; air = true; n = null; } else p = [x, f.y, z];
+} else { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
+S = false;
+if (te) return out(true);
+const ne = hyp(mx - cx, mz - cz);
+if (ne > c) {
+const [tx, tz] = toward();
+if (rolled) { mx = cx - tx * c; mz = cz - tz * c; const n = len(hx, hy, hz) * 0.3; hx = tx * n; hy = 0; hz = tz * n; }
+else if (my < cy) {
+if (D < 1) return null;
+mx = cx - tx * c; mz = cz - tz * c; hx *= -0.3; hy *= 0.3; hz *= -0.3; clearShot = true;
+} else if (my < cy + s && ne <= r) {
+const e4 = cy + Math.sqrt(Math.max(0, s * s - (r - ne) ** 2));
+if (my < e4) {
+const q = len(hx, hy, hz) * 0.3, n = unit(hx, hy, hz), i = unit(n[0] + tx, n[1], n[2] + tz), a2 = unit(i[0] + tx, i[1], i[2] + tz), s2 = unit(a2[0], -n[1], a2[2]);
+my = e4; hx = s2[0] * q; hy = s2[1] * q; hz = s2[2] * q; clearShot = true;
 }
-return { from, rest: p, kind: h.ground(p[0], p[2], p[1] + 0.5), time: 40 };
+} else if (my < cy + s) { my = cy + s; hy = -hy * bound; clearShot = true; }
+}
+}
+return null;
+}
+function sim(H, pos, vel, o) {
+const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
+let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, S = null, steps = 0, bounces = 0;
+const done = (end, k) => {
+if (end === "stop") { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
+return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces };
+};
+const cupBound = () => { const g = H.under(cup[0], cup[2], cup[1] + R); return g ? bound(g.t) : 0.5; };
+function touch(t, n) {
+const k = kind(t), sp = len(vx, vy, vz);
+if (lost(k)) {
+const hs = hyp(vx, vz), ang = sp > 0 ? Math.acos(clamp(-vy / sp, 0, 1)) : 0;
+if (shot !== 1 && shot !== 2 && vy < -10 && hs > 10 && ang < 1.3962633609771729 && ang > 1.0471975511965976) {
+const kk = 1 - 0.1 * l;
+vx *= kk; vy = -(0.75 + 0.1 * l) * vy * kk; vz *= kk;
+first = false; S = null; bounces++;
+return null;
+}
+return done("hazard", k);
+}
+const into = -(vx * n[0] + vy * n[1] + vz * n[2]);
+if (first) {
+first = false;
+const flat = n[1] > PLUG;
+if (flat && (shot === 1 || shot === 2 || (k === "bunker" || k === "sand") && sp > 50 && into / sp > Math.cos(Math.PI / 4))) return done("stop");
+if (!flat && shot === 2) { vx *= 0.5; vy *= 0.5; vz *= 0.5; }
+}
+const b = bound(t), i = -(vx * n[0] + vy * n[1] + vz * n[2]), q = 1 - (1 - b) * (0.3 + l * 0.1);
+vx = (vx + i * n[0]) * q + i * b * n[0]; vy = (vy + i * n[1]) * q + i * b * n[1]; vz = (vz + i * n[2]) * q + i * b * n[2];
+u = Math.min(0, u); S = n; bounces++;
+return null;
+}
+const into = n => vx * n[0] + vy * n[1] + vz * n[2] < 0;
+function afterCup(c) {
+[x, y, z] = c.p; [vx, vy, vz] = c.v;
+if (c.shot) shot = 0;
+if (c.spin) u = 0;
+S = null;
+const g = H.under(x, z, y + 1);
+if (g && y < g.y) y = g.y;
+if (c.landed && g) { const n = H.up(g.t); if (into(n)) return touch(g.t, n); }
+rolling = !!g && Math.abs(y - g.y) <= 0.001;
+return null;
+}
+const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
+const g0 = o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+if (g0) {
+y = Math.max(y, g0.y);
+const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
+if (r) return r;
+}
+while (steps < MAX) {
+if (cup && y < cup[1] && hyp(x - cup[0], z - cup[2]) < CUP) {
+const g = H.under(x, z, y + R);
+if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
+}
+if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
+let g = H.under(x, z, y + R);
+if (!g) return done("none", "none");
+if (g.y > y) y = g.y;
+if (y <= g.y + 0.01) {
+if (lost(kind(g.t)) && (rolling || vy <= 0)) return done("hazard", kind(g.t));
+if (steps % 5 === 0) { const k = H.ground(x, z, y + R); if (lost(k)) return done("hazard", k); }
+}
+steps++;
+if (!rolling) {
+const sp = len(vx, vy, vz);
+vx += (wind[0] * WF - sp * vx * DRAG) / MASS * DT;
+vy += ((wind[1] * WF + d * u - sp * vy * DRAG) / MASS - G) * DT;
+vz += (wind[2] * WF - sp * vz * DRAG) / MASS * DT;
+u -= 0.002;
+if (S && S[1] >= WALL && into(S)) {
+const i = vx * S[0] + vy * S[1] + vz * S[2];
+vx -= i * S[0]; vy -= i * S[1]; vz -= i * S[2];
+if (y - g.y <= 0.5 * R) y = g.y;
+S = null; rolling = rolled = true;
+} else {
+S = null;
+const to = [x + vx * DT, y + vy * DT, z + vz * DT];
+if (cup && !mouth && !rolled) {
+const m = mouthAt([x, y, z], to, cup, CUP);
+if (m !== null && (shot !== 3 || vy < 0)) {
+mouth = true;
+x += vx * DT * m; y += vy * DT * m; z += vz * DT * m;
+const k = 0.4 * hyp(cup[0] - x, cup[2] - z) / (CUP - R) + 0.1;
+vx *= k; vy = -2 * Math.abs(vy); vz *= k;
+continue;
+}
+}
+if (cup) {
+const s = H.under(to[0], to[2], Math.max(y, to[1]) + R);
+if (s && to[1] <= s.y + 0.01 && segPt(x, z, to[0], to[2], cup) < CUP) { const r = tryCup(rolled); if (r) return r; continue; }
+}
+const h = H.sweep([x, y, z], to, R);
+if (!h) { [x, y, z] = to; continue; }
+let n = h.normal, tc = h.tri, next = null;
+const floor = n[1] >= WALL, y0 = y;
+if (floor) {
+[x, y, z] = to;
+const t2 = H.under(x, z, y0 + R);
+if (t2 && t2.y >= y) { y = t2.y; tc = t2.t; n = H.up(tc); } else [x, y, z] = h.point;
+} else [[x, y, z], next] = fold(H, h, to);
+if (into(n)) { const r = touch(tc, n); if (r) return r; }
+if (next && into(next.normal)) { const r = touch(next.tri, next.normal); if (r) return r; }
+continue;
+}
+}
+g = H.under(x, z, y + R);
+if (!g) return done("none", "none");
+const [nx, ny, nz] = H.up(g.t), vn = clamp(ny, -1, 1), fr = rollc(g.t) * G * vn, sp = len(vx, vy, vz);
+if (cup && sp < fr * DT && hyp(x - cup[0], z - cup[2]) < CUP) return done("hole");
+if (sp < fr * DT) return done("stop");
+const w = nx * vn, D = ny * vn - 1, j = nz * vn, M = len(w, D, j), pull = M > 0 ? Math.sqrt(Math.max(0, 1 - vn * vn)) * SLOPE * G / M : 0;
+vx += (w * pull - vx / sp * fr) * DT; vy += (D * pull - vy / sp * fr) * DT; vz += (j * pull - vz / sp * fr) * DT;
+const se = [x + vx * DT, y + vy * DT, z + vz * DT];
+if (cup) {
+const dc = segPt(x, z, se[0], se[2], cup);
+if (dc < CUP + R) {
+const s2 = len(vx, vy, vz), a1 = Math.atan2(cup[2] - se[2], cup[0] - se[0]) - Math.atan2(vz, vx);
+if (s2 > HOP && Math.abs(Math.atan2(Math.sin(a1), Math.cos(a1))) < Math.PI / 3) {
+vy = s2 * 0.15; rolling = false; u = 0;
+x += vx * DT; y += vy * DT; z += vz * DT;
+continue;
+}
+if (dc < CUP) {
+const q = lipped ? null : lipOut([x, y, z], [vx, vy, vz], cup, CUP);
+if (q) { lipped = true; [[x, y, z], [vx, vy, vz]] = q; continue; }
+const r = tryCup(true);
+if (r) return r;
+continue;
+}
+}
+}
+const h = H.steep(x, z, se[0], se[2]) ? H.sweep([x, y, z], se, R) : null, wall = h && h.normal[1] < WALL ? h : null;
+if (wall && into(wall.normal)) {
+rolling = false; u = 0; [x, y, z] = wall.point;
+const r = touch(wall.tri, wall.normal);
+if (r) return r;
+continue;
+}
+const px = x, py = y, pz = z;
+[x, y, z] = wall ? wall.point : se;
+const pe = hyp(x - px, z - pz), t3 = H.under(x, z, Math.max(y, py) + pe * TAN60 + R);
+if (t3 && y <= t3.y + 0.5 * R) {
+const dy = t3.y - py, L3 = len(x - px, dy, z - pz);
+if (pe > 1e-9 && L3 > 0 && Math.abs(dy) / L3 < FOLLOW) vy = hyp(vx, vz) / pe * dy;
+y = t3.y;
+} else { rolling = false; u = 0; }
+}
+return done("stop");
+}
+function drop(H, T, vel, o) {
+const at = k => T.map((v, i) => v + (i === 1 ? 0.01 : 0) + vel[i] * DT * k), h = H.sweep(at(-1), at(0.5), R);
+return sim(H, h ? h.point : T, vel, h ? { ...o, tri: h.tri } : o);
+}
+const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
+const gone = lost;
+function run(S, Q, phi, shot, cup) {
+const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
+const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
+const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
+let from = end, g = null;
+for (let i = 1; i < n && !g; i++) {
+const h = H.sweep(P[i - 1], P[i], 0);
+if (!h || flat(h.point, b) < 3 * Y || shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
+if (flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
+const k = Math.max(0, Math.min(i - 2, n - 4)), a = P[k + 1];
+from = h.point;
+if (o.rotS) o.rotS += (shot > 1 ? 1 : 0.5 - L.spin * 0.1) * DT * (3 * (n - 1 - i) + 1);
+g = sim(H, from, P[k + 2].map((v, j) => (v - a[j]) / (3 * DT)), o);
+}
+g = g || drop(H, end, turn(L.vel), o);
+return { from, rest: g.at, kind: g.kind, hole: g.end === "hole" };
 }
 function local(S, p) {
 const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), dx = p[0] - S.pin[0], dz = p[2] - S.pin[2];
 return { far: (dx * c - dz * s) / Y, right: (-dx * s - dz * c) / Y };
 }
-function settle(S, aim, spin, shot, k, plan) {
+function settle(S, aim, shot, k, plan) {
 const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD);
-let at = { far: 0, right: 0 }, best = null;
-for (let i = 0; i < (plan ? 7 : 1); i++) {
+let best = null;
+for (const f0 of plan ? [0, -15, -30, -45] : [0]) {
+let at = { far: f0, right: 0 };
+for (let i = f0 ? 1 : 0; i < (plan ? 8 : 1) && !(best && best.miss < 0.4); i++) {
 const x = S.pin[0] + (at.far * c - at.right * s) * Y, z = S.pin[2] - (at.far * s + at.right * c) * Y;
 const g = i ? near(S.hole, x, z, S.pin[1]) : { y: S.pin[1] };
 if (!g) break;
-const dx = x - S.ball[0], dz = z - S.ball[2], phi = Math.atan2(-dz, dx) / RAD, turn = ((phi - S.phi + 540) % 360 + 360) % 360 - 180;
-const R = aim(Math.hypot(dx, dz) / Y, (g.y - S.ball[1]) / M, i ? turn : 0);
+const dx = x - S.ball[0], dz = z - S.ball[2], phi = i ? Math.atan2(-dz, dx) / RAD : S.phi, turn = ((phi - S.phi + 540) % 360 + 360) % 360 - 180;
+const R = aim(Math.hypot(dx, dz) / Y, (g.y - S.ball[1]) / M, turn);
 if (!R || !R.ok || R.pct > 1) break;
-const q = run(S, R.path, i ? phi : S.phi, spin, shot);
-if (!q) break;
+const q = run(S, R, phi, shot);
 const f = local(S, q.from), e = local(S, q.rest), end = { far: f.far + (e.far - f.far) * k, right: f.right + (e.right - f.right) * k };
 const miss = Math.hypot(end.far, end.right) + (gone(q.kind) ? 1000 : 0);
-if (!best || miss < best.miss) best = { R, turn: i ? turn : 0, phi: i ? phi : S.phi, from: f, end, kind: q.kind, miss, raw: { far: e.far - f.far, right: e.right - f.right }, roll: Math.hypot(end.far - f.far, end.right - f.right) };
-if (miss < 0.4) break;
+if (!best || miss < best.miss) best = { R, turn, phi, from: f, end, kind: q.kind, miss, raw: { far: e.far - f.far, right: e.right - f.right }, roll: Math.hypot(end.far - f.far, end.right - f.right) };
 at = { far: at.far - end.far * 0.8, right: at.right - end.right * 0.8 };
 }
+}
+if (best && k === 1) best.hole = run(S, best.R, best.phi, shot, S.pin).hole;
 return best;
 }
 function green(S) {
@@ -888,7 +1185,7 @@ for (let k = 0; k < 3; k++) out[k] = (T[o + k] * (1 - u) + T[o + 3 + k] * u) * (
 return out;
 };
 }
-return { run, settle, green, local, gone };
+return { run, sim, drop, settle, green, local, gone };
 })();
 const PGAim = (() => {
 const RAD = Math.PI / 180, OK = "#3DDC84", TURN = "#F2C14E", DARK = "#0F1D17";
@@ -935,9 +1232,10 @@ if (old) { old.remove(); return; }
 const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000;
 let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
-const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: cfg.roll ?? 100 };
+const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: 100 };
+if (cfg.rv === 2) man.roll = cfg.roll; else cfg.learn = [];
 let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, learn: cfg.learn })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, rv: 2, learn: cfg.learn })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -1040,7 +1338,7 @@ const aim = (distance, height, turn) => {
 const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
 return E.calculate({ ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s });
 };
-const Z = rollZ = PGRoll.settle(C, aim, I.spin / 30, I.shot, man.roll / 100, !!cfg.auto);
+const Z = rollZ = PGRoll.settle(C, aim, I.shot, man.roll / 100, !!cfg.auto);
 if (Z) { const deg = Z.R.deg + Z.turn; Z.R = { ...Z.R, deg, pb: I.distance * Math.sin(deg * Math.PI / 180) / 1.5 / 0.2167 }; last = { ...Z, pin: C.pin, phi: C.phi, ball: C.ball, hole: C.hole }; offer = null; }
 return Z;
 }
@@ -1057,8 +1355,18 @@ if (!G.turn || putt() || !S.R) return ["", false];
 const Z = S.Z;
 if (!Z) return [cfg.auto ? "เผื่อกลิ้งไม่ได้: " + (course ? "ไม่ทราบตำแหน่งลูก" : "ไม่มีแผนที่") + " ตัวเลขนี้ให้ลูกตกที่ธง" : "", true];
 if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + (Z.kind === "water" ? "ตกน้ำ" : "ออก OB"), true];
-if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : " แล้วไหลไปที่ธง"), Z.miss > 5];
-return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end), false];
+if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : Z.hole ? " แล้วไหลลงหลุม" : " แล้วไหลไปที่ธง"), Z.miss > 5];
+return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
+}
+let nearKey = "", nearR = null;
+function nearPutt(list) {
+const k = JSON.stringify([G.dist, G.hgt, G.scale, list.map(S => S.ball)]);
+if (k !== nearKey) {
+nearKey = k;
+const A = list.map(S => ({ miss: S.miss, ...E.putt(G.dist, G.hgt, 0, G.scale, PGRoll.green(S)) })).filter(R => R.ok), a = A[0];
+nearR = a ? { ...a, unsure: A.some(b => b.miss < a.miss + 1 && (Math.abs(b.side - a.side) > 0.12 || Math.abs(b.pct / a.pct - 1) > 0.15)) } : null;
+}
+return nearR;
 }
 function result() {
 if (!G.game) return { wait: "รอเข้าหลุม" };
@@ -1070,9 +1378,13 @@ const check = noBrk && noPct ? "อ่านพื้นกับ Break ไม�
 if (putt()) {
 const C = !own.brk && under() ? course.state : null;
 if (C && C !== greenOf) { greenOf = C; green = PGRoll.green(C); }
-let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, C.ball) : null;
+let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, C.ball) : !own.brk && course && course.state && course.state.spots ? nearPutt(course.state.spots) : null;
 if (!R || !R.ok) R = calc("putt", G.dist, G.hgt, brk(), G.scale);
-return R.ok ? { R, warn: R.pct > 1 ? "เกิน 100% เพิ่มสเกลพัตเตอร์" : check } : { wait: "คำนวณพัตต์นี้ไม่ได้" };
+if (!R.ok) return { wait: "คำนวณพัตต์นี้ไม่ได้" };
+if (C && lieMap.pct < 100) R = { ...R, pct: R.pct * 100 / lieMap.pct, yards: R.yards * 100 / lieMap.pct };
+const up = R.pct > 1 && [20, 30, 40].find(s => s > R.range && R.pct * E.PUTT_V[R.range] ** 2 <= E.PUTT_V[s] ** 2);
+if (up) return { over: true, warn: `PT ${R.range}y แรงไม่พอ เปลี่ยนเป็น PT ${up}y` };
+return { R, warn: R.pct > 1 ? "แรงไม่พอ ตีเต็มก็ไม่ถึงหลุม" : check || (R.map ? R.unsure ? "ยังไม่แน่ใจตำแหน่งลูก ทิศอาจคลาด" : "" : G.dist > 8 && !own.brk ? "ไม่รู้ความลาดตลอดทาง ทิศอาจคลาดมาก" : "") };
 }
 if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
 const I = inputs();
@@ -1225,7 +1537,7 @@ if (G.turn && G.dist !== null && G.dist !== lastDist) {
 man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
 }
 if (G.game) first = false;
-if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
+if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
 learn(); draw();
 }
 function step(k, d) {

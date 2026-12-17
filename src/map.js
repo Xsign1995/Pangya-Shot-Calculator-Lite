@@ -125,22 +125,64 @@ const PGMap = (() => {
       if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
       return m.out(x, z) ? "outOfBounds" : s.kind[0];
     };
-    // จุดแรกที่เส้นตรง a → b แตะพื้น: { p, n } หรือ null
-    m.hit = (a, b) => {
-      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+    // ชนพื้นแบบเกม (กติกาเดียวกับ terrain.py ของโปรแกรม PC) · ระนาบหันขึ้นเสมอ ด้านเดิมหันลง = ชนได้จากข้างใต้ด้วย
+    let pl = null, two = null, wall = null;
+    const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+    function planes() {
+      pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
+      for (let i = 0, k = 0; i < N; i++, k += 9) {
+        const ux = t[k + 3] - t[k], uy = t[k + 4] - t[k + 1], uz = t[k + 5] - t[k + 2], vx = t[k + 6] - t[k], vy = t[k + 7] - t[k + 1], vz = t[k + 8] - t[k + 2];
+        const a = uy * vz - uz * vy, b = uz * vx - ux * vz, c = ux * vy - uy * vx, L = Math.sqrt(a * a + b * b + c * c), q = L > 1e-12 ? (b < 0 ? -1 : 1) / L : 0;
+        two[i] = b < 0 ? 1 : 0;
+        pl.set([a * q, b * q, c * q, -(a * q * t[k] + b * q * t[k + 1] + c * q * t[k + 2])], i * 4);
+      }
+      for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) if (pl[list[j] * 4 + 1] < 0.5 || two[list[j]]) wall[c] = 1;
+    }
+    m.up = i => { if (!pl) planes(); return [pl[i * 4], pl[i * 4 + 1], pl[i * 4 + 2]]; };
+    // สามเหลี่ยมชั้นสูงสุดที่ไม่สูงกว่า below: { t, y } หรือ null
+    m.under = (x, z, below) => {
+      const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell);
+      let best = -1, by = 0;
+      if (b < 0 || c < 0 || b >= nx || c >= nz) return null;
+      for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
+        const i = list[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
+        if (Math.abs(d) < 1e-9) continue;
+        const u = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, v = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, w = 1 - u - v;
+        if (Math.min(u, v, w) < -1e-6) continue;
+        const y = u * t[k + 1] + v * t[k + 4] + w * t[k + 7];
+        if (y <= below && (best < 0 || y > by)) { best = i; by = y; }
+      }
+      return best < 0 ? null : { t: best, y: by };
+    };
+    // ช่องที่ส่วนของเส้นผ่านมีผนังหรือเพดานไหม
+    m.steep = (x0, z0, x1, z1) => {
+      if (!pl) planes();
+      for (let c = col(Math.min(z0, z1) - 0.3, lo[1], nz); c <= col(Math.max(z0, z1) + 0.3, lo[1], nz); c++)
+        for (let b = col(Math.min(x0, x1) - 0.3, lo[0], nx); b <= col(Math.max(x0, x1) + 0.3, lo[0], nx); b++) if (wall[c * nx + b]) return true;
+      return false;
+    };
+    // ลูกรัศมี rad วิ่ง a → b ชนพื้นตรงไหนก่อน: { t, tri, normal, point } หรือ null
+    m.sweep = (a, b, rad) => {
+      if (!pl) planes();
+      const mg = 0.0501 + 2 * rad, mc = 0.05 + rad, y0 = Math.min(a[1], b[1]) - mg, y1 = Math.max(a[1], b[1]) + mg;
       let best = null;
-      for (let c = col(Math.min(a[2], b[2]), lo[1], nz); c <= col(Math.max(a[2], b[2]), lo[1], nz); c++)
-        for (let e = col(Math.min(a[0], b[0]), lo[0], nx); e <= col(Math.max(a[0], b[0]), lo[0], nx); e++)
+      for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= col(Math.max(a[2], b[2]) + mc, lo[1], nz); c++)
+        for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= col(Math.max(a[0], b[0]) + mc, lo[0], nx); e++)
           for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
-            const k = list[j] * 9, u = [t[k + 3] - t[k], t[k + 4] - t[k + 1], t[k + 5] - t[k + 2]], v = [t[k + 6] - t[k], t[k + 7] - t[k + 1], t[k + 8] - t[k + 2]];
-            const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], D = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
-            if (Math.abs(D) < 1e-9) continue;
-            const w = [a[0] - t[k], a[1] - t[k + 1], a[2] - t[k + 2]], f = (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / D;
-            if (f < 0 || f > 1 || best && f >= best.f) continue;
-            const q = [w[1] * d[2] - w[2] * d[1], w[2] * d[0] - w[0] * d[2], w[0] * d[1] - w[1] * d[0]], g = (v[0] * q[0] + v[1] * q[1] + v[2] * q[2]) / D, h = -(u[0] * q[0] + u[1] * q[1] + u[2] * q[2]) / D;
-            if (g < -1e-6 || h < -1e-6 || g + h > 1 + 1e-6) continue;
-            const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
-            best = { f, p: [a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f], n: n.map(x => x / l) };
+            const i = list[j], k = i * 9, p = i * 4;
+            if (Math.min(t[k + 1], t[k + 4], t[k + 7]) > y1 || Math.max(t[k + 1], t[k + 4], t[k + 7]) < y0) continue;
+            const X = pl[p], Y = pl[p + 1], Z = pl[p + 2], S = X * a[0] + Y * a[1] + Z * a[2] + pl[p + 3], C = X * b[0] + Y * b[1] + Z * b[2] + pl[p + 3];
+            const w = Y >= 0.5 ? 0 : rad * (1 - Y), T = rad * (1 + Y), down = S >= -1e-4;
+            if (down ? !(C - w < -1e-4 && C < S) : !(two[i] && C + T > 1e-4 && C > S)) continue;
+            const s = down ? S - w : S + T, f = down ? C - w : C + T, g = (down ? s <= 0 : s >= 0) ? 0 : s / (Math.abs(s - f) > 1e-12 ? s - f : 1);
+            if (best && g >= best.t) continue;
+            const o = down ? w : -T, q = [a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g], r = [q[0] - X * o, q[1] - Y * o, q[2] - Z * o], sg = two[i] ? -1 : 1;
+            let ok = true;
+            for (let h = 0; h < 9 && ok; h += 3) { // ต้องอยู่ในสามเหลี่ยม เผื่อขอบ 0.05
+              const n = (h + 3) % 9, ex = t[k + n] - t[k + h], ey = t[k + n + 1] - t[k + h + 1], ez = t[k + n + 2] - t[k + h + 2], dx = r[0] - t[k + h], dy = r[1] - t[k + h + 1], dz = r[2] - t[k + h + 2];
+              ok = ((ey * dz - ez * dy) * X + (ez * dx - ex * dz) * Y + (ex * dy - ey * dx) * Z) * sg / (Math.sqrt(ex * ex + ey * ey + ez * ez) || 1) >= -0.05;
+            }
+            if (ok) best = { t: g, tri: i, normal: down ? [X, Y, Z] : [-X, -Y, -Z], point: q };
           }
       return best;
     };
