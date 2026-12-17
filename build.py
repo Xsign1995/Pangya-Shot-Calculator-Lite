@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 VERSION = "2.8.1"
+UPDATED = "17&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -108,6 +109,10 @@ def build():
 """, "utf-8", newline="\n")
     page, n = re.subn(r'(<a id="bm"[^>]*? href=")[^"]*(")', lambda m: m[1] + html.escape(link, quote=True) + m[2], page)
     assert n == 1, "ไม่พบลิงก์บุ๊กมาร์กใน index.html"
+    for find, new in ((r'(<p id="bmVer">).*?(</p>)', f"โค้ดบุ๊กมาร์กและสคริปต์ รุ่น <b>{VERSION}</b> · อัปเดต <b>{UPDATED}</b>"),
+                      (r'(id="jsGet"[^>]* download=")[^"]*(")', f"pangya-lite-{VERSION}.user.js")):
+        page, n = re.subn(find, lambda m: m[1] + new + m[2], page)
+        assert n == 1, find
     index.write_text(page, "utf-8", newline="\n")
     print(len(link), "chars")
 
