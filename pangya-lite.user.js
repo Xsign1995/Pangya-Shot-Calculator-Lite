@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.6.0
+// @version      2.6.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -293,7 +293,150 @@ lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: 
 }
 return { calculate, rangeOf, fullCarry, fullPath, putt, puttScale, CLUBS, SHOT };
 })();
-const PGDigits = [["0",0.864,"ABjf/YEAAt////0gDP/rvv/AT/0gAt/0j/YAAG/4v/IAAC/7z+AAAA7839AAAA7939AAAA79z+AAAA78v/IAAC/7j/YAAG/4P/0gAu/zC//8z/+wAt////0gABfO7HEA"],["1",0.377,"EjRXiavKv//////8v//////8iYds///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8AAAK///8"],["2",0.686,"GL3v7ZIAT/////9QT/7d///iJiAAGf/3AAAAAf/6AAAAAO/6AAAABP/3AAAALf/hAAAD3/5AAABe/+QAAAf//CAAAJ//oQAACP/5AAAAX//5mZmYz//////93//////9"],["3",0.689,"OL3/7IIAj/////9gj/3M7//zRBAAGP/4AAAAAf/5AAAAA//2ABVWjf/RAD////wgAF////+QAAERKP/4AAAAAL/9AAAAAL/+YwAABf/83+3M7//23/////+AWc3/7IMA"],["4",0.798,"AAAACv9wAAAAb/9wAAAD7/9wAAAc//9wAACf9v9wAAX/gv9wAC77Av9wAM/RAv9wCP9AAv9wT/cAAv+C3//////93//////9iZmZnf/IAAAACv9wAAAACv9wAAAACv9w"],["5",0.686,"b//////Af/////+gj/2ZmZlQr/kAAAAAv/gAAAAAv/cREAAAz////scQ3//////BeIiInf/3AAAAAe/8AAAAAL/+AAAAAM/+UxAAF//7v/3d///0v/////9gSc7/7IIA"],["6",0.774,"AASt/9tAAK////9wCf/+zN9wP/5gAAIgn/cAAAAAz/ImiGEA3/v///5Q3//////z3/xRA7/53/IAAC/93/IAAA7+v/MAAA79j/kAAG/6Lv+3ev/0Bv////+AADnf/aQA"],["7",0.692,"7//////97//////9mZmZmv/6AAAAB//zAAAAHv/AAAAAb/9QAAAA3/0AAAAF//YAAAAL/+EAAAA//4AAAACv/hAAAAL/+QAAAAn/8gAAAB7/oAAAAI//MAAAAe/8AAAA"],["8",0.802,"AErf/aQABv////9wLv/JnP/yb/oAAK/3f/YAAG/4X/kAAI/2Hf+UJu/hAt////1ACv/+//+Ab/sgN9/3v/IAAC/83/EAAA/+v/YAAF/8f/+5m//4C/////+xAGvv/rYA"],["9",0.774,"ADrf/aMAB/////9gP/+ne//zn/cAAI/5z/EAAC/83+EAAB/+v/QAAB/+j/1TN9/+Hv/////+A9///p/+AANmQR/9AAAAAG/6AiAABe/0Bv7M7/+gBv////oQA63/61AA"],["0",0.757,"AAfP/HAAAc////sQCv/Xff+gP/wQAc/zj/UAAF/4z/EAAB/879AAAA3+/8AAAAz//8AAAAz/79AAAA3+z/EAAB/8j/UAAF/4P/0QAd/zCv/pnv+gAc////sQAAfP/HAA"],["1",0.544,"AAFb7kAAA57//1AAr////1AAb/7v/1AAKlC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAAAC//1AAOqrv/8qqX///////X///////"],["2",0.684,"ABfO/YEAA9////0gLv/rv/+wr/wQBP/yfuEAAN/zAUAAAe/xAAAACf+wAAAAb/8wAAAE//gAAABP/6AAAATv+wAAAE7/sAAAA+/7EAAAPv/7qqqpn//////+P//////+"],["3",0.702,"Df/////0Df/////kCaqqz/5AAAAC3+QAAAAc/kAAAAHP9wAAABz//+gAAB////+wAAiENu/3AAAAAE/9AAAAAB//A3AAAC/+j/gAAK/6T//IfP/iBf////5AACnf/IEA"],["4",0.805,"AAAAHecAAAAAv/cAAAAI//cAAABP//cAAALv7/cAAAz/X/cAAI/2L/cABf+gL/cALv0QL/cAz/qIn/uIn///////L///////ARERP/gRAAAAL/cAAAAAL/cAAAAAL/cA"],["5",0.69,"BP/////2Bv/////2CP+YiIiDC/8QAAAADf0AAAAAH/2Ly3EAL/////5ACf/Kv//iAHIAAt/6AAAAAF/+AAAAAB//AxAAAE/9TsIAAt/5v/+4rv/RG/////0wAFrv7HEA"],["6",0.693,"AABP/hAAAAHf9QAAAAj/oAAAAD/+EAAAAM/1AAAABf/s7aMADf////9QX//Yjf/zr/oAAK/67/EAAB/+/+AAAA7/3/IAAB/9n/oQAK/4Lv/Znf/hA9////4wABfP/YEA"],["7",0.646,"///////7///////+qqqqqu/5AAAABP/iAAAAC/+AAAAAT/4QAAAAz/gAAAAF/+EAAAAN/4AAAABv/hAAAAHf+AAAAAf/4QAAAB7/gAAAAH/+EAAAAe/4AAAAB+7RAAAA"],["8",0.69,"ABjf/YEABO////5AHv/Yjf/hf/wQAc/3j/kAAJ/4T/0QAd/0Cf/qrv+QAL////oAG//93/+gj/0wA9/37/MAAD/9//IAAC//z/kAAI/8X//IjP/1Bv////9gACnf/ZIA"],["9",0.702,"ABjP/IEAA9////4wHv/Ynv/ij/oAAc/53/IAAF/+//AAAD//7/QAAG/9n/0gBO/6Lv/83//1A9/////QABaafP9wAAAAT/4QAAAAz/cAAAAF/9EAAAAM/2AAAABf/QAA"],["0",0.818,"ABjf/YEAA+////4wDP/qrv/AX/0gAt/1n/YAAG/5z/IAAC/87+AAAA7+/+AAAA7//+AAAA7/7+AAAA7+z/IAAC/8n/YAAG/5X/0gAt/1DP/qrv/AA+////4wABjf/YIA"],["1",0.402,"AAJr////N8////////////////6W////2EAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////AAAC////"],["2",0.67,"A4zv7ZMAr/////9g3+yr7//yyBAACf/4EAAAAf/6AAAAAO/5AAAABP/1AAAADP/AAAAAn/4gAAAH/+MAAACP/TAAABr/sQAABN/3AAAAn//+7u7u////////////////"],["3",0.645,"Fq3/22EAj/////0wj9qa3//QMgAACP/0AAAAAf/1AAAABf/iAEd3r/5QAI////UAAI7u//+AAAAAFu/3AAAAAG/9AAAAAE//lAAAAa/979l3nf/23/////+AFq3/7IIA"],["4",0.785,"AAAAj/0AAAAE//0AAAAu//0AAADP//0AAAj+f/0AAF/2T/0AAu+QT/0AHPwQT/0An+MRX/0R////////////////iIiIr/6IAAAAT/0AAAAAT/0AAAAAT/0AAAAAT/0A"],["5",0.685,"Dv////+gH/////+gP/7MzMyAX/YAAAAAj/QAAAAAr/iaqFEAz/////1Aj//////zCJUzS//6AAAAAM/+AAAAAJ//AAAAAK/+pxAABv/7v/yq3//0v/////5gFq3/7IIA"],["6",0.745,"AAF77+xQAF7///+QBP//yq2QHf/TAAAQb/8wAAAAr/kDVCAA3/fP//sw7//////i//5yJe/5//YAAH/93/YAAE//v/kAAF/+b/4wAc/7Hf/qrf/0BO////9gACnf/ZMA"],["7",0.71,"///////////////////////8AAAAAv/1AAAACf/QAAAAL/9gAAAAn/4QAAAC7/cAAAAI/+EAAAAe/5AAAACP/yAAAAHv+gAAAAj/8wAAAB7/sAAAAH//QAAAAd7rAAAA"],["8",0.764,"AFvv/aQACf////9gP//qrv/yf/0QAu/1j/kAAL/2b/wAAd/0DP+1bP+gAc////wQGv/Znf+hj/sQAb/47/UAAF/+//YAAG//3/wQAc/9f//qrv/3Cf////+gAErf/aQA"],["9",0.745,"ADrf/YIAB/////4wT//arv/Rv/wQA+/27/UAAJ/6//QAAG/93/cAAH//n/5zOP//Lv///+/+Aq//+n/9AAE0IJ/6AAAAAu/2AQAAPf/QCdqc//9ACf///+UABc7+txAA"],["0",0.851,"AAfP/HAAAb////sQCf/rvv+QL/0gAt/yf/QAAE/4v9AAAA3736AAAAr975AAAAn+75AAAAj+36AAAAr9v9AAAAz7f/MAAD/4L/wQAc/yCf/Znf+QAb////sQAAbP/HAA"],["1",0.402,"AAAEr//8ACff///8Sv/////83//Xr//83pQAn//8UQAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8"],["2",0.726,"AXvv7HEALv////0gT/673/+wTEAABv/yEAAAAM/0AAAAAL/0AAAAAO/xAAAACP+QAAAAb/0QAAAI/9IAAAGv/CAAACz/sQAAA9/6AAAATv/WZmZl7//////97//////9"],["3",0.711,"BZ3v7JIAj/////9QjHMiS//hEAAAAM/1AAAAAK/2AAAAAd/zABZmnv+QAD////cAAD3d7/5wAAAAA8/2AAAAAE/8AAAAAC/9AAAAAH/8yFMiSf/27/////+QSc7/7JQA"],["4",0.821,"AAAAT/oAAAAB3/oAAAAJ//oAAABP/foAAAHfmfoAAAr9GfoAAF/0CfoAAe+QCfoACv0QCfoAX/QACfoA3//////9///////9IiIiP/siAAAAD/oAAAAAD/oAAAAAD/oA"],["5",0.708,"H//////AL//////AT/xmZmZQX/kAAAAAb/gAAAAAj/lXdjAAn/////wgf+yqz//iAhAAA9/5AAAAAF/9AAAAAC//AAAAAD/+MAAAAK/77IVEbP/07/////5gOM7/63IA"],["6",0.763,"AAFr7+sAAD3///4AAu/6U0YACv9QAAAAL/kAAAAAf/Imh1EAv+j///1A3//qnf/i7/wQAJ/57/MAAB793/EAAAz+r/EAAA39X/gAAE/6DP+CJu/zAs////9gABfP/ZMA"],["7",0.705,"3//////+3//////+ZmZmZq/6AAAAAM/zAAAABP+wAAAAC/9AAAAAP/sAAAAAr/QAAAAD/8AAAAAK/1AAAAAv/AAAAACf9QAAAAL/0AAAAAn/YAAAAC79AAAAAI/3AAAA"],["8",0.754,"ADnf/ZMABf////9QHv9yJ//hX/cAAH/1b/QAAE/2P/gAAI/zCf+VWf+QAb////sAHP+3e//Bj/YAAG/43+AAAA7979AAAA3+z/MAAD/8b/5iJu/2Cf////+QAErf/aQA"],["9",0.763,"ADnf/HEABv////wgP/5iKP/Ar/QAAH/139AAAB/679AAAB/9z/IAAF/+f/wgBO/+HP/97//9AZ7//F77AAEzID/3AAAAAJ/yAAAABv+gAGQ1r/4gAO///9MAAL7+thAA"],["0",0.812,"AAbP7FAAAL////oACP/Yjf9wL/sQAc/hj/IAAE/2z8AAAA3676AAAAv9/5AAAAr+/5AAAAr976AAAAv8v9AAAA76f/MAAE/2L/sQAc/hCP/Yjf9wAK////kAAAbP7FAA"],["1",0.327,"AAACv//8ABWv///8i+/////8v//////8fbhd///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8AAAM///8"],["2",0.609,"AWvf/ZMAbv////5An/66z//hbmAACP/0IQAAAv/1AAAABP/zAAAACv/QAAAAT/9QAAAC7/sAAAAL/9EAAACf/zAAAAX/9gAAAD7/kAAAAd//qqqqC///////j///////"],["3",0.615,"FZzv7JIAT/////5QH+qHnv/hBAAABP/0AAAAAf/0AAAABv/hAAeZz/9QAAz//+QAAAz///5wAAABOP/2AAAAAK/8AAAAAI/9EgAAAd/7f9l3nv/1z/////9gN73/7IIA"],["4",0.796,"AAAAAu8gAAAAC/8gAAAAb/8gAAAC7/8gAAAL//8gAABv+/8gAALviP8gAAv9CP8gAG/zCP8gAu+RGP8xC///////b///////RVVVWv9lAAAACP8gAAAACP8gAAAACP8g"],["5",0.626,"AM/////xAO/////wAv/szMywBP+wAAAABv+QAAAACP9xEAAACv///qMADP////9wBlQ0ff/0AAAAAd/7AAAAAI/9AAAAAJ/9KCAABO/5f/yqz//iv/////5AFq3/63EA"],["6",0.644,"AAAAKZEAAAAH7/0QAAGv/5IAABz/0wAAAL/7EAAAB/+xAAAALv5Gd0AAj/7///0wz//93//j7/5AAr/6//cAAC/+3/UAAB//n/sAAG/8Lv+2Wf/2BO////+AACjP/aQA"],["7",0.655,"///////6///////zqqqqr/+wAAAAP/9AAAAAr/wAAAAD//UAAAAK/8AAAAAv/2AAAACf/QAAAALv9gAAAAj/4QAAAB7/cAAAAH/+EAAAAe/4AAAAB//hAAAADO6AAAAA"],["8",0.669,"ABjN3HEAA+////0gDP+lWv+gL/oAAM/hP/gAAK/xHv4gA+/QBv/83/9QAc////wQHf/rvv/Rn/kQAZ/57+EAAB7+/+AAAA7/z/YAAG/8b/+nev/2Cf////+QAErf/aQA"],["9",0.652,"AErf/IEACP////5AX//Inf/iz/kAAc/5//EAAG/9//IAAH//v/sQA+//T//s3//8Bu/////5ACerpt/yAAAACf+QAAAAn/0QAAAr/9IAAAbv/SAAAK//oQAAAAjEAAAA"],["0",0.733,"ABjf/HEAAt////wQC//83/+gT/9gB//zn/0AAO/4z/kAAL/77/cAAJ/8//cAAI/9//cAAI/97/cAAJ/8z/kAAL/6n/0AAe/3T/9gCP/yC//83/+QAd////wQABjP/HAA"],["1",0.675,"AABs+wAAAEz//yAAK////yAAz////yAAr+iv/yAABBCv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAAACv/yAAXMzv/9zHz///////fv/////5"],["2",0.722,"Anvv7HEAbv////0g3//u//+wbZMAPf/xAAAAB//yAAAAB//xAAAADP/AAAAAj/9QAAAH//oAAABv/7EAAAb//BAAAG//sQAABv/7EAAAP//8zMzHf///////Pf/////6"],["3",0.709,"AWvv/ZMAPv////9gj//t7//yK5MAGP/2AAAAAf/3AAAABP/zAANnnv+gAB7///kAAB7///+AAAJFWf/2AAAAAK/8AAAAAJ/9bIMABO/83//t7//2f/////+AAovv/ZQA"],["4",0.783,"AAAALOcAAAAAv/0AAAAG//0AAAAu//0AAAC///0AAAb/v/0AAC77b/0AAL/ib/0AB/9gb/0ALvsAb/0Ar/y7z/6m7///////fu7u7//pAAAAb/0AAAAAX/0AAAAAHOYA"],["5",0.719,"Lf////+wb//////yb//czMyQb/8gAAAAb/8gAAAAb/8jZSAAb//v//sgb//////Rb/+nff/5KqMAAd/9AAAAAJ//AAAAAK/+jqQQF//67//+///zf/////5QAnvv7IIA"],["6",0.716,"AAKM79pAAF7////6Bf//7v/+Hv/UABa1b/8wAAAAr/sAIxAA3/hN//oQ//r////B///5e//47/9gAK/9z/8QAF//j/8QAG/+P/+AAc/7Cf/8rf/0Ab////9wAAW+/qQA"],["7",0.737,"n//////3///////+fMzMzf/7AAAACP/0AAAALv+wAAAAr/8wAAAD//oAAAAL//IAAABP/4AAAADP/hAAAAb/9wAAAB3/0QAAAH//YAAAAe/8AAAABv/0AAAAAs1wAAAA"],["8",0.741,"ADrf/aMAB/////9wP//qrv/zj/0QAe/4j/oAAK/4b/wAAM/2Hf+2a//RAt////0gCf////+Qf/50R+/33/YAAG/9//MAAE//3/kAAJ/9j//arf/4G/////+xAFrf/aUA"],["9",0.716,"ADrv62AAB/////sQT//az/+gv/wQCP/z7/YAAf/4//UAAf/83/oABP/+j/+Vfv//Hf///8//As//5o/9AANUEL/6AAAAA//2W2EATf/h7//u//9Qr////+UABK3+yCAA"],["0",0.744,"ABe93HEAAt////0wDP/XfP/QT/0QAd/1n/cAAG/6z/QAAD/83/IAAB/+7/EAAB//7/EAAB//3/IAAB/+z/QAAD/8n/cAAG/6T/0QAc/1DP/GbP/QAt////4wABfO7IEA"],["1",0.47,"AAAEne/nAAXP////Bc//////f//+n///3/6CH///zoEAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAAH///AAAACO/n"],["2",0.647,"BZve3JMAb/////+Qn/yprv/2FRAAA+/8AAAAAK/+AAAAAL/9AAAAAe/5AAAACf/zAAAAb/9wAAAH//kAAAGv/4AAAD3/5QAAB//9MAAAn//nZmZi7//////9n//////5"],["3",0.655,"fv/////lz//////5J3d3fv/0AAABv/5QAAA9/9MAAAbv+xAAAE//51EAAH////5gABiZz//1AAAAAt/7AAAAAI/9AAAAAJ/8AQAAAu/5r8mIrv/zn/////5QGL3u23EA"],["4",0.795,"AAAAXeUAAAAD//kAAAAM//kAAAB///kAAAL/r/kAAAz8P/kAAH/zP/kAAu+AP/kADPwAP/kAb/MAP/kA3+qqv/2l///////9a7u7z/62AAAAP/kAAAAAP/kAAAAAHPUA"],["5",0.655,"Lf////+gf//////hj/13d3cwn/oAAAAAr/kAAAAAr/k2ZSAAv/////sgz//97//RS5UQBf/4AAAAAK/8AAAAAI/9AAAAAL/7AAAABf/4vrh4v//hz/////0wKc3uymEA"],["6",0.727,"AAKM7ccAAG////8gBf/6ZXgAHv9QAAAAb/oAAAAAr/VImWEAz/3///5Q7//IjP/z//oAAK/5//IAAD/97/AAAB/+v/IAAD/9f/kAAJ/5Hv+lWv/yBO////5QACjO7IIA"],["7",0.684,"nv/////o7//////+N3d3d7/7AAAAAd/0AAAACP+gAAAAP/4gAAAAv/gAAAAF/+EAAAAM/3AAAABf/hAAAADf+AAAAAX/8gAAAAv/oAAAAD//QAAAAJ/9AAAAAJ/lAAAA"],["8",0.744,"ADnO7JMABv////9wL/+ESP/zb/kAAH/3b/cAAF/3L/0gAc/iB//pnv5AAF////YABe/83/+gT/0wBN/3z/IAAC/97+AAAA7/z/QAAE/9f/50R+/3Cf////+gAEne7aQA"],["9",0.736,"ACjN3IEABO////4wLv+ma//Rn/kAAJ/2z/IAAC/63/EAAB/9z/MAAD/+j/oAAL/+Lv/HfP/9BO///9/7ABaahU/5AAAAAI/1AAAAA+/QAYdVnv9QBf////cAAJ3uyTAA"],["0",0.794,"AAa+62AAAb////sQCf/pnv+QP/4gAu/zj/gAAI/4z/MAAD/87/EAAB/+//AAAA////AAAA//7/EAAB/+z/MAAD/8n/cAAH/4P/4gAu/zCv/Yjv+gAc////wQABfP/HAA"],["1",0.45,"AAFHvv6zKM/////73//////8v/2mr//8BCAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAn//8AAAAPO/q"],["2",0.687,"Aozv7JIAPv////9wX/yYr//0BzAAA//6AAAAAM/8AAAAAN/7AAAABv/2AAAATv/AAAAG//0gAACf/9IAABv/+hAAAs//gAAAPv/lAAAA3/+4iIiG////////n//////7"],["3",0.696,"A5zu23EAX/////0wj+qIv//QFQAAB//0AAAAAf/1AAAABf/yACZnnv+QAI////gAAG////5gAAEROf/1AAAAAL/7AAAAAJ/9VQAAAt/779l3rv/1r/////9wBa3/7IIA"],["4",0.84,"AAABz9QAAAAJ//oAAABP//sAAAHf3fsAAAn/XfsAAE/6DfsAAd/iDfsACf9wDfsAT/wADfsAz/YzPfsy///////+v//////+FVVVX/xTAAAAD/sAAAAAD/sAAAAAC/kA"],["5",0.7,"Cf/////zL//////0T/6IiIhgX/sAAAAAf/oAAAAAj/klVBAAn/7//+kQj//////BGthDS//4AAAAAM/9AAAAAH//AAAAAJ/+eyAAA+/67/uIrv/zn/////5QBK3v7IIA"],["6",0.735,"AAKM7tkgAG7///+wBf/9mK6gHv+AAAAQb/wAAAAAr/YCRCAA3/fP//sg7//////S//+EN//57/UAAH/93/QAAE//r/cAAF/+T/4gAL/7C//ofP/0Ac////9wABfO/aQA"],["7",0.704,"ru7u7u7p////////eZmZme/9AAAABP/2AAAADP/QAAAAX/9gAAAAz/0QAAAF//cAAAAN/+EAAABv/3AAAAHf/hAAAAf/9wAAAB7/4QAAAH//cAAAAL/+EAAAAF34AAAA"],["8",0.755,"AErf/ZMACP////9gT//IjP/yn/sAAM/3r/cAAJ/4f/sAAd/1Hf/Gbf+wAc////gACf/73/9wf/0gBO/13/UAAH/7//IAAF/93/gAAK/7j/+3jP/2Cv////+QAFrf/aQA"],["9",0.735,"ADne62AABv////wQT//Inv+wv/sAAu/07/QAAJ/5//QAAF/83/gAAH/+j/+VWv//Hf//////AZ7/+3/9AAAjEG/7AAAAAM/3AQAACP/hHcl43/9gHv////cAA63/2TAA"],["0",0.75,"AAfP/HEAAc////wQCf+SKf+gL/wAAL/yf/YAAG/4r/MAAC/7z/EAAB/93/EAAA7+3/EAAA/+3/EAAB/9v/MAAD/7f/cAAG/4L/wAAM/zCf+iKf+gAc////wQABfP/HEA"],["1",0.36,"AANq7//9au/////93//s///9qWMB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9AAAB7//9"],["2",0.626,"Ba3v7ZMAr/////+AX6UhOv/2AwAAAM/7AAAAAK/9AAAAAN/7AAAABv/2AAAAX/+wAAAF//0QAABv/9IAAAb//BAAAH//oQAACP/4AAAAj/+BERERz//////5v//////3"],["3",0.647,"Fq3v7IEAr/////5ATXMhS//iAAAAAd/2AAAAAL/2AAAABP/yABiJz/5gAC///+UAABia3/+gAAAABO/3AAAAAI/9AAAAAG/+AQAAAK/8ToQhOf/2r/////+AFq3v7IMA"],["4",0.763,"AAAB3/8QAAAH//8QAAAv//8QAAC/zf8QAAX/Pf8QAB35Df8QAI/hDf8QA/9wDf8QDPwADf8Qb/QADf8Q7/u7vv+6///////9VVVVXv9kAAAADf8QAAAADf8QAAAADf8Q"],["5",0.652,"C//////zDP/////xDf9BEREQDv8gAAAADv8QAAAAH/8TQwAAH//v/+gAL//s3/+wK+kQBe/2AAAAAI/8AAAAAF/+AAAAAG/9AgAAAM/6b6UiS//zv/////5QBIzv7IIA"],["6",0.739,"AAAAn/wQAAAG/9IAAAA//jAAAALf9QAAABz/cAAAAJ/7QxAABv///+kQHv/8z//Bj/wgAs/33/MAAD/9//AAAA7/7/EAAB/+v/UAAG/7T/5iJu/0Bv////9gACnf/ZMA"],["7",0.632,"z//////93//////9EiIiJP/4AAAACf/yAAAAHv+gAAAAb/9AAAAAz/wAAAAD//YAAAAK/+EAAAAe/4AAAAB//yAAAADf+gAAAAT/9AAAAAv/wAAAAC//YAAAAI/+EAAA"],["8",0.698,"AErf/ZMACf////+AX/1RJd/0n/IAAE/4r/EAAC/4b/YAAH/0C/+CKP+gAI////kABu/7z/5gb/wgA9/0z+EAAD/7/9AAAA797+EAAD/8j/xBJd/2Cv////+QAFrf/aQA"],["9",0.748,"ADnf/YIAB/////5QT/5iJu/yv/QAAG/57+AAAC/87+AAAC/9v/QAAG/7X/5SJu/2Cf/////QAFvv7/9AAAAB3/cAAAAK/7AAAAB//RAAAAT/8wAAAC7/cAAAAM/6AAAA"],["0",0.775,"ABfP/HAAAc////wQCv/7v/+gP/9ABP/zj/oAAK/4z/UAAF/87/IAAC/+//EAAB////EAAB//7/IAAC/+z/UAAF/8j/kAAK/4P/9ABP/zCv/7v/+gAc////wQABfP/HEA"],["1",0.444,"AABb///+Ao7////+n///7//+3/6jj//+3XEAj//+QAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+AAAAj//+"],["2",0.697,"ADnf/ZMAB/////9gX//Znv/0v/wQAd/67/YAAI/9ERAAAJ/7AAAAAu/3AAAAHP/BAAACz/4gAAA9/+MAAATv/SAAAG//wQAACP/8EAAAn//7qqqq3///////3///////"],["3",0.733,"ACnf/YIABe////5AP//Znv/hn/sQAe/1aIMAAL/3AAAAAd/0AABFff+gAADP/9YAAADP//5wAAARJ//3AAAAAJ/9mZMAAH//3/oQAd/9b//rvv/2CP////+AAErf/ZMA"],["4",0.795,"AAAB7/8wAAAJ//8wAAA///8wAADP/v8wAAb/nP8wAB7+HP8wAJ/2DP8wA//ADP8wDP8wDP8wb/kADP8w7/qZnv+p////////////////IiIiLP9CAAAADP8wAAAADP8w"],["5",0.714,"Dv/////yH//////yL/6qqqqhP/wAAAAAX/oAAAAAb/knmVEAj/vv//0wn//83//iSKkQBO/5AAAAAH/9AAAAAE//mZIAAG/+3/oAAc/6b//Inf/iCP////5AADrf/IIA"],["6",0.742,"AAW+/ZIAAJ////5QB//+zv/yHv+AAc/5f/wAADd2v/cDeFEA3/Wv//5A//z+3//i//+BA+/57/wAAF/+3/gAAC//n/oAAD/+T/8wAL/6C//pjP/zAc////9QAAbO/ZIA"],["7",0.692,"////////////////u7u7u+//AAAAAu/5AAAACf/hAAAAP/+AAAAAv/4QAAAE//YAAAAM/9AAAABf/1AAAADf/AAAAAb/9AAAAB3/sAAAAH//MAAAAe/6AAAACP/yAAAA"],["8",0.744,"ABjO7HEABO////4wHv/pnv/hb/4gAu/1f/sAAL/2T/0AAe/zCv+1W/+gAH7//+cABd////1QT/+DOP/0z/gAAI/8//UAAF//3/oAAK/9f/+2a//3Cf////+QAErf/aQA"],["9",0.744,"ACnf7GAABf////wQP//Inv+wr/oAA//07/MAAK/5//EAAI/83/UAAM/+n/5AGf//Lv/+/7/+A9//+U/9AARmIH/6eIMAAM/2n/wQCP/hLv/s7/9wBe////kAACnf60AA"],["0",0.991,"ABfP/YEAAc////0gCv/8z/+wP/4wCf/zf/cALv/4v/MAr7/7z/ED/R/93+AL9g7+3+BfwA7+z/LfQA79v/v7AC/7f//zAG/4P/+gA+/zCv/8z/+wAc////0gABfP/YEA"],["1",0.661,"AAGO/kAAAX7//3AAbf///3AAv////3AALuf//3AAAhDv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAAADv/3AAO8z//9zIb//////9T//////7"],["2",0.745,"A4zv/aUAn/////+gb/7M3//3ClEABv/9AAAAAO//AAAAAO/9AAAACP/4AAACr//BAAB+//sQACz//nAAA+//ogAALv/1AAAAn/9gAAAA3//MzMzJ7//////+z//////8"],["3",0.784,"A5zv7ZIAf/////5QP/7L3//iBkAAB//2AAAAAv/3AAAAB//1AAfM3//AAAz///8wAAnu7//iAAAABf/6AAAAAL/+AAAAAL/+GUAABf/7f/7L3//1r/////+ABZzv/aQA"],["4",0.872,"AAAAPvwAAAAB3/4AAAAJ//4AAABf//4AAAHv/f4AAAv/fP4AAG/7DP4AA+/iDP4ADP9gDP4Aj/wzPP4x3//////+7///////eZmZz/+XAAAAb/4AAAAAb/4AAAAAX/wA"],["5",0.836,"Df/////iH//////0L/7MzMyxP/sAAAAAT/sBEAAAX/7f/sYAX/////+gP/6pnv/2AkAAAd/7AAAAAJ/9AAAAAI/+AAAAAK/8K1EABf/4n/7M3//in/////4wBJzv7HEA"],["6",0.847,"AAKd/scQAF/////AA//+vO+ADP+RABYQP/wCMxAAj/rf//oQv//////Bz/+SJ//33/wAAK/83/gAAG//z/gAAG/+n/oAAI/9X/8wA+/5DP/8z//yAt////9QABjP/ZIA"],["7",0.817,"3//////97//////+rMzMzf/4AAAACv/yAAAAP/+gAAAAn/8wAAAC//oAAAAI//MAAAAe/7AAAACP/0AAAAHv/AAAAAf/9QAAAA3/0AAAAG//YAAAAM/+EAAAA//3AAAA"],["8",0.847,"ADrf/aQABv////9wL//8vv/yb/8wAu/3f/0AAM/5b/8wAu/3Hf/9z//hA+////9AHf/+7//ij/5AA9/6z/gAAH/+3/gAAG/+v/0gAc/8X//svv/2CP////+QAErf/aQA"],["9",0.847,"ACnf/YEABf////0wLv/8z//Qj/4wA+/1v/oAAK/63/cAAH/83/gAAI/+r/wAAN/+T/+2bP/9CP/////8AEvu2m/5AAAAAI/1AHIABf/hBv/L3/9gCv////kAAGvv60AA"],["1",0.368,"ABJ57/+ka9//////////////z///////FZmu////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc////AAAc///3AAAHr/+i"],["5",0.722,"j//////Cj//////3j/2qqqqhj/QAAAAAj/qIhCAAj/////tA3//////0IiIiKN/+AAAAAC3/AAAAAAz/AAAAAAz/AAAAAD//VCAABt/7//uqv//j//////0wWf///oMA"]];
+const PGMap = (() => {
+async function open(blob) {
+const h = new DataView(await blob.slice(0, 8).arrayBuffer());
+if (h.byteLength < 8 || h.getUint32(0) !== 0x50474d31) throw Error("ไม่ใช่ไฟล์แผนที่");
+const at = 8 + h.getUint32(4, true);
+if (at > blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
+const head = JSON.parse(await blob.slice(8, at).text()), last = head.holes[head.holes.length - 1];
+if (head.format !== 1) throw Error("ไฟล์แผนที่คนละรุ่น");
+if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
+return { holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
+}
+async function unzip(part) {
+try { return await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); } catch (e) { return inflate(new Uint8Array(await part.arrayBuffer())); }
+}
+function inflate(b) {
+if (b[0] !== 31 || b[1] !== 139 || b.length < 18) throw Error("ไฟล์แผนที่ไม่ถูกต้อง");
+const end = b.length - 8, size = new DataView(b.buffer, b.byteOffset).getUint32(end + 4, true), flag = b[3], o = new Uint8Array(size);
+let p = 10, n = 0, hold = 0, have = 0;
+if (flag & 4) p += 2 + b[p] + b[p + 1] * 256;
+for (const f of [8, 16]) if (flag & f) while (b[p++]);
+if (flag & 2) p += 2;
+const bits = k => { while (have < k) { if (p >= end) throw Error("ไฟล์แผนที่ไม่ครบ"); hold |= b[p++] << have; have += 8; } const v = hold & (1 << k) - 1; hold >>>= k; have -= k; return v; };
+const tree = len => {
+const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(len.length);
+for (const l of len) if (l) count[l]++;
+for (let i = 1; i < 15; i++) at[i + 1] = at[i] + count[i];
+len.forEach((l, i) => { if (l) sym[at[l]++] = i; });
+return () => { for (let l = 1, code = 0, first = 0, i = 0; l < 16; l++) { code |= bits(1); if (code - first < count[l]) return sym[i + code - first]; i += count[l]; first = first + count[l] << 1; code <<= 1; } throw Error("ไฟล์แผนที่เสีย"); };
+};
+const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = i => i < 8 || i === 28 ? 0 : (i >> 2) - 1, DX = i => i < 4 ? 0 : (i >> 1) - 1, DB = i => i < 4 ? i + 1 : (2 + (i & 1) << DX(i)) + 1;
+for (let last = 0; !last;) {
+last = bits(1);
+const type = bits(2);
+if (type === 0) {
+hold = have = 0;
+const l = b[p] + b[p + 1] * 256; p += 4;
+if (p + l > end || n + l > size) throw Error("ไฟล์แผนที่ไม่ครบ");
+o.set(b.subarray(p, p + l), n); p += l; n += l;
+continue;
+}
+if (type === 3) throw Error("ไฟล์แผนที่เสีย");
+let len = [], nl = 288, lit, dist;
+if (type === 1) { for (let i = 0; i < 288; i++) len.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); for (let i = 0; i < 30; i++) len.push(5); }
+else {
+nl = bits(5) + 257;
+const nd = bits(5) + 1, nc = bits(4) + 4, c = new Array(19).fill(0);
+for (let i = 0; i < nc; i++) c[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3);
+const next = tree(c);
+while (len.length < nl + nd) { const s = next(); if (s < 16) len.push(s); else { const v = s === 16 ? len[len.length - 1] : 0; for (let r = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); r--;) len.push(v); } }
+}
+lit = tree(len.slice(0, nl)); dist = tree(len.slice(nl));
+for (let s; (s = lit()) !== 256;) {
+if (s < 256) { o[n++] = s; continue; }
+const l = LB[s - 257] + bits(LX(s - 257)), q = dist(), d = DB(q) + bits(DX(q));
+if (d > n || n + l > size) throw Error("ไฟล์แผนที่เสีย");
+for (let i = 0; i < l; i++, n++) o[n] = o[n - d];
+}
+}
+if (n !== size) throw Error("ไฟล์แผนที่ไม่ครบ");
+return o.buffer;
+}
+async function load(part) {
+const buf = await unzip(part);
+const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
+for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
+const tri = new Float32Array(9 * nt);
+for (let i = 0, s = 0; i < 3 * nt; i++) { s += d[3 * nv + i]; tri.set(xyz.subarray(s * 3, s * 3 + 3), i * 3); }
+return grid({ ...meta, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
+}
+function grid(m) {
+const t = m.tri, N = m.nt, lo = [1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0];
+for (let i = 0; i < t.length; i += 3) for (let a = 0; a < 2; a++) { const v = t[i + a * 2]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+const cell = Math.max((hi[0] - lo[0]) / 128, (hi[1] - lo[1]) / 128, 4), nx = Math.floor((hi[0] - lo[0]) / cell) + 1, nz = Math.floor((hi[1] - lo[1]) / cell) + 1;
+const each = f => {
+for (let i = 0; i < N; i++) {
+const k = i * 9, r = a => [Math.min(t[k + a], t[k + a + 3], t[k + a + 6]), Math.max(t[k + a], t[k + a + 3], t[k + a + 6])], x = r(0), z = r(2);
+for (let c = Math.floor((z[0] - lo[1]) / cell); c <= Math.floor((z[1] - lo[1]) / cell); c++)
+for (let b = Math.floor((x[0] - lo[0]) / cell); b <= Math.floor((x[1] - lo[0]) / cell); b++) f(c * nx + b, i);
+}
+};
+const start = new Int32Array(nx * nz + 1);
+each(c => start[c + 1]++);
+for (let i = 0; i < nx * nz; i++) start[i + 1] += start[i];
+const pos = start.slice(), list = new Int32Array(start[nx * nz]);
+each((c, i) => { list[pos[c]++] = i; });
+m.at = (x, z) => {
+const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell), out = [];
+if (b < 0 || c < 0 || b >= nx || c >= nz) return out;
+for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
+const i = list[j], k = i * 9, ax = t[k], az = t[k + 2], cx = t[k + 6], cz = t[k + 8], bx = t[k + 3], bz = t[k + 5];
+const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+if (Math.abs(D) < 1e-9) continue;
+const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / D, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / D, w = 1 - u - v;
+if (Math.min(u, v, w) < -1e-5) continue;
+const e = [bx - ax, t[k + 4] - t[k + 1], bz - az], f = [cx - ax, t[k + 7] - t[k + 1], cz - az];
+let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
+out.push({ y: u * t[k + 1] + v * t[k + 4] + w * t[k + 7], kind: m.kinds[m.kind[i]], n: n.map(q => q / l) });
+}
+return out.sort((p, q) => q.y - p.y);
+};
+const inside = (p, x, z) => {
+let r = false;
+for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][2] > z !== p[j][2] > z && x < (p[j][0] - p[i][0]) * (z - p[i][2]) / (p[j][2] - p[i][2]) + p[i][0]) r = !r;
+return r;
+};
+const named = re => m.nodes.filter(n => re.test(n[0]) && n[2].length > 2).map(n => n[2]);
+const play = named(/^outline/), ob = named(/^\*?ib/), wet = named(/^sea/).map(p => [p, p[0][1] - 1]);
+for (const p of named(/^riverex/)) for (let i = 0; i + 3 < p.length; i += 2) wet.push([[p[i], p[i + 1], p[i + 3], p[i + 2]], Math.min(p[i][1], p[i + 1][1], p[i + 2][1], p[i + 3][1]) - 1]);
+for (const [x0, z0, x1, z1, y] of m.boxes || []) wet.push([[[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], y]);
+m.out = (x, z) => play.length > 0 && !play.some(p => inside(p, x, z)) || ob.some(p => inside(p, x, z));
+m.ground = (x, z, below = 1 / 0) => {
+const s = m.at(x, z).find(a => a.y <= below);
+if (!s) return "outOfBounds";
+if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
+return m.out(x, z) ? "outOfBounds" : s.kind[0];
+};
+m.hit = (a, b) => {
+const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+let best = null;
+for (let c = col(Math.min(a[2], b[2]), lo[1], nz); c <= col(Math.max(a[2], b[2]), lo[1], nz); c++)
+for (let e = col(Math.min(a[0], b[0]), lo[0], nx); e <= col(Math.max(a[0], b[0]), lo[0], nx); e++)
+for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
+const k = list[j] * 9, u = [t[k + 3] - t[k], t[k + 4] - t[k + 1], t[k + 5] - t[k + 2]], v = [t[k + 6] - t[k], t[k + 7] - t[k + 1], t[k + 8] - t[k + 2]];
+const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], D = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
+if (Math.abs(D) < 1e-9) continue;
+const w = [a[0] - t[k], a[1] - t[k + 1], a[2] - t[k + 2]], f = (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / D;
+if (f < 0 || f > 1 || best && f >= best.f) continue;
+const q = [w[1] * d[2] - w[2] * d[1], w[2] * d[0] - w[0] * d[2], w[0] * d[1] - w[1] * d[0]], g = (v[0] * q[0] + v[1] * q[1] + v[2] * q[2]) / D, h = -(u[0] * q[0] + u[1] * q[1] + u[2] * q[2]) / D;
+if (g < -1e-6 || h < -1e-6 || g + h > 1 + 1e-6) continue;
+const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
+best = { f, p: [a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f], n: n.map(x => x / l) };
+}
+return best;
+};
+return m;
+}
+return { open, load, inflate };
+})();
+const PGDigits = (() => {
+const b = PGMap.inflate(Uint8Array.from(atob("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"), c => c.charCodeAt(0))), r = [0.864,0.377,0.686,0.689,0.798,0.686,0.774,0.692,0.802,0.774,0.757,0.544,0.684,0.702,0.805,0.69,0.693,0.646,0.69,0.702,0.818,0.402,0.67,0.645,0.785,0.685,0.745,0.71,0.764,0.745,0.851,0.402,0.726,0.711,0.821,0.708,0.763,0.705,0.754,0.763,0.812,0.327,0.609,0.615,0.796,0.626,0.644,0.655,0.669,0.652,0.733,0.675,0.722,0.709,0.783,0.719,0.716,0.737,0.741,0.716,0.744,0.47,0.647,0.655,0.795,0.655,0.727,0.684,0.744,0.736,0.794,0.45,0.687,0.696,0.84,0.7,0.735,0.704,0.755,0.735,0.75,0.36,0.626,0.647,0.763,0.652,0.739,0.632,0.698,0.748,0.775,0.444,0.697,0.733,0.795,0.714,0.742,0.692,0.744,0.744,0.991,0.661,0.745,0.784,0.872,0.836,0.847,0.817,0.847,0.847,0.368,0.722];
+return [..."0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678915"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
+})();
 const PGReader = (() => {
 const q = s => document.querySelector(s);
 const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
@@ -503,146 +646,6 @@ const m = Math.hypot(1, P.a, P.b), N = [P.a / m, 1 / m, P.b / m], st = strip(g, 
 return { side: N[0], fwd: N[2], pct: number(st) };
 }
 return { read };
-})();
-const PGMap = (() => {
-async function open(blob) {
-const h = new DataView(await blob.slice(0, 8).arrayBuffer());
-if (h.byteLength < 8 || h.getUint32(0) !== 0x50474d31) throw Error("ไม่ใช่ไฟล์แผนที่");
-const at = 8 + h.getUint32(4, true);
-if (at > blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
-const head = JSON.parse(await blob.slice(8, at).text()), last = head.holes[head.holes.length - 1];
-if (head.format !== 1) throw Error("ไฟล์แผนที่คนละรุ่น");
-if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
-return { holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
-}
-async function unzip(part) {
-try { return await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); } catch (e) { return inflate(new Uint8Array(await part.arrayBuffer())); }
-}
-function inflate(b) {
-if (b[0] !== 31 || b[1] !== 139 || b.length < 18) throw Error("ไฟล์แผนที่ไม่ถูกต้อง");
-const end = b.length - 8, size = new DataView(b.buffer, b.byteOffset).getUint32(end + 4, true), flag = b[3], o = new Uint8Array(size);
-let p = 10, n = 0, hold = 0, have = 0;
-if (flag & 4) p += 2 + b[p] + b[p + 1] * 256;
-for (const f of [8, 16]) if (flag & f) while (b[p++]);
-if (flag & 2) p += 2;
-const bits = k => { while (have < k) { if (p >= end) throw Error("ไฟล์แผนที่ไม่ครบ"); hold |= b[p++] << have; have += 8; } const v = hold & (1 << k) - 1; hold >>>= k; have -= k; return v; };
-const tree = len => {
-const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(len.length);
-for (const l of len) if (l) count[l]++;
-for (let i = 1; i < 15; i++) at[i + 1] = at[i] + count[i];
-len.forEach((l, i) => { if (l) sym[at[l]++] = i; });
-return () => { for (let l = 1, code = 0, first = 0, i = 0; l < 16; l++) { code |= bits(1); if (code - first < count[l]) return sym[i + code - first]; i += count[l]; first = first + count[l] << 1; code <<= 1; } throw Error("ไฟล์แผนที่เสีย"); };
-};
-const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = i => i < 8 || i === 28 ? 0 : (i >> 2) - 1, DX = i => i < 4 ? 0 : (i >> 1) - 1, DB = i => i < 4 ? i + 1 : (2 + (i & 1) << DX(i)) + 1;
-for (let last = 0; !last;) {
-last = bits(1);
-const type = bits(2);
-if (type === 0) {
-hold = have = 0;
-const l = b[p] + b[p + 1] * 256; p += 4;
-if (p + l > end || n + l > size) throw Error("ไฟล์แผนที่ไม่ครบ");
-o.set(b.subarray(p, p + l), n); p += l; n += l;
-continue;
-}
-if (type === 3) throw Error("ไฟล์แผนที่เสีย");
-let len = [], nl = 288, lit, dist;
-if (type === 1) { for (let i = 0; i < 288; i++) len.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); for (let i = 0; i < 30; i++) len.push(5); }
-else {
-nl = bits(5) + 257;
-const nd = bits(5) + 1, nc = bits(4) + 4, c = new Array(19).fill(0);
-for (let i = 0; i < nc; i++) c[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3);
-const next = tree(c);
-while (len.length < nl + nd) { const s = next(); if (s < 16) len.push(s); else { const v = s === 16 ? len[len.length - 1] : 0; for (let r = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); r--;) len.push(v); } }
-}
-lit = tree(len.slice(0, nl)); dist = tree(len.slice(nl));
-for (let s; (s = lit()) !== 256;) {
-if (s < 256) { o[n++] = s; continue; }
-const l = LB[s - 257] + bits(LX(s - 257)), q = dist(), d = DB(q) + bits(DX(q));
-if (d > n || n + l > size) throw Error("ไฟล์แผนที่เสีย");
-for (let i = 0; i < l; i++, n++) o[n] = o[n - d];
-}
-}
-if (n !== size) throw Error("ไฟล์แผนที่ไม่ครบ");
-return o.buffer;
-}
-async function load(part) {
-const buf = await unzip(part);
-const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
-const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
-for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
-const tri = new Float32Array(9 * nt);
-for (let i = 0, s = 0; i < 3 * nt; i++) { s += d[3 * nv + i]; tri.set(xyz.subarray(s * 3, s * 3 + 3), i * 3); }
-return grid({ ...meta, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
-}
-function grid(m) {
-const t = m.tri, N = m.nt, lo = [1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0];
-for (let i = 0; i < t.length; i += 3) for (let a = 0; a < 2; a++) { const v = t[i + a * 2]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
-const cell = Math.max((hi[0] - lo[0]) / 128, (hi[1] - lo[1]) / 128, 4), nx = Math.floor((hi[0] - lo[0]) / cell) + 1, nz = Math.floor((hi[1] - lo[1]) / cell) + 1;
-const each = f => {
-for (let i = 0; i < N; i++) {
-const k = i * 9, r = a => [Math.min(t[k + a], t[k + a + 3], t[k + a + 6]), Math.max(t[k + a], t[k + a + 3], t[k + a + 6])], x = r(0), z = r(2);
-for (let c = Math.floor((z[0] - lo[1]) / cell); c <= Math.floor((z[1] - lo[1]) / cell); c++)
-for (let b = Math.floor((x[0] - lo[0]) / cell); b <= Math.floor((x[1] - lo[0]) / cell); b++) f(c * nx + b, i);
-}
-};
-const start = new Int32Array(nx * nz + 1);
-each(c => start[c + 1]++);
-for (let i = 0; i < nx * nz; i++) start[i + 1] += start[i];
-const pos = start.slice(), list = new Int32Array(start[nx * nz]);
-each((c, i) => { list[pos[c]++] = i; });
-m.at = (x, z) => {
-const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell), out = [];
-if (b < 0 || c < 0 || b >= nx || c >= nz) return out;
-for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
-const i = list[j], k = i * 9, ax = t[k], az = t[k + 2], cx = t[k + 6], cz = t[k + 8], bx = t[k + 3], bz = t[k + 5];
-const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-if (Math.abs(D) < 1e-9) continue;
-const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / D, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / D, w = 1 - u - v;
-if (Math.min(u, v, w) < -1e-5) continue;
-const e = [bx - ax, t[k + 4] - t[k + 1], bz - az], f = [cx - ax, t[k + 7] - t[k + 1], cz - az];
-let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
-const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
-out.push({ y: u * t[k + 1] + v * t[k + 4] + w * t[k + 7], kind: m.kinds[m.kind[i]], n: n.map(q => q / l) });
-}
-return out.sort((p, q) => q.y - p.y);
-};
-const inside = (p, x, z) => {
-let r = false;
-for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][2] > z !== p[j][2] > z && x < (p[j][0] - p[i][0]) * (z - p[i][2]) / (p[j][2] - p[i][2]) + p[i][0]) r = !r;
-return r;
-};
-const named = re => m.nodes.filter(n => re.test(n[0]) && n[2].length > 2).map(n => n[2]);
-const play = named(/^outline/), ob = named(/^\*?ib/), wet = named(/^sea/).map(p => [p, p[0][1] - 1]);
-for (const p of named(/^riverex/)) for (let i = 0; i + 3 < p.length; i += 2) wet.push([[p[i], p[i + 1], p[i + 3], p[i + 2]], Math.min(p[i][1], p[i + 1][1], p[i + 2][1], p[i + 3][1]) - 1]);
-for (const [x0, z0, x1, z1, y] of m.boxes || []) wet.push([[[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], y]);
-m.out = (x, z) => play.length > 0 && !play.some(p => inside(p, x, z)) || ob.some(p => inside(p, x, z));
-m.ground = (x, z, below = 1 / 0) => {
-const s = m.at(x, z).find(a => a.y <= below);
-if (!s) return "outOfBounds";
-if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
-return m.out(x, z) ? "outOfBounds" : s.kind[0];
-};
-m.hit = (a, b) => {
-const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
-let best = null;
-for (let c = col(Math.min(a[2], b[2]), lo[1], nz); c <= col(Math.max(a[2], b[2]), lo[1], nz); c++)
-for (let e = col(Math.min(a[0], b[0]), lo[0], nx); e <= col(Math.max(a[0], b[0]), lo[0], nx); e++)
-for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
-const k = list[j] * 9, u = [t[k + 3] - t[k], t[k + 4] - t[k + 1], t[k + 5] - t[k + 2]], v = [t[k + 6] - t[k], t[k + 7] - t[k + 1], t[k + 8] - t[k + 2]];
-const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], D = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
-if (Math.abs(D) < 1e-9) continue;
-const w = [a[0] - t[k], a[1] - t[k + 1], a[2] - t[k + 2]], f = (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / D;
-if (f < 0 || f > 1 || best && f >= best.f) continue;
-const q = [w[1] * d[2] - w[2] * d[1], w[2] * d[0] - w[0] * d[2], w[0] * d[1] - w[1] * d[0]], g = (v[0] * q[0] + v[1] * q[1] + v[2] * q[2]) / D, h = -(u[0] * q[0] + u[1] * q[1] + u[2] * q[2]) / D;
-if (g < -1e-6 || h < -1e-6 || g + h > 1 + 1e-6) continue;
-const l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
-best = { f, p: [a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f], n: n.map(x => x / l) };
-}
-return best;
-};
-return m;
-}
-return { open, load, inflate };
 })();
 const PGCourse = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06, BRK = 0.00875;
