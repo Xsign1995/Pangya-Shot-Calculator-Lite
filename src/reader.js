@@ -20,9 +20,11 @@ const PGReader = (() => {
     const left = t.includes("◀"), right = t.includes("▶");
     return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
   }
+  // กรอบภาพสนาม: บนมือถือมีรอยบาก เกมเลื่อน HUD หลบขอบ แต่สนามกับแนวเล็งยังเต็มจอ จึงห้ามใช้กลาง HUD เป็นแนวเล็ง
+  const field = () => q(".course-overlay-box") || q(".original-hud");
   // ป้ายธงอยู่กลางจอ = เล็งตรงธง
   function facing() {
-    const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = q(".original-hud"), w = c && c.getBoundingClientRect();
+    const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = field(), w = c && c.getBoundingClientRect();
     return !!b && b.width > 0 && !!w && w.width > 0 && Math.abs(b.left + b.width / 2 - w.left - w.width / 2) < 4;
   }
   function read() {
@@ -48,7 +50,7 @@ const PGReader = (() => {
   // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม: กรอบจอเกม กลางป้ายธง และป้ายสีเขียวบนแนวเล็ง (พิกัดของหน้าต่าง) · ไม่เห็นธง = null
   function sight() {
     const box = e => { const b = e && e.getBoundingClientRect(); return b && b.width > 0 ? b : null; };
-    const c = box(q(".original-hud")), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
+    const c = box(field()), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
     if (!c || !p) return null;
     return { x: c.left, y: c.top, w: c.width, h: c.height, pinX: p.left + p.width / 2, pinY: p.top + p.height / 2, markY: m ? m.bottom : null,
       aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };

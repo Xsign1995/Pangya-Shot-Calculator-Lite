@@ -55,11 +55,13 @@ window.runTests = async () => {
   let A = await look(0, 1000); is("เป้าเล็ง: ยังไม่หัน อยู่ฝั่งที่ต้องหันและเป็นสีเหลือง", [A.on, A.ring, A.green, Math.sign(A.x - mid) === side].join(), "true,true,false,true");
   A = await look(-3 * side, 1000); is("เป้าเล็ง: วัดสเกลจากป้ายธง", A.x - at(-3 * side, 1000), near(0, 1)); is("เป้าเล็ง: สูงเท่าป้ายระยะบนแนวเล็ง", A.y, near(318, 12));
   A = await look(need, 1000); is("เป้าเล็ง: หันถูกแล้ว เขียวกลางจอ", [A.ring, A.green, Math.abs(A.x - mid) < 1].join(), "true,true,true");
-  const K = 12000; A = await look(0, K, 350); is("เป้าเล็ง: Top View ยังไม่รู้สเกล เป็นลูกศรบอกทิศ", [A.ring, Math.sign(A.x - mid) === side].join(), "false,true");
-  A = await look(side, K, 350); is("เป้าเล็ง: Top View วัดสเกลใหม่", [A.ring, Math.abs(A.x - at(side, K)) < 8, Math.abs(A.y - 345) < 12].join(), "true,true,true");
-  A = await look(need + 2 * side, K, 350); is("เป้าเล็ง: ธงหลุดจอ ใช้สเกลที่วัดไว้", [A.ring, Math.abs(A.x - at(need + 2 * side, K)) < 8].join(), "true,true");
+  const K = innerWidth * 10, py = Math.round(innerHeight * 0.43); A = await look(0, K, py); is("เป้าเล็ง: Top View ยังไม่รู้สเกล เป็นลูกศรบอกทิศ", [A.ring, Math.sign(A.x - mid) === side].join(), "false,true");
+  A = await look(side, K, py); is("เป้าเล็ง: Top View วัดสเกลใหม่", [A.ring, Math.abs(A.x - at(side, K)) < 8, Math.abs(A.y - py + 5) < 12].join(), "true,true,true");
+  A = await look(need + 2 * side, K, py); is("เป้าเล็ง: ธงหลุดจอ ใช้สเกลที่วัดไว้", [A.ring, Math.abs(A.x - at(need + 2 * side, K)) < 8].join(), "true,true");
   A = await look(-80 * side, 1000); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
   is("เป้าเล็ง: คลิกทะลุ", getComputedStyle(q("#pangya-lite-aim")).pointerEvents, "none");
+  // มือถือมีรอยบาก: เกมเลื่อนเฉพาะ HUD แต่แนวเล็งยังอยู่กลางจอ
+  const hud = q(".original-hud"); hud.style.left = "50px"; hud.style.width = "calc(100% - 50px)"; A = await look(need, K, py); is("เป้าเล็ง: จอมีรอยบาก หันตรงแล้วอยู่กลางจอ", [A.ring, A.green, Math.abs(A.x - mid) < 8].join(), "true,true,true"); hud.style.left = hud.style.width = ""; await wait(300);
   q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click(); await wait(300); is("เป้าเล็ง: ซ่อนได้", aimed().on, false); q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click();
   pin.setAttribute("x", "50%"); pin.setAttribute("y", 40); await turn(10, "10.00° ◀ ซ้าย");
   press("ground", -1); await wait(50); is("ปรับพื้นทับได้", ui(), /\|91%\|/);

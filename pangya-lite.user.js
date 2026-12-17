@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.8.0
+// @version      2.8.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -477,8 +477,9 @@ if (!m) return /\d/.test(t) ? null : 0;
 const left = t.includes("◀"), right = t.includes("▶");
 return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
 }
+const field = () => q(".course-overlay-box") || q(".original-hud");
 function facing() {
-const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = q(".original-hud"), w = c && c.getBoundingClientRect();
+const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = field(), w = c && c.getBoundingClientRect();
 return !!b && b.width > 0 && !!w && w.width > 0 && Math.abs(b.left + b.width / 2 - w.left - w.width / 2) < 4;
 }
 function read() {
@@ -502,7 +503,7 @@ shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
 }
 function sight() {
 const box = e => { const b = e && e.getBoundingClientRect(); return b && b.width > 0 ? b : null; };
-const c = box(q(".original-hud")), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
+const c = box(field()), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
 if (!c || !p) return null;
 return { x: c.left, y: c.top, w: c.width, h: c.height, pinX: p.left + p.width / 2, pinY: p.top + p.height / 2, markY: m ? m.bottom : null,
 aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
