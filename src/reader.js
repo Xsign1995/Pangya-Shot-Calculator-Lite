@@ -30,7 +30,7 @@ const PGReader = (() => {
   function read() {
     const hud = q(".shot-hud"), pin = q(".pin-mark"), arrow = q(".wind .arrow");
     const label = (q("pb-socket.club") || hud || document.body).getAttribute("label") || "";
-    const putt = /^PT(?:\s+(\d+)y)?/.exec(label), nums = ((q("pb-gauge") || document.body).getAttribute("title") || "").match(/\d+(?:\.\d+)?/g) || [];
+    const putt = /^PT(?:\s+(\d+)y)?/.exec(label);
     const spin = attrNum("pb-gauge", "spin", 1), curve = attrNum("pb-gauge", "curve", 1), special = q(".tc-special"), on = special && special.querySelector(".chosen[data-special]");
     const deg = arrow ? pick(arrow.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null;
     return {
@@ -43,7 +43,7 @@ const PGReader = (() => {
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
       // เกมเก็บ -1 ถึง 1 · spin + = แบ็กสปิน · curve ของเกม + = โค้งซ้าย
       spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
-      ps: attrNum("pb-gauge", "ps", 2), pwr: nums.length === 1 && +nums[0] <= 60 ? +nums[0] : null,
+      ps: attrNum("pb-gauge", "ps", 2), // title ของ pb-gauge เป็น Power ของตัวละครเปล่า ไม่รวมชุดกับไม้ ใช้คิดไม่ได้
       shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
     };
   }

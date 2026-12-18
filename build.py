@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.9.0"
-UPDATED = "17&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
+VERSION = "2.10.0"
+UPDATED = "19&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -88,7 +88,8 @@ def thai(js):
 # ชื่อค่าภายในที่ย่อในบุ๊กมาร์ก · ห้ามใส่ชื่อที่เป็นของเบราว์เซอร์ ชื่อในไฟล์แผนที่/ไฟล์ตั้งค่า หรือชื่อที่เรียกผ่านข้อความ
 SHORT = """ball card curveMiss desvio facing fullPath gone landed lift lost markY mascot moved north offer overMax phi pinX pinY
 psCard rangeOf raw rotS settle sight slopeFwd slopeX slopeZ steep sweep targetY under votes warn windDeg windX windZ yards
-hgt dist far fwd turn miss distScale CLUBS TOMAHAWK COBRA SPIKE pct state loading unsure spots PUTT_V seen ids power""".split()
+kind side normal point hgt dist far fwd turn miss distScale CLUBS TOMAHAWK COBRA SPIKE pct state loading unsure spots PUTT_V seen ids power
+wait range trace dial land gusty carry""".split()
 
 
 QUOTED = re.compile(r""""(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`""")
@@ -100,6 +101,7 @@ def words(js):
     plain = lambda w: not re.search(r"\b%s\b" % w, texts)
     count = lambda w: len(re.findall(r"\b%s\b" % w, js))
     code = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    code = list(code) + ["0" + c for c in code]
     for i, w in enumerate(sorted(SHORT, key=count, reverse=True)):
         assert plain(w), w + " อยู่ในข้อความ ย่อไม่ได้"
         js = re.sub(r"\b%s\b" % w, "$" + code[i], js)
@@ -150,10 +152,17 @@ def build():
     # ส่วนขอบหลุมใน roll.js ไม่ใส่ในบุ๊กมาร์กเพราะลิงก์ยาวเกิน
     light, n = re.subn(r"^[ \t]*// <cup>\n.*?// </cup>\n", "", code, flags=re.S | re.M)
     assert n == 8 and "</cup>" not in light, n
+    # ลมโซนพิเศษไม่ใส่เพราะลิงก์ยาวเกิน: แผงจะเตือนในหลุมที่มี
+    light, n = re.subn(r"^[ \t]*// <zone>\n.*?// </zone>\n", "", light, flags=re.S | re.M)
+    assert n == 7 and "</zone>" not in light, n
+    # บุ๊กมาร์กโหลดแผนที่จากเว็บไม่ได้ (CSP ของเกม) จึงไม่ใส่ส่วนนั้น
+    light, n = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "  const canLoad = false, webMap = 0;\n", light, count=1, flags=re.S | re.M)
+    light, m = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "", light, flags=re.S | re.M)
+    assert n == 1 and m == 1 and "</web>" not in light
     # สูตรที่มีแต่หน้าเว็บใช้ ไม่ต้องใส่
     light, n = re.subn(r"^  function fullCarry\(.*?^  }\n", "", light, flags=re.S | re.M)
     assert n == 1 and light.count("fullCarry, ") == 1
-    for old, new in (("fullCarry, ", ""), ("puttScale, ", ""), (", SHOT };", " };"), (", base = 2 * GRAV * (PFRIC + PSLOPE * up) * d, off", ", off"),
+    for old, new in (("fullCarry, ", ""), ("puttScale, ", ""), (", SHOT };", " };"), (", base = 2 * GRAV * (mu + PSLOPE * up) * d, off", ", off"),
                      ("lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])", "")):
         assert light.count(old) == 1, old
         light = light.replace(old, new)

@@ -7,10 +7,10 @@
   try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* ไม่มีค่าเดิม */ }
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
   const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: 100 };
-  // ค่าปรับกลิ้งที่จำไว้ก่อน 2.9.0 คิดจากสูตรแบบประมาณ ใช้กับสูตรของเกมไม่ได้
-  if (cfg.rv === 2) man.roll = cfg.roll; else cfg.learn = [];
+  // ค่าปรับกลิ้งที่จำไว้ก่อน 2.9.1 มาจากช็อตเหล็กที่คิด Power ผิด ใช้ต่อไม่ได้
+  if (cfg.rv === 3) man.roll = cfg.roll; else cfg.learn = [];
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, rv: 2, learn: cfg.learn })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, rv: 3, wood: cfg.wood, mine: cfg.mine, learn: cfg.learn })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -31,13 +31,13 @@
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
 </style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="auto"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="auto"></button><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
   const F = [
     ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
-    ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && g.pwr === null],
+    ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
     ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
     ["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null],
     ["roll", "ระยะกลิ้ง (% ของที่ประเมิน)", 10, 0, 200, () => !!course && !putt()]
@@ -58,6 +58,15 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const d = lieMap && lieMap.side !== null && lie && lie.side.length > 4 ? dial() : null;
     return d && Math.hypot(d.side - lieMap.side, d.fwd - lieMap.fwd) > 2 * BRK ? null : lieMap;
   }
+  // ฝนตก: เกมไม่ได้เขียนบอก แต่ % พื้นตอนแห้งลงท้ายด้วย 0 หรือ 5 เสมอ พื้นเปียกลดลง 2 หรือ 3 (กรีนไม่ลด จึงใช้ค่าที่อ่านได้ก่อนขึ้นกรีน)
+  let wet = false, wetAt = null;
+  const holeName = () => course && course.state && course.state.name || "";
+  function setWet(v) {
+    wetAt = holeName();
+    if (v === wet) return;
+    wet = v; lieOf = greenOf = null; rollKey = landKey = nearKey = calcKey = "";
+    if (course) course.rain(v);
+  }
   const slope = () => { const m = under(), d = dial(); return m && m.side !== null ? { ...m, map: true } : d; };
   const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
   const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : man.ground; };
@@ -65,7 +74,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
   function watchLie(now) {
     // อ่านภาพจากจอเกมทำให้เกมสะดุด: หยุดทันทีที่ได้ค่าครบ มีเพดานเวลา และเว้นช่วงตามเวลาที่เครื่องนี้ใช้
-    if (!lie || lie.side.length > 8 && (lie.pct !== null || putt() || under()) || now - lie.at < 400 || now - lie.at > LIE_STOP || lie.miss > 40 || now < lie.next) return;
+    if (!lie || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > LIE_STOP || lie.miss > 40 || now < lie.next) return;
     const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
     lie.off = off;
     if (still) lie.next = now + Math.min(1000, 12 * (performance.now() - now));
@@ -78,17 +87,38 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (r.pct === null) return;
     lie.votes[r.pct] = (lie.votes[r.pct] || 0) + 1;
     const [x, y] = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]);
-    if (x[1] >= 3 && (!y || x[1] > 2 * y[1])) lie.pct = +x[0];
+    if (x[1] < 3 || y && x[1] <= 2 * y[1]) return;
+    lie.pct = +x[0];
+    const low = lie.pct % 5;
+    if (low || !putt()) setWet(low > 1 && low < 4);
   }
   // อ่านไม่ได้: ไม่มีหน้าปัด หรือรอนานเกินไปแล้ว
   const gaveUp = () => !G.dial || lie.miss > 8 && !lie.side.length || performance.now() - lie.at > LIE_WAIT;
   function inputs() {
     const club = E.CLUBS.findIndex(c => c.name === G.club);
-    const I = { club, shot: val("shot"), ps: val("ps"), pwr: val("pwr"), ex: { ring: man.ring, mascot: 0, card: 0, psCard: 0 }, distance: G.dist, height: G.hgt,
+    const I = { club, shot: val("shot"), ps: val("ps"), pwr: man.pwr, ex: { ring: man.ring, mascot: 0, card: 0, psCard: 0 }, distance: G.dist, height: G.hgt,
       ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : (slope() || { fwd: 0 }).fwd };
+    // <zone>
+    const C = under() && course.state, f = C && C.hole.flow(C.ball, C.phi, G.ws);
+    if (f) Object.assign(I, { zone: f, at: [C.name, C.ball, C.phi] }); // at = ให้รู้ว่าค่าเปลี่ยน (ฟังก์ชันเทียบกันไม่ได้)
+    // </zone>
     if (G.rng !== null && club >= 0 && !own.rng) { I.ex.ring = 0; I.ex.ring = G.rng - E.rangeOf(I); }
     return I;
   }
+  // Power รวมไม่มีบนหน้าเกม: ระยะไม้ wood มี Power กับโบนัส ส่วนเหล็กมีแต่โบนัส ผลต่างจึงบอก Power (มีผลกับแรงยกของเหล็กและ wedge)
+  let pwrKey = "";
+  const knowPwr = () => cfg.wood !== undefined || !!cfg.mine;
+  function learnPwr() {
+    const club = E.CLUBS.findIndex(c => c.name === G.club), k = [club, G.rng, G.dist].join();
+    if (!G.turn || club < 0 || G.rng === null || G.ps !== 0 || G.dist === null) return;
+    if (k !== pwrKey) { pwrKey = k; return; } // ต้องเห็นค่าเดิมสองรอบ: ตอนเปลี่ยนไม้ ชื่อกับระยะอาจเปลี่ยนไม่พร้อมกัน
+    const up = G.rng - E.rangeOf({ club, distance: G.dist, ps: 0, pwr: 15, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } });
+    if (!E.CLUBS[club].type) { if (cfg.wood !== up) { cfg.wood = up; save(); } return; }
+    const v = 15 + (cfg.wood - up) / 2;
+    if (Number.isInteger(v) && v >= 0 && v <= 99) { if (man.pwr !== v) { man.pwr = v; save(); } }
+    else if (cfg.wood !== undefined) { cfg.wood = undefined; save(); } // เปลี่ยนชุดหรือไม้แล้ว ค่าเก่าใช้ไม่ได้
+  }
+  const pwrWarn = I => !E.CLUBS[I.club].type || knowPwr() ? "" : "ยังไม่รู้ Power รวม เหล็กจะเพี้ยน: สลับไปไม้ 1W สักครู่แล้วกลับมา";
   function windNow(now) {
     if (G.arrow === null) return;
     if (G.aim !== null) wind = G.arrow - G.aim; // ลูกศรหมุนตามทิศที่เล็ง
@@ -123,7 +153,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const side = -I.slope * BRK, fwd = I.slopeFwd;
     const aim = (distance, height, turn) => { // แนวใหม่หมุนจากแนวธง ลมกับความเอียงจึงหมุนตาม
       const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
-      return E.calculate({ ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s });
+      const J = { ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s };
+      // <zone>
+      J.zone = C.hole.flow(C.ball, C.phi + turn, I.wind);
+      // </zone>
+      return E.calculate(J);
     };
     const Z = rollZ = PGRoll.settle(C, aim, I.shot, man.roll / 100, !!cfg.auto);
     if (Z) { const deg = Z.R.deg + Z.turn; Z.R = { ...Z.R, deg, pb: I.distance * Math.sin(deg * Math.PI / 180) / 1.5 / 0.2167 }; last = { ...Z, pin: C.pin, phi: C.phi, ball: C.ball, hole: C.hole }; offer = null; }
@@ -167,8 +201,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (putt()) {
       const C = !own.brk && under() ? course.state : null;
       if (C && C !== greenOf) { greenOf = C; green = PGRoll.green(C); }
-      let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, C.ball) : !own.brk && course && course.state && course.state.spots ? nearPutt(course.state.spots) : null; // ความลาดทุกจุดตามแนวพัตต์
-      if (!R || !R.ok) R = calc("putt", G.dist, G.hgt, brk(), G.scale);
+      let R = C ? calc("putt", G.dist, G.hgt, brk(), G.scale, green, wet, C.ball) : !own.brk && course && course.state && course.state.spots ? nearPutt(course.state.spots) : null; // ความลาดทุกจุดตามแนวพัตต์
+      if (!R || !R.ok) R = calc("putt", G.dist, G.hgt, brk(), G.scale, undefined, wet);
       if (!R.ok) return { wait: "คำนวณพัตต์นี้ไม่ได้" };
       if (C && lieMap.pct < 100) R = { ...R, pct: R.pct * 100 / lieMap.pct, yards: R.yards * 100 / lieMap.pct }; // พัตต์นอกกรีน
       const up = R.pct > 1 && [20, 30, 40].find(s => s > R.range && R.pct * E.PUTT_V[R.range] ** 2 <= E.PUTT_V[s] ** 2);
@@ -180,10 +214,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
     if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
     const R = calc("calculate", I);
-    if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: reach(I) };
+    if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: pwrWarn(I) || reach(I) };
     if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
-    const Z = rolling(I);
-    return { R: cfg.auto && Z ? Z.R : R, Z, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : check };
+    const Z = rolling(I), C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
+    return { R: cfg.auto && Z ? Z.R : R, Z, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || check };
   }
   // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก หรือสคริปต์โหลดจากเว็บของโปรแกรม · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
   let course = null, mapNote = "", mapJob = 0;
@@ -193,8 +227,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     o.onerror = () => no(o.error);
     o.onsuccess = () => { const t = o.result.transaction("map", mode), q = f(t.objectStore("map")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; };
   });
-  const useMap = (map, idx) => { course = PGCourse.track(map, idx, () => draw()); mapNote = ""; };
+  const useMap = (map, idx) => { course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.rain(wet); mapNote = ""; };
   // หน้าเกมห้ามโหลดจากเว็บอื่น มีแต่ตัวจัดการสคริปต์ที่โหลดไฟล์แผนที่จากเว็บของโปรแกรมได้ (บุ๊กมาร์กต้องเลือกไฟล์เอง)
+  // <web>
   const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
   const canLoad = !!gm && !!PGMapWeb;
   // ขอไฟล์เล็กทีละไฟล์: แอป Userscripts ส่งไฟล์ใหญ่ผ่านข้อความไม่ไหว · พลาดลองใหม่อีก 2 ครั้ง
@@ -208,11 +243,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
   // ไฟล์หลุมเป็น base64: ตัวจัดการสคริปต์บางตัวส่งไฟล์ไบนารีมาผิดรูป แต่ส่งข้อความได้ทุกตัว
   const unpack = t => new Blob([Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0))]);
+  // </web>
   const notes = () => {
     const job = ++mapJob, say = t => { if (job === mapJob) { mapNote = t; draw(); } };
     return [job, say, t => { say(t); setTimeout(() => { if (mapNote === t) say(""); }, 8000); }]; // ข้อความชั่วคราว ไม่บังผลของแผนที่
   };
   // แผนที่จากเว็บ: โหลดสารบัญก่อน แล้วโหลดพื้นเฉพาะหลุมที่เล่น
+  // <web>
   async function webMap() {
     const [job, say, fail] = notes();
     say("กำลังโหลดแผนที่");
@@ -220,10 +257,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       const m = JSON.parse(await download("index.json?" + Date.now().toString(36), "text"));
       if (job !== mapJob) return;
       cfg.noMap = false; save();
-      useMap({ holes: m.holes, load: async e => PGMap.load(unpack(await download(`holes/${m.holes.indexOf(e)}.txt?${m.tag}`, "text"))) }, m.pairs);
+      useMap({ rev: 2, holes: m.holes, load: async e => PGMap.load(unpack(await download(`holes/${m.holes.indexOf(e)}.txt?${m.tag}`, "text"))) }, m.pairs);
       draw();
     } catch (e) { fail("โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); }
   }
+  // </web>
   async function pickMap(file) {
     const [job, say, fail] = notes();
     say("กำลังเปิดแผนที่");
@@ -269,12 +307,16 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (C.find) return [C.name + " · รอช็อตถัดไปเพื่อหาตำแหน่งลูก", false];
     if (C.lost || !under()) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
     const far = !!S.over;
-    if (!far && !S.R) return [C.name, false];
+    let name = C.name + (course.old ? " · แผนที่เก่า เลือกไฟล์ใหม่" : "");
+    // <zone>
+    if (C.hole.zones) name += " · คิดลมพิเศษแล้ว";
+    // </zone>
+    if (!far && !S.R) return [name, course.old];
     const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, cfg.auto, man.roll]);
     if (k !== landKey) { landKey = k; landed = PGCourse.land(cfg.auto && S.Z ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
     const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
-    if (far) return [`${C.name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
-    return L.short ? [`${C.name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${C.name} · ตก${on}`, risky];
+    if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
+    return L.short ? [`${name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
   }
   let aimAt = null;
   const n1 = v => String(Math.round(v * 10) / 10);
@@ -291,12 +333,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       if (G.hgt !== null) view.r.push("สูง " + G.hgt.toFixed(2) + "m");
       if (G.ws !== null && !putt()) view.r.push("ลม " + n1(G.ws) + "m" + (wind === null ? "" : " " + (Math.round(wind) % 360 + 360) % 360 + "°"));
       if (G.club) view.r.push("ไม้ " + G.club + (G.scale ? " " + G.scale + "y" : ""));
+      if (wet) view.r.push("ฝนตก");
       if (!putt()) {
         if (G.spin !== null) view.r.push("Spin " + n1(G.spin));
         if (G.curve !== null) view.r.push("Curve " + n1(G.curve));
         if (G.shot !== null) view.r.push(SHOT[G.shot]);
         if (G.ps) view.r.push(G.ps + " PS");
-        if (G.pwr !== null) view.r.push("Power " + G.pwr);
+        if (knowPwr() && E.CLUBS.some(c => c.type && c.name === G.club)) view.r.push("Power " + man.pwr);
         if (G.rng !== null) view.r.push("ระยะไม้ " + n1(G.rng) + "y");
       }
       if (R) view.r.push("แรง " + (R.pct * 100).toFixed(1) + "%");
@@ -307,7 +350,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
     [view.q, view.qb] = rollLine(S); view.auto2 = !!cfg.auto; view.offer = G.turn && offer !== null && offer !== man.roll ? offer : null;
-    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim;
+    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.wet = wet;
     const s = JSON.stringify(view);
     if (s === drawn) return;
     drawn = s;
@@ -319,6 +362,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
     if (view.offer !== null) { const b = Object.assign(document.createElement("button"), { textContent: `ช็อตที่แล้วตีตามที่บอก? ปรับกลิ้งเป็น ${view.offer}%` }); b.dataset.a = "learn"; $(".c").style.display = "flex"; $(".c").append(b); }
     $('[data-a="auto"]').textContent = view.auto2 ? "เผื่อกลิ้ง: เปิด" : "เผื่อกลิ้ง: ปิด";
+    $('[data-a="rain"]').textContent = "ฝนตก: " + (view.wet ? "ใช่" : "ไม่");
     $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
     $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
     $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
@@ -332,12 +376,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
-    if (G.turn) { windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
+    if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
     learn(); draw();
   }
   function step(k, d) {
     const [, , size, lo, hi] = F.find(f => f[0] === k);
     if (k === "ground" || k === "brk") { man[k] = k === "ground" ? ground() : brk(); own[k] = true; }
+    if (k === "pwr") cfg.mine = true;
     if (k === "rng") man.ring = Math.round((man.ring + d) * 10) / 10;
     else man[k] = Math.min(hi, Math.max(lo, Math.round((man[k] + d * size) * 10) / 10));
     save(); draw();
@@ -384,6 +429,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
     else if (b.dataset.a === "auto") { cfg.auto = !cfg.auto; save(); draw(); }
+    else if (b.dataset.a === "rain") { setWet(!wet); draw(); }
     else if (b.dataset.a === "learn") { // ใช้ค่ากลางของผลจริง 8 ช็อตล่าสุด
       cfg.learn = [...(cfg.learn || []), offer].slice(-8); man.roll = Math.round(mid(cfg.learn) / 10) * 10; offer = null; save(); draw();
     }

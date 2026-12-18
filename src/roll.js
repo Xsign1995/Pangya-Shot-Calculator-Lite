@@ -2,7 +2,7 @@
    สูตรเด้งและกลิ้งแปลงจาก terrain.py ของโปรแกรม PC (_ground_sim_py, _fold, _cup_sim, _cup_lip, _cup_mouth) ซึ่งทำตามโค้ดเกม
    ชื่อตัวแปรและลำดับขั้นตรงกับต้นฉบับเพื่อให้ไล่แก้ตามกันได้ง่าย · ตรวจด้วย tools/test_roll.html
    ช่วงในเครื่องหมาย cup = ขอบหลุมและการลงหลุม · build.py ตัดออกจากบุ๊กมาร์กเพราะลิงก์ยาวเกิน (จุดหยุดบนพื้นเท่าเดิม)
-   ไม่จำลอง: สปินช็อต (กดลูกศรค้าง), พื้นเปียกฝน, ต้นไม้/สิ่งกีดขวาง, พื้น vector/booster */
+   ไม่จำลอง: สปินช็อต (กดลูกศรค้าง), ต้นไม้/สิ่งกีดขวาง, พื้น vector/booster · พื้นเปียกฝนคิดที่ PGMap (hole.rain) */
 const PGRoll = (() => {
   const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
   const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
@@ -122,10 +122,10 @@ const PGRoll = (() => {
     return null;
   }
   // </cup>
-  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก) }
+  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก) }
      คืน { at, kind, end: "hole" | "stop" | "hazard" | "none", steps, bounces } */
   function sim(H, pos, vel, o) {
-    const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
+    const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, gust = o.gust, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
     let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, S = null, steps = 0, bounces = 0;
     const done = (end, k) => {
       if (end === "stop") { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
@@ -198,10 +198,10 @@ const PGRoll = (() => {
       }
       steps++;
       if (!rolling) {
-        const sp = len(vx, vy, vz);
-        vx += (wind[0] * WF - sp * vx * DRAG) / MASS * DT;
-        vy += ((wind[1] * WF + d * u - sp * vy * DRAG) / MASS - G) * DT;
-        vz += (wind[2] * WF - sp * vz * DRAG) / MASS * DT;
+        const sp = len(vx, vy, vz), w = gust && gust(x, y, z) || wind;
+        vx += (w[0] * WF - sp * vx * DRAG) / MASS * DT;
+        vy += ((w[1] * WF + d * u - sp * vy * DRAG) / MASS - G) * DT;
+        vz += (w[2] * WF - sp * vz * DRAG) / MASS * DT;
         u -= 0.002;
         if (S && S[1] >= WALL && into(S)) { // เด้งเตี้ยจนแนบพื้น = เริ่มกลิ้ง
           const i = vx * S[0] + vy * S[1] + vz * S[2];
@@ -302,6 +302,9 @@ const PGRoll = (() => {
     const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
     const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
     const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
+    // <zone>
+    o.gust = H.gust(hyp(L.wind[0], L.wind[2]));
+    // </zone>
     let from = end, g = null;
     for (let i = 1; i < n && !g; i++) { // แตะพื้นก่อนถึงจุดที่คำนวณ (เกณฑ์เดียวกับ PGCourse.land)
       const h = H.sweep(P[i - 1], P[i], 0);

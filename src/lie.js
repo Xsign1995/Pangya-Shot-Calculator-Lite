@@ -146,7 +146,8 @@ const PGLie = (() => {
     {
       const G = glyphs(st, th), at = G.findIndex(b => b.m[0][1] === "%" && b.m[0][0] < 0.28);
       if (at < 1 || G[at].x1 > COLS - 3) return null;
-      const sure = b => b.m[0][1] !== "%" && b.m[0][0] < 0.34 && b.m[1][0] - b.m[0][0] > 0.04 && !(b.m[0][1] === "5" && b.m.some(x => "689".includes(x[1]) && x[0] - b.m[0][0] < 0.12)), near = (p, q) => q.x0 - p.x1 < ROWS / 8;
+      // 5 ต้องชัดกว่าตัวอื่น: 9 กับ 6 ที่รูโดนตัวถัดไปทับดูเหมือน 5 (90% เคยอ่านเป็น 50%)
+      const sure = b => b.m[0][1] !== "%" && b.m[0][0] < (b.m[0][1] === "5" ? 0.26 : 0.34) && b.m[1][0] - b.m[0][0] > 0.04 && !(b.m[0][1] === "5" && b.m.some(x => "689".includes(x[1]) && x[0] - b.m[0][0] < 0.12)), near = (p, q) => q.x0 - p.x1 < ROWS / 8;
       const u = G[at - 1], t = G[at - 2];
       if (!sure(u) || !near(u, G[at]) || u.x0 < 3) return null;
       if (t && near(t, u)) {

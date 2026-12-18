@@ -10,19 +10,17 @@ const PGMap = (() => {
     const head = JSON.parse(await blob.slice(8, at).text()), last = head.holes[head.holes.length - 1];
     if (head.format !== 1) throw Error("ไฟล์แผนที่คนละรุ่น");
     if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
-    return { holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
+    return { rev: head.rev, holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
   }
   // คลาย gzip ด้วยเบราว์เซอร์ก่อน · เบราว์เซอร์เก่าหรือคลายไม่ได้ ใช้โค้ดข้างล่าง
   async function unzip(part) {
     try { return await new Response(part.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); } catch (e) { return inflate(new Uint8Array(await part.arrayBuffer())); }
   }
   function inflate(b) {
-    if (b[0] !== 31 || b[1] !== 139 || b.length < 18) throw Error("ไฟล์แผนที่ไม่ถูกต้อง");
-    const end = b.length - 8, size = new DataView(b.buffer, b.byteOffset).getUint32(end + 4, true), flag = b[3], o = new Uint8Array(size);
+    if (b[0] !== 31 || b[1] !== 139 || b[3] || b.length < 18) // ไฟล์ของโปรแกรมไม่มีส่วนหัวเสริม
+      throw Error("ไฟล์แผนที่ไม่ถูกต้อง");
+    const end = b.length - 8, size = new DataView(b.buffer, b.byteOffset).getUint32(end + 4, true), o = new Uint8Array(size);
     let p = 10, n = 0, hold = 0, have = 0;
-    if (flag & 4) p += 2 + b[p] + b[p + 1] * 256;
-    for (const f of [8, 16]) if (flag & f) while (b[p++]);
-    if (flag & 2) p += 2;
     const bits = k => { while (have < k) { if (p >= end) throw Error("ไฟล์แผนที่ไม่ครบ"); hold |= b[p++] << have; have += 8; } const v = hold & (1 << k) - 1; hold >>>= k; have -= k; return v; };
     const tree = len => { // รหัส Huffman แบบเรียงตามความยาว
       const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(len.length);
@@ -106,6 +104,34 @@ const PGMap = (() => {
       }
       return out.sort((p, q) => q.y - p.y);
     };
+    // ฝนตก: พื้นเปียกเด้งน้อยลง ฝืดขึ้น และ % พื้นลดลง (ตารางของเกม อยู่ในไฟล์แผนที่) · ไฟล์รุ่นเก่าไม่มี = เหมือนพื้นแห้ง
+    const dry = m.kinds;
+    m.rain = on => { m.kinds = on ? dry.map(([k, r, b, lo, hi, B = 1, R = 1, d = 0]) => [k, r * R, b * B, lo + d, hi + d]) : dry; };
+    // <zone>
+    // โซนลมพิเศษ (สูตรเดียวกับ pgengine.py: _zone_wind, wind_at): ลูกอยู่ในกล่องใช้ลมของกล่องแทนลมหลุม ซ้อนกันเฉลี่ยตามระยะจากกลางกล่อง
+    // คืน f(x, y, z) → ลม [x, y, z] ในแกนแผนที่ หรือ null = อยู่นอกกล่อง · ไม่มีโซน = null
+    m.gust = speed => {
+      if (!m.zones) return null;
+      const Z = m.zones.map(z => {
+        const v = z[7], n = z[6] === "*" ? speed * v : z[6] === "-" ? Math.max(0, speed - v) : z[6] === "=" ? v : speed + v, a = z[8] * Math.PI / 180, p = z[9] * Math.PI / 180, r = Math.cos(p) * n;
+        return { z, w: [-Math.sin(a) * r, Math.sin(p) * n, Math.cos(a) * r] };
+      });
+      const has = (z, x, y, w) => z[0] <= x && x <= z[3] && z[1] <= y && y <= z[4] && z[2] <= w && w <= z[5];
+      const near = (z, x, y, w) => 1 - 2 * Math.hypot((z[0] + z[3]) / 2 - x, (z[1] + z[4]) / 2 - y, (z[2] + z[5]) / 2 - w) / Math.hypot(z[3] - z[0], z[4] - z[1], z[5] - z[2]);
+      return (x, y, w) => {
+        const a = Z.find(a => has(a.z, x, y, w)), b = a && Z[a.z[10]];
+        if (!a) return null;
+        if (!b || !has(b.z, x, y, w)) return a.w;
+        const s = near(a.z, x, y, w), t = near(b.z, x, y, w);
+        return s + t ? a.w.map((v, i) => (v * s + b.w[i] * t) / (s + t)) : a.w;
+      };
+    };
+    // ลมโซนในแกนของ PGEngine (ขวา, สูง, ไปตามแนว phi) สำหรับลูกที่ยิงจาก ball
+    m.flow = (ball, phi, speed) => {
+      const f = m.gust(speed), c = Math.cos(phi * Math.PI / 180), s = Math.sin(phi * Math.PI / 180);
+      return f && ((x, y, z) => { const w = f(ball[0] + z * c - x * s, ball[1] + y, ball[2] - z * s - x * c); return w && [-w[0] * s - w[2] * c, w[1], w[0] * c - w[2] * s]; });
+    };
+    // </zone>
     // เขตของหลุม: outline = เขตเล่น, ib = เขต OB ย่อย · น้ำ = กล่องน้ำ ทะเล และแม่น้ำ (พื้นต่ำกว่าระดับน้ำ)
     const inside = (p, x, z) => {
       let r = false;

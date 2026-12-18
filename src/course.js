@@ -39,8 +39,8 @@ const PGCourse = (() => {
   // ติดตามหลุมที่เล่น · state: { name, hole, ball, pin, phi } หรือ { options } หรือ { lost } หรือ { error } หรือ null = ยังไม่รู้หลุม
   // lost + find = เปิดแผงกลางหลุม รู้หลุมจากชื่อบนจอแล้ว แต่ต้องเห็นสองช็อตจึงรู้ธงกับทิศ
   function track(map, idx, changed) {
-    const me = { state: null, update, choose };
-    let key = "", cur = null, seq = 0;
+    const me = { state: null, update, choose, rain: v => { wet = v; if (cur && cur.hole) cur.hole.rain(v); } };
+    let key = "", cur = null, seq = 0, wet = false;
     function update(q) { // { dist, hgt, wind, ws, course, no, lie: ที่หน้าปัดอ่านได้ หรือ null }
       const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie, !!q.putt].join();
       if (k === key) return;
@@ -67,8 +67,9 @@ const PGCourse = (() => {
       if (cur.find) search(q); else place(q);
       if (q.putt && q.lie && cur.hole && !me.state.ball) me.state.spots = guess(q);
     }
+    const gusty = () => !!cur.hole && !!cur.hole.zones; // หลุมมีโซนลม แต่ไม่รู้ตำแหน่งลูก = แผงต้องเตือน
     function choose(i) { const s = me.state; if (s && s.error) { key = ""; me.state = null; } else if (s && s.options) start(s.options[i].g, s.q, s.page); }
-    const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; done(); }, e => { if (n === seq) { cur = null; me.state = { error: String(e && e.message || e).slice(0, 80), name: c.name }; changed(); } });
+    const loaded = (i, c, n, done) => map.load(map.holes[i]).then(h => { c.hole = h; h.rain(wet); done(); }, e => { if (n === seq) { cur = null; me.state = { error: String(e && e.message || e).slice(0, 80), name: c.name }; changed(); } });
     function open(i, page) {
       const pins = [], n = ++seq;
       for (const m of idx) if (m[0] === i && !pins.some(p => p.every((v, a) => Math.abs(v - m[4][a]) < 0.05))) pins.push(m[4]);
@@ -80,7 +81,7 @@ const PGCourse = (() => {
     // ช็อตเดียวผิดได้ราว 1 ใน 10 จึงใช้เมื่อสองช็อตเหลือคำตอบเดียวกัน
     function search(q) {
       seq++;
-      me.state = { name: cur.name, lost: true, find: true };
+      me.state = { name: cur.name, lost: true, find: true, gusty: gusty() };
       if (!cur.hole || !usable(q) || !q.lie) return;
       const H = cur.hole, d = q.dist * Y, shot = [q.dist, q.hgt].join(), got = [];
       cur.pins.forEach((p, i) => {
@@ -123,7 +124,7 @@ const PGCourse = (() => {
     }
     function place(q) {
       seq++;
-      me.state = { name: cur.name, lost: true };
+      me.state = { name: cur.name, lost: true, gusty: gusty() };
       if (cur.north === null || !cur.hole || !usable(q)) return;
       const phi = cur.north - q.wind, d = q.dist * Y, x = cur.pin[0] - d * Math.cos(phi * RAD), z = cur.pin[2] + d * Math.sin(phi * RAD), y = cur.pin[1] - q.hgt * M;
       // ความสูงพื้นต้องตรงกับที่เกมแสดง ไม่งั้นตำแหน่งผิด · เผื่อพื้นชันกับทศนิยมของทิศ
