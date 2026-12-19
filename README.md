@@ -21,4 +21,4 @@
 - แก้สูตรหรือไฟล์ใน `src/` แล้วรัน `python build.py` เพื่อสร้างบุ๊กมาร์กและ `pangya-lite.user.js` ใหม่ (เพิ่ม `VERSION` และแก้วันที่ `UPDATED` ด้วย · ต้องมี Node.js หรือไฟล์ esbuild ที่ชี้ด้วยตัวแปร `ESBUILD` ไว้ย่อบุ๊กมาร์ก)
 - ทดสอบแผง: `python -m http.server` เปิด `tests/game.html` แล้วเรียก `runTests()` ใน console
 
-สูตรดัดแปลงจาก `smart_calculator.js` ใน [SuperSS-Dev](https://github.com/Acrisio-Filho/SuperSS-Dev) ของ Acrisio Fragoso Vieira Filho (MIT License ข้อความเต็มอยู่ในหน้าเว็บ)
+สูตรย่อขนาดจาก Pangya Shot Calculator เวอร์ชัน PC · ลูกลอยดัดแปลงจาก `smart_calculator.js` ใน [SuperSS-Dev](https://github.com/Acrisio-Filho/SuperSS-Dev) ของ Acrisio Fragoso Vieira Filho (MIT License ข้อความเต็มอยู่ในหน้าเว็บ) แล้วปรับและตรวจเทียบกับเกม PangyaXlab · พัตต์ เด้ง กลิ้ง และลงหลุมทำตามเกม PangyaXlab
