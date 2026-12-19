@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.10.0
+// @version      2.11.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -15,7 +15,7 @@
 // ==/UserScript==
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
-(() => {
+(function PGLite() {
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -69,6 +69,7 @@ curve -= (o.slopeX * Math.cos(o.aim) + o.slopeZ * Math.sin(o.aim)) * (isSpike ? 
 pwr *= Math.abs(curve) * 0.1 + 1;
 const ay = Math.sin(pitch) * pwr, az = Math.cos(pitch) * pwr;
 let vx = -Math.sin(yaw) * az, vy = ay, vz = Math.cos(yaw) * az;
+const launch = [vx, vy, vz];
 const rotC = curve * o.pct;
 let rotS = td4 ? clubRotation(o.ex, o.pwr, o.ps) * o.pct * o.pct : 0;
 let px = 0, py = 0, pz = 0, count = 0, apex = -1, spikeInit = -1, spikeMed = -1, cobraInit = -1;
@@ -79,7 +80,7 @@ const L = Math.sqrt(vx * vx + vy * vy + vz * vz), k = L ? 1 / L : 0;
 vx *= k; vy *= k; vz *= k;
 };
 const mul = k => { vx *= k; vy *= k; vz *= k; };
-let n = 0, final = null;
+let n = 0, final = null, low = 0;
 for (;;) {
 const back = [px, py, pz, vx, vy, vz, count, apex];
 if (!(isSpike && apex >= 0 && apex + 60 > count)) {
@@ -127,7 +128,7 @@ mul(ps * 7); rotS = spin;
 if (vy < 0 && apex < 0) apex = count;
 count++;
 if (final !== null) break;
-if (o.trace && n % 3 === 0) path.push([px, py, pz]);
+if (o.trace && n % 3 === 0) { path.push([px, py, pz]); if (isCobra && cobraInit < 0) low = path.length; }
 const more = (py > targetY || apex === -1) && n < 3000;
 n++;
 if (!more) {
@@ -137,8 +138,8 @@ final = STEP * (dy !== 0 ? Math.abs((targetY - back[1]) / dy) : 1);
 }
 }
 if (o.trace) path.push([px, py, pz]);
-st.x = px; st.z = pz; st.path = path;
-st.land = { vel: [vx, vy, vz], rotS, spin, lift: rsk, wind: [o.windX, 0, o.windZ] };
+st.x = px; st.z = pz; st.path = path; st.low = low;
+st.land = { vel: [vx, vy, vz], rotS, spin, lift: rsk, wind: [o.windX, 0, o.windZ], pf, launch };
 const miss = distScale - pz;
 return Math.abs(miss) <= 0.05 ? 0 : miss;
 }
@@ -234,7 +235,7 @@ r.o.trace = true;
 simulate(r.st, r.o, r.targetY, r.distScale);
 return {
 ok: true, pct: r.power, range: r.range, yards: r.range * r.power, pb: yardsSide / YARDS_TO_PB, desvio: r.desvio,
-side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI, land: r.st.land,
+side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI, land: r.st.land, low: r.st.low,
 path: r.st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2])
 };
 }
@@ -379,13 +380,15 @@ if (n !== size) throw Error("ไฟล์แผนที่ไม่ครบ");
 return o.buffer;
 }
 async function load(part) {
-const buf = await unzip(part);
+return parse(await unzip(part));
+}
+function parse(buf) {
 const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
 const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
 for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
 const tri = new Float32Array(9 * nt);
 for (let i = 0, s = 0; i < 3 * nt; i++) { s += d[3 * nv + i]; tri.set(xyz.subarray(s * 3, s * 3 + 3), i * 3); }
-return grid({ ...meta, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
+return grid({ ...meta, buf, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
 }
 function grid(m) {
 const t = m.tri, N = m.nt, lo = [1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0];
@@ -457,6 +460,11 @@ if (!s) return "outOfBounds";
 if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
 return m.out(x, z) ? "outOfBounds" : s.kind[0];
 };
+m.safe = (x, z) => {
+const g = m.under(x, z, 1 / 0);
+if (!g || /^(water|outOfBounds|hazard|none)$/.test(m.kinds[m.kind[g.t]][0]) || wet.some(([p, y]) => g.y < y && inside(p, x, z)) || m.out(x, z)) return null;
+return g.y;
+};
 let pl = null, two = null, wall = null;
 const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
 function planes() {
@@ -516,7 +524,7 @@ return best;
 };
 return m;
 }
-return { open, load, inflate };
+return { open, load, parse, inflate };
 })();
 const un85 = (s, pad) => {
 const o = new Uint8Array(s.length / 5 * 4), d = new DataView(o.buffer);
@@ -528,6 +536,582 @@ const b = PGMap.inflate(un85("23gK0((((((al-<KV/ALY2o-Tdz0L^Y=8`.-.nbV(>M4|7|Lo`
 return [..."0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678915"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
 })();
 
+const PGRoll = (() => {
+const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
+const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
+const WALL = 0.5, PLUG = Math.cos(0.3490658476948738), FOLLOW = Math.sin(1.0471975511965976), TAN60 = Math.tan(1.0471975511965976);
+const LATE = 1500, MAX = 3000;
+const lost = k => /^(water|outOfBounds|hazard|none)$/.test(k), hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a, b, c) => Math.sqrt(a * a + b * b + c * c), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function fold(H, h, n) {
+const eps = 1e-6, r = h.normal, i = h.point, wn = (e, t) => { const k = dot(e, t) - eps; return e.map((v, j) => v - t[j] * k); };
+const a = wn(n.map((v, j) => v - i[j]), r), o = i.map((v, j) => v + a[j]), s = H.sweep(i, o, R);
+if (!s) return [o, null];
+const c = s.normal, l = 1 - s.t;
+let u = wn(a.map(v => v * l), c);
+if (dot(u, r) < 0) {
+const e = [r[1] * c[2] - r[2] * c[1], r[2] * c[0] - r[0] * c[2], r[0] * c[1] - r[1] * c[0]], tt = dot(e, e), k = tt > 1e-12 ? dot(u, e) / tt : 0;
+u = e.map((v, j) => v * k + (r[j] + c[j]) * eps);
+}
+const d = s.point.map((v, j) => v + u[j]), s2 = H.sweep(s.point, d, R);
+return [s2 ? s2.point : d, s];
+}
+const CUP = 3 * R, HOP = 12, LIP = [0.8, 1.5], DECEL = 24, KEEP = 0.6, SWEEP = 1.25 * Math.PI;
+function segPt(x0, z0, x1, z1, p) {
+const ex = x1 - x0, ez = z1 - z0, L2 = ex * ex + ez * ez, u = L2 > 0 ? clamp(((p[0] - x0) * ex + (p[2] - z0) * ez) / L2, 0, 1) : 0;
+return hyp(x0 + ex * u - p[0], z0 + ez * u - p[2]);
+}
+function lipOut(p0, v0, cup, a) {
+const [bMin, k] = LIP, tx = v0[0], tz = v0[2], L = hyp(tx, tz), u = p0[0] - cup[0], d = p0[2] - cup[2];
+if (L < 1e-9 || hyp(u, d) <= a) return null;
+const f = u * tz - d * tx, p = Math.abs(f) / L;
+if (p < bMin * a || p >= a || L <= k * 2 * Math.sqrt(a * a - p * p) / Math.sqrt(2 * R / G)) return null;
+const m = f > 0 ? 1 : -1, h = tx / L, g = tz / L, w0 = Math.max(0, -(h * u + g * d) - Math.sqrt(a * a - p * p)), v = w0 / L, y = Math.atan2(d + g * w0, u + h * w0), b = L * p / a;
+if (b < 1e-6) return null;
+let x = KEEP * b, S = (b * b - x * x) / (2 * DECEL);
+if (S > SWEEP * a) { S = SWEEP * a; x = Math.sqrt(b * b - 2 * DECEL * S); }
+const w = v + (b - x) / DECEL, E = Math.max(1, Math.ceil(w / DT)), O = y + m * S / a, ee = -m * Math.sin(O), kk = m * Math.cos(O), A = x * (E * DT - w), j = a + 0.001;
+return [[cup[0] + Math.cos(O) * j + ee * A, cup[1], cup[2] + Math.sin(O) * j + kk * A], [ee * x, 0, kk * x]];
+}
+function mouthAt(p0, p1, cup, r) {
+const c = p1[0] - p0[0], l = p1[1] - p0[1], u = p1[2] - p0[2], d = cup[0] - p0[0], f = cup[1] - 6 * R - (p0[1] + R), p = cup[2] - p0[2];
+const m = l, h = c * c + l * l + u * u, g = f, q = c * d + l * f + u * p, v = h - m * m;
+let b = v, S = v, y, x;
+if (v < 1e-5) { y = 0; b = 1; x = q; S = h; }
+else { y = m * q - h * g; x = q - m * g; if (y < 0) { y = 0; x = q; S = h; } }
+if (x < 0) { x = 0; y = Math.max(-g, 0); b = 1; } else if (x > S) { x = S; y = Math.max(m - g, 0); b = 1; }
+const C = Math.abs(y) < 1e-5 ? 0 : y / b, w = Math.abs(x) < 1e-5 || S === 0 ? 0 : x / S;
+return len(d - w * c, f + C - w * l, p - w * u) < r - R ? w : null;
+}
+function cupSim(pos, vel, cup, r, rolled, bound) {
+const [cx, cy, cz] = cup, s = R, c = r - s, l = cy - 6 * s;
+let [mx, my, mz] = pos, [hx, hy, hz] = vel, S = !rolled, C = 0, clearShot = false, clearAb = false, clearSpin = false;
+my += s;
+const unit = (a, b, d) => { const n = len(a, b, d); return n < 1e-9 ? [0, 1, 0] : [a / n, b / n, d / n]; };
+const toward = () => { const n = hyp(cx - mx, cz - mz); return n < 1e-9 ? [0, 0] : [(cx - mx) / n, (cz - mz) / n]; };
+const out = landed => ({ p: [mx, my - s, mz], v: [hx, hy, hz], landed, shot: clearShot, ab: clearAb, spin: clearSpin });
+for (let e = 0; e < 400; e++) {
+const t = hyp(mx - cx, mz - cz);
+C = t < r ? C + 1 : 0;
+if (C >= 100 || t < r && my < l + s) return null;
+if (e > 0 && !rolled && (segPt(mx, mz, mx + hx * DT, mz + hz * DT, cup) >= r + s || my + hy * DT > cy + s + 0.01)) return out(false);
+hy -= G * DT;
+const w = my - s - l, T = w + hy * DT, E = w * T < 0 && hy < 0, D = E && Math.abs(w) >= 1e-5 ? w / (w - T) : 1;
+const ox = hx * DT * D, oy = hy * DT * D, oz = hz * DT * D, i0 = my - s - cy, i1 = i0 + oy;
+let k = 1;
+if (!(i0 < 0 || i1 >= 0)) { k = i0 / (i0 - i1); if (hyp(mx + ox * k - cx, mz + oz * k - cz) < r) k = 1; }
+const ax = mx + ox, ay = my + oy, az = mz + oz, j = hyp(ax - cx, az - cz) - c;
+let te = false;
+if (!S || t <= c) {
+if (j < 0) { mx = ax; my = ay; mz = az; if (E) return null; }
+else {
+const qx = mx - cx, qz = mz - cz, oo = ox * ox + oz * oz, ss = qx * ox + qz * oz, cc = qx * qx + qz * qz, ll = ss * ss - (cc - c * c) * oo;
+let e2 = 1;
+if (!(oo < 1e-12 || ll < 0)) { const uu = Math.sqrt(ll); e2 = cc === c * c ? 0 : cc < c * c ? Math.min(1, (uu - ss) / oo) : (-ss - uu) / oo; }
+if (k > e2) { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
+else if (e2 >= 1) { mx = ax; my = ay; mz = az; }
+else {
+mx += ox * e2; my += oy * e2; mz += oz * e2;
+const [tx, tz] = toward(), n = len(hx, hy, hz) * 0.3;
+hx = tx * n; hy = 0; hz = tz * n; clearShot = clearAb = true;
+}
+}
+} else if (j <= s) {
+mx = ax; my = ay; mz = az;
+const e3 = cy + Math.sqrt(Math.max(0, s * s - (s - j) ** 2));
+if (j > 0 && my < e3) {
+const n0 = hyp(mx - cx, mz - cz) || 1, ux = (mx - cx) / n0, uz = (mz - cz) / n0, [ix, iy, iz] = unit(mx - (cx + ux * r), my - cy, mz - (cz + uz * r));
+my = e3;
+const a = 1.3 * Math.abs(hx * ix + hy * iy + hz * iz);
+hx += a * ix; hy += a * iy; hz += a * iz;
+clearSpin = clearShot = clearAb = true; S = false;
+continue;
+}
+} else { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
+S = false;
+if (te) return out(true);
+const ne = hyp(mx - cx, mz - cz);
+if (ne > c) {
+const [tx, tz] = toward();
+if (rolled) { mx = cx - tx * c; mz = cz - tz * c; const n = len(hx, hy, hz) * 0.3; hx = tx * n; hy = 0; hz = tz * n; }
+else if (my < cy) {
+if (D < 1) return null;
+mx = cx - tx * c; mz = cz - tz * c; hx *= -0.3; hy *= 0.3; hz *= -0.3; clearShot = clearAb = true;
+} else if (my < cy + s && ne <= r) {
+const e4 = cy + Math.sqrt(Math.max(0, s * s - (r - ne) ** 2));
+if (my < e4) {
+const q = len(hx, hy, hz) * 0.3, n = unit(hx, hy, hz), i = unit(n[0] + tx, n[1], n[2] + tz), a2 = unit(i[0] + tx, i[1], i[2] + tz), s2 = unit(a2[0], -n[1], a2[2]);
+my = e4; hx = s2[0] * q; hy = s2[1] * q; hz = s2[2] * q; clearShot = clearAb = true;
+}
+} else if (my < cy + s) { my = cy + s; hy = -hy * bound; clearShot = true; }
+}
+}
+return null;
+}
+function sim(H, pos, vel, o) {
+const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, gust = o.gust, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
+let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, S = null, steps = 0, bounces = 0, ab = o.ab || null, spun = false, last = 0, near = 1 / 0, pass = 0, qx = x, qz = z;
+const done = (end, k) => {
+if (end === "stop") { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
+return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces, near: [near, pass], last, spun };
+};
+const burn = () => { const e = l * -40 / ab[0]; vx = ab[1] * e; vy = 0; vz = ab[2] * e; ab = null; spun = true; u = Math.min(0, 1.5 * l); steps += 50; };
+const cupBound = () => { const g = H.under(cup[0], cup[2], cup[1] + R); return g ? bound(g.t) : 0.5; };
+function touch(t, n) {
+const k = kind(t), sp = len(vx, vy, vz);
+if (lost(k)) {
+const hs = hyp(vx, vz), ang = sp > 0 ? Math.acos(clamp(-vy / sp, 0, 1)) : 0;
+if (shot !== 1 && shot !== 2 && vy < -10 && hs > 10 && ang < 1.3962633609771729 && (ab && l < 0 || ang > 1.0471975511965976)) {
+const kk = 1 - 0.1 * l;
+vx *= kk; vy = -(0.75 + 0.1 * l) * vy * kk; vz *= kk;
+first = false; S = null; bounces++;
+return null;
+}
+return done("hazard", k);
+}
+const into = -(vx * n[0] + vy * n[1] + vz * n[2]);
+if (first) {
+first = false;
+const flat = n[1] > PLUG;
+if (flat && (shot === 1 || shot === 2 || (k === "bunker" || k === "sand") && sp > 50 && into / sp > Math.cos(Math.PI / 4))) {
+if (!ab) return done("stop");
+burn(); S = null; rolling = rolled = true;
+return null;
+}
+if (!flat && shot === 2) { vx *= 0.5; vy *= 0.5; vz *= 0.5; }
+}
+const b = bound(t), i = -(vx * n[0] + vy * n[1] + vz * n[2]), q = 1 - (1 - b) * (0.3 + l * 0.1);
+vx = (vx + i * n[0]) * q + i * b * n[0]; vy = (vy + i * n[1]) * q + i * b * n[1]; vz = (vz + i * n[2]) * q + i * b * n[2];
+u = Math.min(0, u); S = n; bounces++;
+return null;
+}
+const into = n => vx * n[0] + vy * n[1] + vz * n[2] < 0;
+function afterCup(c) {
+[x, y, z] = c.p; [vx, vy, vz] = c.v;
+if (c.shot) shot = 0;
+if (c.ab) ab = null;
+if (c.spin) u = 0;
+S = null;
+const g = H.under(x, z, y + 1);
+if (g && y < g.y) y = g.y;
+if (c.landed && g) { const n = H.up(g.t); if (into(n)) return touch(g.t, n); }
+rolling = !!g && Math.abs(y - g.y) <= 0.001;
+return null;
+}
+const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
+const g0 = o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+if (g0) {
+y = Math.max(y, g0.y);
+const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
+if (r) return r;
+}
+while (steps < MAX) {
+if (cup) {
+if (rolling || y <= cup[1] + 1) {
+const ex = x - qx, ez = z - qz, L2 = ex * ex + ez * ez;
+if (L2 > 0) {
+const k = clamp(((cup[0] - qx) * ex + (cup[2] - qz) * ez) / L2, 0, 1), dx = qx + ex * k - cup[0], dz = qz + ez * k - cup[2], d = Math.sqrt(dx * dx + dz * dz);
+if (d < near) { near = d; pass = (dx * ez - dz * ex) / Math.sqrt(L2); }
+}
+}
+qx = x; qz = z;
+}
+if (cup && y < cup[1] && hyp(x - cup[0], z - cup[2]) < CUP) {
+const g = H.under(x, z, y + R);
+if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
+}
+if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
+let g = H.under(x, z, y + R);
+if (!g) return done("none", "none");
+if (g.y > y) y = g.y;
+if (y <= g.y + 0.01) {
+if (lost(kind(g.t)) && (rolling || vy <= 0)) return done("hazard", kind(g.t));
+if (steps % 5 === 0) { const k = H.ground(x, z, y + R); if (lost(k)) return done("hazard", k); }
+}
+steps++;
+last = len(vx, vy, vz);
+if (!rolling) {
+const sp = last, w = gust && gust(x, y, z) || wind;
+vx += (w[0] * WF - sp * vx * DRAG) / MASS * DT;
+vy += ((w[1] * WF + d * u - sp * vy * DRAG) / MASS - G) * DT;
+vz += (w[2] * WF - sp * vz * DRAG) / MASS * DT;
+u -= 0.002;
+if (S && S[1] >= WALL && into(S)) {
+const i = vx * S[0] + vy * S[1] + vz * S[2];
+vx -= i * S[0]; vy -= i * S[1]; vz -= i * S[2];
+if (y - g.y <= 0.5 * R) y = g.y;
+S = null; rolling = rolled = true;
+if (ab && l > 0) burn();
+} else {
+S = null;
+const to = [x + vx * DT, y + vy * DT, z + vz * DT];
+if (cup && !mouth && !rolled) {
+const m = mouthAt([x, y, z], to, cup, CUP);
+if (m !== null && (shot !== 3 || vy < 0)) {
+mouth = true;
+x += vx * DT * m; y += vy * DT * m; z += vz * DT * m;
+const k = 0.4 * hyp(cup[0] - x, cup[2] - z) / (CUP - R) + 0.1;
+vx *= k; vy = -2 * Math.abs(vy); vz *= k;
+continue;
+}
+}
+if (cup) {
+const s = H.under(to[0], to[2], Math.max(y, to[1]) + R);
+if (s && to[1] <= s.y + 0.01 && segPt(x, z, to[0], to[2], cup) < CUP) { const r = tryCup(rolled); if (r) return r; continue; }
+}
+const h = H.sweep([x, y, z], to, R);
+if (!h) { [x, y, z] = to; continue; }
+let n = h.normal, tc = h.tri, next = null;
+const floor = n[1] >= WALL, y0 = y;
+if (floor) {
+[x, y, z] = to;
+const t2 = H.under(x, z, y0 + R);
+if (t2 && t2.y >= y) { y = t2.y; tc = t2.t; n = H.up(tc); } else [x, y, z] = h.point;
+} else [[x, y, z], next] = fold(H, h, to);
+if (into(n)) { const r = touch(tc, n); if (r) return r; }
+if (next && into(next.normal)) { const r = touch(next.tri, next.normal); if (r) return r; }
+continue;
+}
+}
+g = H.under(x, z, y + R);
+if (!g) return done("none", "none");
+const [nx, ny, nz] = H.up(g.t), vn = clamp(ny, -1, 1), fr = rollc(g.t) * G * vn, sp = len(vx, vy, vz);
+if (cup && sp < fr * DT && hyp(x - cup[0], z - cup[2]) < CUP) return done("hole");
+if (sp < fr * DT) {
+if (!ab || l >= 0) return done("stop");
+burn();
+continue;
+}
+const w = nx * vn, D = ny * vn - 1, j = nz * vn, M = len(w, D, j), pull = M > 0 ? Math.sqrt(Math.max(0, 1 - vn * vn)) * SLOPE * G / M : 0;
+vx += (w * pull - vx / sp * fr) * DT; vy += (D * pull - vy / sp * fr) * DT; vz += (j * pull - vz / sp * fr) * DT;
+const se = [x + vx * DT, y + vy * DT, z + vz * DT];
+if (cup) {
+const dc = segPt(x, z, se[0], se[2], cup);
+if (dc < CUP + R) {
+const s2 = len(vx, vy, vz), a1 = Math.atan2(cup[2] - se[2], cup[0] - se[0]) - Math.atan2(vz, vx);
+if (s2 > HOP && Math.abs(Math.atan2(Math.sin(a1), Math.cos(a1))) < Math.PI / 3) {
+vy = s2 * 0.15; rolling = false; u = 0;
+x += vx * DT; y += vy * DT; z += vz * DT;
+continue;
+}
+if (dc < CUP) {
+const q = lipped ? null : lipOut([x, y, z], [vx, vy, vz], cup, CUP);
+if (q) { lipped = true; [[x, y, z], [vx, vy, vz]] = q; continue; }
+const r = tryCup(true);
+if (r) return r;
+continue;
+}
+}
+}
+const h = H.steep(x, z, se[0], se[2]) ? H.sweep([x, y, z], se, R) : null, wall = h && h.normal[1] < WALL ? h : null;
+if (wall && into(wall.normal)) {
+rolling = false; u = 0; [x, y, z] = wall.point;
+const r = touch(wall.tri, wall.normal);
+if (r) return r;
+continue;
+}
+const px = x, py = y, pz = z;
+[x, y, z] = wall ? wall.point : se;
+const pe = hyp(x - px, z - pz), t3 = H.under(x, z, Math.max(y, py) + pe * TAN60 + R);
+if (t3 && y <= t3.y + 0.5 * R) {
+const dy = t3.y - py, L3 = len(x - px, dy, z - pz);
+if (pe > 1e-9 && L3 > 0 && Math.abs(dy) / L3 < FOLLOW) vy = hyp(vx, vz) / pe * dy;
+y = t3.y;
+} else { rolling = false; u = 0; }
+}
+return done("stop");
+}
+function drop(H, T, vel, o) {
+const at = k => T.map((v, i) => v + (i === 1 ? 0.01 : 0) + vel[i] * DT * k), h = H.sweep(at(-1), at(0.5), R);
+return sim(H, h ? h.point : T, vel, h ? { ...o, tri: h.tri } : o);
+}
+const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
+const gone = lost;
+function run(S, Q, phi, shot, cup) {
+const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
+const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
+const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
+o.gust = H.gust(hyp(L.wind[0], L.wind[2]));
+let from = end, g = null;
+for (let i = 1; i < n && !g; i++) {
+const h = H.sweep(P[i - 1], P[i], 0);
+if (!h || flat(h.point, b) < 3 * Y || shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
+if (flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
+const k = Math.max(0, Math.min(i - 2, n - 4)), a = P[k + 1];
+from = h.point;
+if (o.rotS) o.rotS += (shot > 1 ? 1 : 0.5 - L.spin * 0.1) * DT * (3 * (n - 1 - i) + 1);
+g = sim(H, from, P[k + 2].map((v, j) => (v - a[j]) / (3 * DT)), o);
+}
+g = g || drop(H, end, turn(L.vel), o);
+return { from, rest: g.at, kind: g.kind, hole: g.end === "hole" };
+}
+function local(S, p) {
+const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), dx = p[0] - S.pin[0], dz = p[2] - S.pin[2];
+return { far: (dx * c - dz * s) / Y, right: (-dx * s - dz * c) / Y };
+}
+function rest(S, R, shot) {
+const q = run(S, R, S.phi, shot), f = local(S, q.from), end = local(S, q.rest);
+return { end, kind: q.kind, hole: run(S, R, S.phi, shot, S.pin).hole, roll: Math.hypot(end.far - f.far, end.right - f.right) };
+}
+function green(S) {
+const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), D = Math.hypot(S.pin[0] - S.ball[0], S.pin[2] - S.ball[2]);
+const W = Math.ceil(6 + D * 0.2), L = Math.ceil(D) + 4, nx = 2 * W + 1, T = new Float32Array(nx * (L + 1) * 3), dy = S.pin[1] - S.ball[1];
+for (let j = 0; j <= L; j++) for (let i = 0; i < nx; i++) {
+const x = i - W, g = near(S.hole, S.ball[0] + j * c - x * s, S.ball[2] - j * s - x * c, S.ball[1] + dy * Math.min(1, j / D)), o = (j * nx + i) * 3;
+if (!g) { T[o + 2] = 0.5; continue; }
+const n = g.n;
+T[o] = -(n[0] * c - n[2] * s) / n[1]; T[o + 1] = (-n[0] * s - n[2] * c) / n[1]; T[o + 2] = g.kind[1];
+}
+const out = [0, 0, 0];
+return (x, z) => {
+const a = Math.min(nx - 1.001, Math.max(0, x + W)), b = Math.min(L - 0.001, Math.max(0, z)), i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, o = (j * nx + i) * 3;
+for (let k = 0; k < 3; k++) out[k] = (T[o + k] * (1 - u) + T[o + 3 + k] * u) * (1 - v) + (T[o + nx * 3 + k] * (1 - u) + T[o + nx * 3 + 3 + k] * u) * v;
+return out;
+};
+}
+return { run, sim, drop, rest, green, local, gone };
+})();
+const PGStyle = (() => {
+const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, BRK = 0.00875, DT = 0.02, R = 0.14698039, STEEP = Math.cos(20 * RAD);
+const seq = (a, b, k) => { const o = []; for (let i = a; i <= b; i++) o.push(i * k); return o; };
+const BACK = 90, PAST = 3, STEP = 5, SS_PAST = 12;
+const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], PROBE = [[0], [0, -3, 3, -6, 6]];
+const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5;
+const STEPS = 20000;
+const READY = 4, QUIET = 8;
+const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const bad = g => !g || g.end === "hazard" || g.end === "none";
+function* find(H, q, spin) {
+const { I, ball, pin, phi, ss } = q, dist = flat(ball, pin) / Y, side0 = -I.slope * BRK, fwd0 = I.slopeFwd || 0;
+if (!(dist < 2000)) return { spin, why: "ไม่รู้ระยะ" };
+const gust = H.gust(I.wind);
+const at = (L, s, a = phi) => { const c = Math.cos(a * RAD), n = Math.sin(a * RAD); return [ball[0] + (c * L - n * s) * Y, ball[2] - (n * L + c * s) * Y]; };
+const along = p => { const c = Math.cos(phi * RAD), n = Math.sin(phi * RAD), x = (p[0] - ball[0]) / Y, z = (p[2] - ball[2]) / Y; return [c * x - n * z, -n * x - c * z]; };
+const toward = T => Math.atan2(ball[2] - T[2], T[0] - ball[0]) / RAD;
+const target = (L, s) => { const [x, z] = at(L, s), y = H.safe(x, z); return y === null ? null : [x, y, z]; };
+function shot(T) {
+const a = toward(T), turn = ((a - phi + 540) % 360 + 360) % 360 - 180, c = Math.cos(turn * RAD), s = Math.sin(turn * RAD);
+const J = { ...I, pin: dist, distance: flat(T, ball) / Y, height: (T[1] - ball[1]) / M, windDeg: I.windDeg + turn, spin, slope: -(side0 * c - fwd0 * s) / BRK, slopeFwd: fwd0 * c + side0 * s };
+J.zone = H.flow(ball, a, I.wind);
+const Q = PGEngine.calculate(J);
+Q.turn = turn; Q.phi = a;
+if (Q.ok) {
+const e = Q.path[Q.path.length - 1], b = a * RAD - Math.atan2(e[0], e[2]), cs = Math.cos(b), sn = Math.sin(b);
+Q.to = ([x, y, z]) => [z * cs - x * sn, y, -(z * sn + x * cs)];
+}
+return Q;
+}
+function clear(T, Q) {
+const P = Q.path.map(([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i])), near = Math.max(8, 0.03 * flat(P[P.length - 1], P[0]));
+const low = I.shot === 3 ? Math.min(Q.low, P.length - 1) : 0;
+const raw = P.slice();
+let lift = 0, was = P[0];
+for (let i = 1; i <= low; i++) {
+for (let k = 1; k <= 3; k++) {
+const p = raw[i - 1].map((v, j) => v + (raw[i][j] - v) * k / 3); p[1] += lift;
+const g = H.under(p[0], p[2], p[1] + 100);
+if (g && p[1] < g.y + R) { lift += g.y + R - p[1]; p[1] = g.y + R; }
+const h = H.sweep(was, p, 0);
+was = p;
+if (h && (h.normal[1] <= STEEP || /^(water|outOfBounds|hazard|none)$/.test(H.kinds[H.kind[h.tri]][0]))) return false;
+}
+P[i] = was;
+}
+if (lift) for (let i = low + 1; i < P.length; i++) P[i] = [P[i][0], P[i][1] + lift, P[i][2]];
+for (let i = low + 1; i < P.length; i++) {
+const h = H.sweep(P[i - 1], P[i], 0);
+if (h) return flat(h.point, T) <= near;
+}
+return true;
+}
+function* sims(T, Q, D) {
+const L = Q.land, v0 = Q.to(L.vel), w0 = Q.to(L.wind), l0 = Q.to(L.launch), far = flat(T, ball) / Y, out = [];
+let n = 0;
+for (const s of D[1]) {
+const t = Math.atan2(s, far), cs = Math.cos(t), sn = Math.sin(t), rot = v => [v[0] * cs + v[2] * sn, v[1], v[2] * cs - v[0] * sn];
+const v = rot(v0), l = rot(l0), o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot: I.shot, wind: rot(w0), cup: pin, gust, ab: ss && L.pf ? [L.pf, l[0], l[2]] : null };
+for (const d of D[0]) {
+const [x, z] = at(far + d, s, Q.phi), y = H.safe(x, z);
+let g = null;
+if (y !== null) {
+const p = [x, y, z];
+g = PGRoll.drop(H, p, v, o);
+if (g.end === "hole") {
+const f = PGRoll.drop(H, p, v, { ...o, cup: null });
+g.over = bad(f) ? OVER : flat(f.at, pin) / Y; g.early = ss && !g.spun; n++;
+}
+if (++n > 11) { n = 0; yield; }
+}
+out.push(g);
+}
+}
+return out;
+}
+const off = g => bad(g) ? HAZARD : g.end === "hole" ? 0 : Math.min(FAR, flat(g.at, pin) / Y);
+const worth = g => !g || g.end !== "hole" || g.early ? 0 : !ss && g.over > HOT[0] ? 1 - 0.7 * Math.min(1, (g.over - HOT[0]) / (HOT[1] - HOT[0])) : 1 - WEAK * Math.max(0, 1 - g.over / OVER);
+const direct = T => !ss && flat(T, pin) / Y < DIRECT ? 2 : 0;
+const fast = g => g && g.end === "hole" ? Math.max(0, g.last - FAST) * 2 : 0;
+function soft(a, D) {
+const [dL, dS] = D, nL = dL.length, w = (d, sd) => d.map(x => { const r = d.map(y => Math.exp(-0.5 * ((x - y) / sd) ** 2)), t = r.reduce((p, v) => p + v, 0); return r.map(v => v / t); });
+const wS = w(dS, SD[1]), wL = w(dL, SD[0]), m = new Float64Array(a.length), o = new Float64Array(a.length);
+for (let j = 0; j < dS.length; j++) for (let k = 0; k < dS.length; k++) for (let i = 0; i < nL; i++) m[j * nL + i] += wS[j][k] * a[k * nL + i];
+for (let j = 0; j < dS.length; j++) for (let i = 0; i < nL; i++) for (let k = 0; k < nL; k++) o[j * nL + i] += wL[i][k] * m[j * nL + k];
+return o;
+}
+function bestCell(S, D) {
+const [dL, dS] = D, V = S.map(worth), m = S.map(off), v = soft(V, D), f = soft(m, D);
+let b = null, mid = 0;
+for (let j = 0, i = 0; j < dS.length; j++) for (const l of dL) {
+const c = 10 * (1 - v[i]) + 0.3 * f[i] + (V[i] <= 0 ? MISS + 0.3 * m[i] : 0) + 1e-3 * Math.abs(dS[j]);
+if (!b || c < b[0]) b = [c, l, dS[j]];
+if (!l && !dS[j]) mid = c;
+i++;
+}
+return [...b, mid];
+}
+const cands = [];
+let over = false, blocked = false, close = false;
+for (let L = dist + (ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) {
+yield;
+let T = target(L, 0), Q = T && shot(T);
+if (!Q) continue;
+if (!Q.ok || Q.pct > 1) { if (Q.ok || Q.overMax) over = true; else close = true; continue; }
+if (!clear(T, Q)) { blocked = true; continue; }
+let far = 99, s0 = 0;
+for (const [i, g] of (yield* sims(T, Q, PROBE)).entries()) {
+const s = PROBE[1][i];
+let d = 99, to = s;
+if (g && g.end === "hole") d = 0;
+else if (g && ss) { if (g.end === "stop") d = flat(g.at, pin) / Y; }
+else if (g) { d = g.near[0] / Y; if (d < NEAR) to = s - g.near[1] / Y; }
+if (d < far || d === far && to < s0) { far = d; s0 = to; }
+}
+T = target(L, s0); Q = T && shot(T);
+if (far > NEAR || !Q || !Q.ok || Q.pct > 1) continue;
+const [c, a, s] = bestCell(yield* sims(T, Q, GRID), GRID);
+cands.push([c + direct(T), L + a, s0 + s]);
+}
+cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+let best = null;
+for (let n = 0; n < Math.min(REFINE_MAX, cands.length); n++) {
+if (n >= REFINE && best && best.sure) break;
+let [, L, side] = cands[n];
+for (let k = 0; k < 3; k++) {
+const T = target(L, side), Q = T && shot(T);
+if (!Q || !Q.ok || Q.pct > 1) break;
+const S = yield* sims(T, Q, FINE), mid = S[FINE[1].indexOf(0) * FINE[0].length + FINE[0].indexOf(0)];
+const [, a, s, c0] = bestCell(S, FINE);
+let c = c0 + direct(T);
+if (!best || c < best.c) c += fast(mid);
+if ((!best || c < best.c) && clear(T, Q)) best = { c, T, Q, g: mid, sure: worth(mid) > 1 - WEAK * 0.6 };
+if (!a && !s) break;
+const [x, z] = at(flat(T, ball) / Y + a, s, Q.phi);
+[L, side] = along([x, 0, z]);
+}
+}
+if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
+const { T, Q, g, c } = best, hole = g.end === "hole";
+if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin };
+const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
+const { to, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, over: hole ? g.over : null, before: dist - flat(T, ball) / Y, run: flat(hole ? pin : g.at, T) / Y };
+Z.R = { ...plain, deg, side: Math.sin(deg * RAD) * dist, pb: Math.sin(deg * RAD) * dist / 1.5 / 0.2167 };
+if (ss) {
+const L = Q.land;
+Z.alt = tell(PGRoll.drop(H, T, to(L.vel), { spin: L.spin, rotS: L.rotS, lift: L.lift, shot: I.shot, wind: to(L.wind), cup: pin, gust }));
+}
+return Z;
+}
+function spins(q) {
+const m = Math.floor(q.max || 0), h = Math.round(m / 2), out = q.ss && !q.spin ? [] : [q.spin];
+if (m && (q.ss || q.I.shot !== 1 && q.I.shot !== 2)) for (const s of q.ss ? [m, h, -m, -h] : [0, h, m, -h, -m]) if ((s || !q.ss) && out.every(o => Math.abs(s - o) > 0.5)) out.push(s);
+return out;
+}
+function better(q, got) {
+const ok = Object.values(got).filter(r => r.R), now = got[q.spin];
+let b = null;
+for (const r of ok) if (!b || r.score + 0.01 * Math.abs(r.spin) < b.score + 0.01 * Math.abs(b.spin)) b = r;
+return !b || b.spin === q.spin || now && now.R && b.score > now.score - GAIN ? null : b;
+}
+function serve(send, slice, gap) {
+let H = null, it = null, job = null, on = false, count = 0, beat = 0;
+const no = why => ({ done: true, value: { spin: job.spin, why } });
+function tick() {
+on = false;
+if (!it) return;
+const t = performance.now();
+let n;
+try { do n = it.next(); while (!n.done && ++count < STEPS && performance.now() - t < slice); } catch (e) { n = no("แผนที่จุดนี้คำนวณไม่ได้"); }
+if (!n.done && count >= STEPS) n = no("คำนวณนานเกินไป");
+if (n.done) { it = null; send({ id: job.id, spin: job.spin, r: n.value }); return; }
+if (Math.abs(t - beat) > 500) { beat = t; send({}); }
+wake();
+}
+const wake = () => { if (!on) { on = true; setTimeout(tick, gap); } };
+return m => {
+if (m.map || m.buf) H = m.map || PGMap.parse(m.buf);
+if (m.stop) it = null;
+if (m.q && H) { H.rain(m.q.wet); job = m; count = 0; it = find(H, m.q, m.spin); wake(); }
+};
+}
+function like(a, b, tilt) {
+const text = ({ I: { windDeg, slope, slopeFwd, ...I }, ss, wet }) => JSON.stringify([I, ss, wet]), A = a.I, B = b.I;
+return text(a) === text(b) && Math.abs(((A.windDeg - B.windDeg + 540) % 360 + 360) % 360 - 180) < 0.06 && Math.hypot(...a.ball.map((v, i) => v - b.ball[i]), ...a.pin.map((v, i) => v - b.pin[i])) < 0.3
+&& Math.abs(A.slope - B.slope) < tilt && Math.abs(A.slopeFwd - B.slopeFwd) < tilt * BRK;
+}
+function runner(source, changed) {
+let post = null, worker = null, hole = null, got = {}, id = 0, doing = null, cur = null, ready = false, again = false, quiet = 0, guard = 0;
+const fresh = s => !!got[s] && got[s].id === id;
+const done = m => { if (m.id !== id) return; got[m.spin] = { r: m.r, id }; doing = null; next(); changed(); };
+function slow() { clearInterval(guard); worker = null; post = serve(done, 5, 20); post({ map: hole }); doing = null; next(); }
+function fail() {
+clearInterval(guard);
+if (worker) worker.terminate();
+if (!ready || again) return slow();
+again = true; start();
+if (worker) { post({ buf: hole.buf }); doing = null; next(); }
+}
+function start() {
+ready = false; quiet = 0;
+try {
+const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" })), w = worker = new Worker(url);
+w.onmessage = e => { if (w !== worker) return; if (!ready) { ready = true; URL.revokeObjectURL(url); } quiet = 0; if (e.data.id !== undefined) { again = false; done(e.data); } };
+w.onerror = e => { e.preventDefault(); if (w === worker) fail(); };
+post = m => w.postMessage(m);
+guard = setInterval(() => { if (ready && doing === null) quiet = 0; else if (++quiet >= (ready ? QUIET : READY)) fail(); }, 1000);
+} catch (e) { slow(); }
+}
+const left = () => spins(cur).filter((s, i) => !fresh(s) && (worker || i === 0 || cur.ss && !cur.spin));
+function next() {
+if (!cur || doing !== null) return;
+const s = left()[0];
+if (s === undefined) return;
+doing = s; quiet = 0; post({ id, q: { ...cur, spin: undefined }, spin: s });
+}
+return {
+ask(H, q) {
+if (hole !== H) { hole = H; cur = null; if (!post) start(); post(worker ? { buf: H.buf } : { map: H }); }
+if (cur && (like(cur, q, q.rough ? 0.3 : 0.05) || like(cur, q, 1.5) && doing !== null && !fresh(spins(cur)[0]))) q = { ...cur, spin: q.spin, max: q.max };
+else { if (!cur || !like(cur, q, 1.5)) got = {}; id++; doing = null; }
+cur = q;
+if (doing !== null && doing !== q.spin && spins(q).includes(q.spin) && !fresh(q.spin)) { id++; doing = null; }
+next();
+const R = {}, all = spins(q); for (const k in got) R[k] = got[k].r;
+const busy = left().length > 0, b = busy && !all.every(k => R[k]) ? null : better(q, R);
+return { now: R[q.spin] && (q.spin || !q.ss) ? R[q.spin] : q.ss && !q.spin && (!busy || b) ? b || Object.values(R)[0] || null : null, best: b, busy };
+},
+stop() { if (cur) { cur = null; doing = null; id++; post({ stop: true }); } },
+close() { clearInterval(guard); if (worker) worker.terminate(); else if (post) post({ stop: true }); worker = cur = null; doing = null; id++; }
+};
+}
+return { find, spins, better, serve, runner };
+})();
+const PGSource = "(" + PGLite + ")()";
+if (typeof document === "undefined") {
+const run = PGStyle.serve(m => postMessage(m), 40, 0);
+self.onmessage = e => run(e.data);
+postMessage({});
+return;
+}
 const PGReader = (() => {
 const q = s => document.querySelector(s);
 const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
@@ -881,337 +1465,6 @@ return { kind: S.hole.ground(p[0], p[2], p[1] + 0.5), carry: flat(S.ball), left:
 }
 return { index, track, land, lie };
 })();
-const PGRoll = (() => {
-const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
-const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
-const WALL = 0.5, PLUG = Math.cos(0.3490658476948738), FOLLOW = Math.sin(1.0471975511965976), TAN60 = Math.tan(1.0471975511965976);
-const LATE = 1500, MAX = 3000;
-const lost = k => /^(water|outOfBounds|hazard|none)$/.test(k), hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a, b, c) => Math.sqrt(a * a + b * b + c * c), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function fold(H, h, n) {
-const eps = 1e-6, r = h.normal, i = h.point, wn = (e, t) => { const k = dot(e, t) - eps; return e.map((v, j) => v - t[j] * k); };
-const a = wn(n.map((v, j) => v - i[j]), r), o = i.map((v, j) => v + a[j]), s = H.sweep(i, o, R);
-if (!s) return [o, null];
-const c = s.normal, l = 1 - s.t;
-let u = wn(a.map(v => v * l), c);
-if (dot(u, r) < 0) {
-const e = [r[1] * c[2] - r[2] * c[1], r[2] * c[0] - r[0] * c[2], r[0] * c[1] - r[1] * c[0]], tt = dot(e, e), k = tt > 1e-12 ? dot(u, e) / tt : 0;
-u = e.map((v, j) => v * k + (r[j] + c[j]) * eps);
-}
-const d = s.point.map((v, j) => v + u[j]), s2 = H.sweep(s.point, d, R);
-return [s2 ? s2.point : d, s];
-}
-const CUP = 3 * R, HOP = 12, LIP = [0.8, 1.5], DECEL = 24, KEEP = 0.6, SWEEP = 1.25 * Math.PI;
-function segPt(x0, z0, x1, z1, p) {
-const ex = x1 - x0, ez = z1 - z0, L2 = ex * ex + ez * ez, u = L2 > 0 ? clamp(((p[0] - x0) * ex + (p[2] - z0) * ez) / L2, 0, 1) : 0;
-return hyp(x0 + ex * u - p[0], z0 + ez * u - p[2]);
-}
-function lipOut(p0, v0, cup, a) {
-const [bMin, k] = LIP, tx = v0[0], tz = v0[2], L = hyp(tx, tz), u = p0[0] - cup[0], d = p0[2] - cup[2];
-if (L < 1e-9 || hyp(u, d) <= a) return null;
-const f = u * tz - d * tx, p = Math.abs(f) / L;
-if (p < bMin * a || p >= a || L <= k * 2 * Math.sqrt(a * a - p * p) / Math.sqrt(2 * R / G)) return null;
-const m = f > 0 ? 1 : -1, h = tx / L, g = tz / L, w0 = Math.max(0, -(h * u + g * d) - Math.sqrt(a * a - p * p)), v = w0 / L, y = Math.atan2(d + g * w0, u + h * w0), b = L * p / a;
-if (b < 1e-6) return null;
-let x = KEEP * b, S = (b * b - x * x) / (2 * DECEL);
-if (S > SWEEP * a) { S = SWEEP * a; x = Math.sqrt(b * b - 2 * DECEL * S); }
-const w = v + (b - x) / DECEL, E = Math.max(1, Math.ceil(w / DT)), O = y + m * S / a, ee = -m * Math.sin(O), kk = m * Math.cos(O), A = x * (E * DT - w), j = a + 0.001;
-return [[cup[0] + Math.cos(O) * j + ee * A, cup[1], cup[2] + Math.sin(O) * j + kk * A], [ee * x, 0, kk * x]];
-}
-function mouthAt(p0, p1, cup, r) {
-const c = p1[0] - p0[0], l = p1[1] - p0[1], u = p1[2] - p0[2], d = cup[0] - p0[0], f = cup[1] - 6 * R - (p0[1] + R), p = cup[2] - p0[2];
-const m = l, h = c * c + l * l + u * u, g = f, q = c * d + l * f + u * p, v = h - m * m;
-let b = v, S = v, y, x;
-if (v < 1e-5) { y = 0; b = 1; x = q; S = h; }
-else { y = m * q - h * g; x = q - m * g; if (y < 0) { y = 0; x = q; S = h; } }
-if (x < 0) { x = 0; y = Math.max(-g, 0); b = 1; } else if (x > S) { x = S; y = Math.max(m - g, 0); b = 1; }
-const C = Math.abs(y) < 1e-5 ? 0 : y / b, w = Math.abs(x) < 1e-5 || S === 0 ? 0 : x / S;
-return len(d - w * c, f + C - w * l, p - w * u) < r - R ? w : null;
-}
-function cupSim(pos, vel, cup, r, rolled, bound) {
-const [cx, cy, cz] = cup, s = R, c = r - s, l = cy - 6 * s;
-let [mx, my, mz] = pos, [hx, hy, hz] = vel, S = !rolled, C = 0, clearShot = false, clearSpin = false;
-my += s;
-const unit = (a, b, d) => { const n = len(a, b, d); return n < 1e-9 ? [0, 1, 0] : [a / n, b / n, d / n]; };
-const toward = () => { const n = hyp(cx - mx, cz - mz); return n < 1e-9 ? [0, 0] : [(cx - mx) / n, (cz - mz) / n]; };
-const out = landed => ({ p: [mx, my - s, mz], v: [hx, hy, hz], landed, shot: clearShot, spin: clearSpin });
-for (let e = 0; e < 400; e++) {
-const t = hyp(mx - cx, mz - cz);
-C = t < r ? C + 1 : 0;
-if (C >= 100 || t < r && my < l + s) return null;
-if (e > 0 && !rolled && (segPt(mx, mz, mx + hx * DT, mz + hz * DT, cup) >= r + s || my + hy * DT > cy + s + 0.01)) return out(false);
-hy -= G * DT;
-const w = my - s - l, T = w + hy * DT, E = w * T < 0 && hy < 0, D = E && Math.abs(w) >= 1e-5 ? w / (w - T) : 1;
-const ox = hx * DT * D, oy = hy * DT * D, oz = hz * DT * D, i0 = my - s - cy, i1 = i0 + oy;
-let k = 1;
-if (!(i0 < 0 || i1 >= 0)) { k = i0 / (i0 - i1); if (hyp(mx + ox * k - cx, mz + oz * k - cz) < r) k = 1; }
-const ax = mx + ox, ay = my + oy, az = mz + oz, j = hyp(ax - cx, az - cz) - c;
-let te = false;
-if (!S || t <= c) {
-if (j < 0) { mx = ax; my = ay; mz = az; if (E) return null; }
-else {
-const qx = mx - cx, qz = mz - cz, oo = ox * ox + oz * oz, ss = qx * ox + qz * oz, cc = qx * qx + qz * qz, ll = ss * ss - (cc - c * c) * oo;
-let e2 = 1;
-if (!(oo < 1e-12 || ll < 0)) { const uu = Math.sqrt(ll); e2 = cc === c * c ? 0 : cc < c * c ? Math.min(1, (uu - ss) / oo) : (-ss - uu) / oo; }
-if (k > e2) { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
-else if (e2 >= 1) { mx = ax; my = ay; mz = az; }
-else {
-mx += ox * e2; my += oy * e2; mz += oz * e2;
-const [tx, tz] = toward(), n = len(hx, hy, hz) * 0.3;
-hx = tx * n; hy = 0; hz = tz * n; clearShot = true;
-}
-}
-} else if (j <= s) {
-mx = ax; my = ay; mz = az;
-const e3 = cy + Math.sqrt(Math.max(0, s * s - (s - j) ** 2));
-if (j > 0 && my < e3) {
-const n0 = hyp(mx - cx, mz - cz) || 1, ux = (mx - cx) / n0, uz = (mz - cz) / n0, [ix, iy, iz] = unit(mx - (cx + ux * r), my - cy, mz - (cz + uz * r));
-my = e3;
-const a = 1.3 * Math.abs(hx * ix + hy * iy + hz * iz);
-hx += a * ix; hy += a * iy; hz += a * iz;
-clearSpin = clearShot = true; S = false;
-continue;
-}
-} else { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
-S = false;
-if (te) return out(true);
-const ne = hyp(mx - cx, mz - cz);
-if (ne > c) {
-const [tx, tz] = toward();
-if (rolled) { mx = cx - tx * c; mz = cz - tz * c; const n = len(hx, hy, hz) * 0.3; hx = tx * n; hy = 0; hz = tz * n; }
-else if (my < cy) {
-if (D < 1) return null;
-mx = cx - tx * c; mz = cz - tz * c; hx *= -0.3; hy *= 0.3; hz *= -0.3; clearShot = true;
-} else if (my < cy + s && ne <= r) {
-const e4 = cy + Math.sqrt(Math.max(0, s * s - (r - ne) ** 2));
-if (my < e4) {
-const q = len(hx, hy, hz) * 0.3, n = unit(hx, hy, hz), i = unit(n[0] + tx, n[1], n[2] + tz), a2 = unit(i[0] + tx, i[1], i[2] + tz), s2 = unit(a2[0], -n[1], a2[2]);
-my = e4; hx = s2[0] * q; hy = s2[1] * q; hz = s2[2] * q; clearShot = true;
-}
-} else if (my < cy + s) { my = cy + s; hy = -hy * bound; clearShot = true; }
-}
-}
-return null;
-}
-function sim(H, pos, vel, o) {
-const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, gust = o.gust, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
-let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, S = null, steps = 0, bounces = 0;
-const done = (end, k) => {
-if (end === "stop") { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
-return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces };
-};
-const cupBound = () => { const g = H.under(cup[0], cup[2], cup[1] + R); return g ? bound(g.t) : 0.5; };
-function touch(t, n) {
-const k = kind(t), sp = len(vx, vy, vz);
-if (lost(k)) {
-const hs = hyp(vx, vz), ang = sp > 0 ? Math.acos(clamp(-vy / sp, 0, 1)) : 0;
-if (shot !== 1 && shot !== 2 && vy < -10 && hs > 10 && ang < 1.3962633609771729 && ang > 1.0471975511965976) {
-const kk = 1 - 0.1 * l;
-vx *= kk; vy = -(0.75 + 0.1 * l) * vy * kk; vz *= kk;
-first = false; S = null; bounces++;
-return null;
-}
-return done("hazard", k);
-}
-const into = -(vx * n[0] + vy * n[1] + vz * n[2]);
-if (first) {
-first = false;
-const flat = n[1] > PLUG;
-if (flat && (shot === 1 || shot === 2 || (k === "bunker" || k === "sand") && sp > 50 && into / sp > Math.cos(Math.PI / 4))) return done("stop");
-if (!flat && shot === 2) { vx *= 0.5; vy *= 0.5; vz *= 0.5; }
-}
-const b = bound(t), i = -(vx * n[0] + vy * n[1] + vz * n[2]), q = 1 - (1 - b) * (0.3 + l * 0.1);
-vx = (vx + i * n[0]) * q + i * b * n[0]; vy = (vy + i * n[1]) * q + i * b * n[1]; vz = (vz + i * n[2]) * q + i * b * n[2];
-u = Math.min(0, u); S = n; bounces++;
-return null;
-}
-const into = n => vx * n[0] + vy * n[1] + vz * n[2] < 0;
-function afterCup(c) {
-[x, y, z] = c.p; [vx, vy, vz] = c.v;
-if (c.shot) shot = 0;
-if (c.spin) u = 0;
-S = null;
-const g = H.under(x, z, y + 1);
-if (g && y < g.y) y = g.y;
-if (c.landed && g) { const n = H.up(g.t); if (into(n)) return touch(g.t, n); }
-rolling = !!g && Math.abs(y - g.y) <= 0.001;
-return null;
-}
-const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
-const g0 = o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
-if (g0) {
-y = Math.max(y, g0.y);
-const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
-if (r) return r;
-}
-while (steps < MAX) {
-if (cup && y < cup[1] && hyp(x - cup[0], z - cup[2]) < CUP) {
-const g = H.under(x, z, y + R);
-if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
-}
-if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
-let g = H.under(x, z, y + R);
-if (!g) return done("none", "none");
-if (g.y > y) y = g.y;
-if (y <= g.y + 0.01) {
-if (lost(kind(g.t)) && (rolling || vy <= 0)) return done("hazard", kind(g.t));
-if (steps % 5 === 0) { const k = H.ground(x, z, y + R); if (lost(k)) return done("hazard", k); }
-}
-steps++;
-if (!rolling) {
-const sp = len(vx, vy, vz), w = gust && gust(x, y, z) || wind;
-vx += (w[0] * WF - sp * vx * DRAG) / MASS * DT;
-vy += ((w[1] * WF + d * u - sp * vy * DRAG) / MASS - G) * DT;
-vz += (w[2] * WF - sp * vz * DRAG) / MASS * DT;
-u -= 0.002;
-if (S && S[1] >= WALL && into(S)) {
-const i = vx * S[0] + vy * S[1] + vz * S[2];
-vx -= i * S[0]; vy -= i * S[1]; vz -= i * S[2];
-if (y - g.y <= 0.5 * R) y = g.y;
-S = null; rolling = rolled = true;
-} else {
-S = null;
-const to = [x + vx * DT, y + vy * DT, z + vz * DT];
-if (cup && !mouth && !rolled) {
-const m = mouthAt([x, y, z], to, cup, CUP);
-if (m !== null && (shot !== 3 || vy < 0)) {
-mouth = true;
-x += vx * DT * m; y += vy * DT * m; z += vz * DT * m;
-const k = 0.4 * hyp(cup[0] - x, cup[2] - z) / (CUP - R) + 0.1;
-vx *= k; vy = -2 * Math.abs(vy); vz *= k;
-continue;
-}
-}
-if (cup) {
-const s = H.under(to[0], to[2], Math.max(y, to[1]) + R);
-if (s && to[1] <= s.y + 0.01 && segPt(x, z, to[0], to[2], cup) < CUP) { const r = tryCup(rolled); if (r) return r; continue; }
-}
-const h = H.sweep([x, y, z], to, R);
-if (!h) { [x, y, z] = to; continue; }
-let n = h.normal, tc = h.tri, next = null;
-const floor = n[1] >= WALL, y0 = y;
-if (floor) {
-[x, y, z] = to;
-const t2 = H.under(x, z, y0 + R);
-if (t2 && t2.y >= y) { y = t2.y; tc = t2.t; n = H.up(tc); } else [x, y, z] = h.point;
-} else [[x, y, z], next] = fold(H, h, to);
-if (into(n)) { const r = touch(tc, n); if (r) return r; }
-if (next && into(next.normal)) { const r = touch(next.tri, next.normal); if (r) return r; }
-continue;
-}
-}
-g = H.under(x, z, y + R);
-if (!g) return done("none", "none");
-const [nx, ny, nz] = H.up(g.t), vn = clamp(ny, -1, 1), fr = rollc(g.t) * G * vn, sp = len(vx, vy, vz);
-if (cup && sp < fr * DT && hyp(x - cup[0], z - cup[2]) < CUP) return done("hole");
-if (sp < fr * DT) return done("stop");
-const w = nx * vn, D = ny * vn - 1, j = nz * vn, M = len(w, D, j), pull = M > 0 ? Math.sqrt(Math.max(0, 1 - vn * vn)) * SLOPE * G / M : 0;
-vx += (w * pull - vx / sp * fr) * DT; vy += (D * pull - vy / sp * fr) * DT; vz += (j * pull - vz / sp * fr) * DT;
-const se = [x + vx * DT, y + vy * DT, z + vz * DT];
-if (cup) {
-const dc = segPt(x, z, se[0], se[2], cup);
-if (dc < CUP + R) {
-const s2 = len(vx, vy, vz), a1 = Math.atan2(cup[2] - se[2], cup[0] - se[0]) - Math.atan2(vz, vx);
-if (s2 > HOP && Math.abs(Math.atan2(Math.sin(a1), Math.cos(a1))) < Math.PI / 3) {
-vy = s2 * 0.15; rolling = false; u = 0;
-x += vx * DT; y += vy * DT; z += vz * DT;
-continue;
-}
-if (dc < CUP) {
-const q = lipped ? null : lipOut([x, y, z], [vx, vy, vz], cup, CUP);
-if (q) { lipped = true; [[x, y, z], [vx, vy, vz]] = q; continue; }
-const r = tryCup(true);
-if (r) return r;
-continue;
-}
-}
-}
-const h = H.steep(x, z, se[0], se[2]) ? H.sweep([x, y, z], se, R) : null, wall = h && h.normal[1] < WALL ? h : null;
-if (wall && into(wall.normal)) {
-rolling = false; u = 0; [x, y, z] = wall.point;
-const r = touch(wall.tri, wall.normal);
-if (r) return r;
-continue;
-}
-const px = x, py = y, pz = z;
-[x, y, z] = wall ? wall.point : se;
-const pe = hyp(x - px, z - pz), t3 = H.under(x, z, Math.max(y, py) + pe * TAN60 + R);
-if (t3 && y <= t3.y + 0.5 * R) {
-const dy = t3.y - py, L3 = len(x - px, dy, z - pz);
-if (pe > 1e-9 && L3 > 0 && Math.abs(dy) / L3 < FOLLOW) vy = hyp(vx, vz) / pe * dy;
-y = t3.y;
-} else { rolling = false; u = 0; }
-}
-return done("stop");
-}
-function drop(H, T, vel, o) {
-const at = k => T.map((v, i) => v + (i === 1 ? 0.01 : 0) + vel[i] * DT * k), h = H.sweep(at(-1), at(0.5), R);
-return sim(H, h ? h.point : T, vel, h ? { ...o, tri: h.tri } : o);
-}
-const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
-const gone = lost;
-function run(S, Q, phi, shot, cup) {
-const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
-const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
-const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
-o.gust = H.gust(hyp(L.wind[0], L.wind[2]));
-let from = end, g = null;
-for (let i = 1; i < n && !g; i++) {
-const h = H.sweep(P[i - 1], P[i], 0);
-if (!h || flat(h.point, b) < 3 * Y || shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
-if (flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
-const k = Math.max(0, Math.min(i - 2, n - 4)), a = P[k + 1];
-from = h.point;
-if (o.rotS) o.rotS += (shot > 1 ? 1 : 0.5 - L.spin * 0.1) * DT * (3 * (n - 1 - i) + 1);
-g = sim(H, from, P[k + 2].map((v, j) => (v - a[j]) / (3 * DT)), o);
-}
-g = g || drop(H, end, turn(L.vel), o);
-return { from, rest: g.at, kind: g.kind, hole: g.end === "hole" };
-}
-function local(S, p) {
-const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), dx = p[0] - S.pin[0], dz = p[2] - S.pin[2];
-return { far: (dx * c - dz * s) / Y, right: (-dx * s - dz * c) / Y };
-}
-function settle(S, aim, shot, k, plan) {
-const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD);
-let best = null;
-for (const f0 of plan ? [0, -15, -30, -45] : [0]) {
-let at = { far: f0, right: 0 };
-for (let i = f0 ? 1 : 0; i < (plan ? 8 : 1) && !(best && best.miss < 0.4); i++) {
-const x = S.pin[0] + (at.far * c - at.right * s) * Y, z = S.pin[2] - (at.far * s + at.right * c) * Y;
-const g = i ? near(S.hole, x, z, S.pin[1]) : { y: S.pin[1] };
-if (!g) break;
-const dx = x - S.ball[0], dz = z - S.ball[2], phi = i ? Math.atan2(-dz, dx) / RAD : S.phi, turn = ((phi - S.phi + 540) % 360 + 360) % 360 - 180;
-const R = aim(Math.hypot(dx, dz) / Y, (g.y - S.ball[1]) / M, turn);
-if (!R || !R.ok || R.pct > 1) break;
-const q = run(S, R, phi, shot);
-const f = local(S, q.from), e = local(S, q.rest), end = { far: f.far + (e.far - f.far) * k, right: f.right + (e.right - f.right) * k };
-const miss = Math.hypot(end.far, end.right) + (gone(q.kind) ? 1000 : 0);
-if (!best || miss < best.miss) best = { R, turn, phi, from: f, end, kind: q.kind, miss, raw: { far: e.far - f.far, right: e.right - f.right }, roll: Math.hypot(end.far - f.far, end.right - f.right) };
-at = { far: at.far - end.far * 0.8, right: at.right - end.right * 0.8 };
-}
-}
-if (best && k === 1) best.hole = run(S, best.R, best.phi, shot, S.pin).hole;
-return best;
-}
-function green(S) {
-const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), D = Math.hypot(S.pin[0] - S.ball[0], S.pin[2] - S.ball[2]);
-const W = Math.ceil(6 + D * 0.2), L = Math.ceil(D) + 4, nx = 2 * W + 1, T = new Float32Array(nx * (L + 1) * 3), dy = S.pin[1] - S.ball[1];
-for (let j = 0; j <= L; j++) for (let i = 0; i < nx; i++) {
-const x = i - W, g = near(S.hole, S.ball[0] + j * c - x * s, S.ball[2] - j * s - x * c, S.ball[1] + dy * Math.min(1, j / D)), o = (j * nx + i) * 3;
-if (!g) { T[o + 2] = 0.5; continue; }
-const n = g.n;
-T[o] = -(n[0] * c - n[2] * s) / n[1]; T[o + 1] = (-n[0] * s - n[2] * c) / n[1]; T[o + 2] = g.kind[1];
-}
-const out = [0, 0, 0];
-return (x, z) => {
-const a = Math.min(nx - 1.001, Math.max(0, x + W)), b = Math.min(L - 0.001, Math.max(0, z)), i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, o = (j * nx + i) * 3;
-for (let k = 0; k < 3; k++) out[k] = (T[o + k] * (1 - u) + T[o + 3 + k] * u) * (1 - v) + (T[o + nx * 3 + k] * (1 - u) + T[o + nx * 3 + 3 + k] * u) * v;
-return out;
-};
-}
-return { run, sim, drop, settle, green, local, gone };
-})();
 const PGAim = (() => {
 const RAD = Math.PI / 180, OK = "#3DDC84", TURN = "#F2C14E", DARK = "#0F1D17";
 const FRONT = 1.32;
@@ -1254,23 +1507,23 @@ return { spot, mount };
 (() => {
 const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
 if (old) { old.remove(); return; }
-const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000;
+const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], STYLE = ["Dunk", "ปล่อยไหล", "สปินช็อต"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000;
 let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
-const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: 100 };
-if (cfg.rv === 3) man.roll = cfg.roll; else cfg.learn = [];
+const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
+let style = STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0;
 let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, rv: 3, wood: cfg.wood, mine: cfg.mine, learn: cfg.learn })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
 root.innerHTML = `<style>
 :host{all:initial;transform-origin:0 0;position:fixed;z-index:99990;left:0;top:0;touch-action:none;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}
-.p{width:min(400px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
+.p{container-type:inline-size;width:min(480px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
 .s{display:flex;align-items:center;gap:14px;min-height:52px;padding:4px 4px 4px 14px;cursor:grab}
 .s div{line-height:1.2;white-space:nowrap}.s small{display:block;font-size:11px;color:#bfe6ff}
-.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}
+.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}.s .st{margin-left:auto;min-height:38px;padding:0 10px;font-size:14px;white-space:nowrap}.s .st:empty{display:none}.s .st:not(:empty)+i{margin-left:0}@container(max-width:479px){.s{gap:8px;padding-left:10px}.s b{font-size:16px}.s .st{font-size:13px;padding:0 7px}.s i{width:26px}}
 .s span{font-size:14px;white-space:nowrap}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
@@ -1279,15 +1532,14 @@ root.innerHTML = `<style>
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="auto"></button><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 const F = [
 ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
 ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
 ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
-["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null],
-["roll", "ระยะกลิ้ง (% ของที่ประเมิน)", 10, 0, 200, () => !!course && !putt()]
+["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
 ];
 const putt = () => !!G && G.club === "PT";
 $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label><button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`).join("");
@@ -1377,38 +1629,40 @@ return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? 
 }
 let calcKey = "", calcR = null;
 const calc = (f, ...a) => { const k = f + JSON.stringify(a); if (k !== calcKey) { calcR = E[f](...a); calcKey = k; } return calcR; };
-let greenOf = null, green = null, rollKey = "", rollZ = null, last = null, offer = null;
-function rolling(I) {
+let greenOf = null, green = null, rollKey = "", rollZ = null;
+function rolling(I, R) {
 const C = under() ? course.state : null;
 if (!C) return null;
-const k = JSON.stringify([I, C.name, C.ball, C.phi, cfg.auto, man.roll]);
-if (k === rollKey) return rollZ;
-rollKey = k;
-const side = -I.slope * BRK, fwd = I.slopeFwd;
-const aim = (distance, height, turn) => {
-const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
-const J = { ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s };
-J.zone = C.hole.flow(C.ball, C.phi + turn, I.wind);
-return E.calculate(J);
-};
-const Z = rollZ = PGRoll.settle(C, aim, I.shot, man.roll / 100, !!cfg.auto);
-if (Z) { const deg = Z.R.deg + Z.turn; Z.R = { ...Z.R, deg, pb: I.distance * Math.sin(deg * Math.PI / 180) / 1.5 / 0.2167 }; last = { ...Z, pin: C.pin, phi: C.phi, ball: C.ball, hole: C.hole }; offer = null; }
-return Z;
+const k = JSON.stringify([I, C.name, C.ball, C.phi]);
+if (k !== rollKey) { rollKey = k; rollZ = PGRoll.rest(C, R, I.shot); }
+return rollZ;
 }
-function learn() {
-const C = course && course.state, L = last;
-if (!L || !C || !C.ball || C.hole !== L.hole || Math.hypot(C.ball[0] - L.ball[0], C.ball[2] - L.ball[2]) < 3.2) return;
-last = null;
-const a = PGRoll.local(L, C.ball), x = a.far - L.from.far, y = a.right - L.from.right, size = Math.hypot(L.raw.far, L.raw.right), k = (x * L.raw.far + y * L.raw.right) / size / size;
-if (size > 2 && k > -0.5 && k < 2.5 && Math.hypot(x - k * L.raw.far, y - k * L.raw.right) < Math.max(3, size)) offer = Math.min(200, Math.max(0, Math.round(k * 10) * 10));
+const finder = PGStyle.runner(PGSource, () => draw()), spinText = v => v ? (v > 0 ? "Backspin " : "Topspin ") + Math.abs(v) : "0";
+function styled(I) {
+const ss = style === 2, name = STYLE[style], C = course && course.state;
+if (!course) return { note: `${name}ต้องมีแผนที่ ตัวเลขนี้เป็นแบบ Dunk` };
+if (C && C.loading) return { wait: "กำลังโหลดแผนที่" };
+if (!under()) return { note: `${name}ต้องรู้ตำแหน่งลูก ตัวเลขนี้เป็นแบบ Dunk` };
+if (!ss && (I.shot === 1 || I.shot === 2)) return { note: SHOT[I.shot] + " ฝังพื้น ลูกไม่ไหล ตัวเลขนี้เป็นแบบ Dunk (ใช้สปินช็อตได้)" };
+const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.hole, { I: J, ball: C.ball, pin: C.pin, phi: C.phi, ss, wet, spin: s, max: cfg.spin || 0, rough: !!lie && performance.now() - lie.next < 1500 }), Z = A.now;
+if (!Z) return { wait: A.busy ? "กำลังคำนวณ" + name : "ตั้ง Spin ในเกมก่อน" };
+if (Z.why) return { wait: name + "ไม่ได้: " + Z.why };
+if (Z.full) return { over: true };
+return { R: Z.R, Z: { ...Z, style, set: ss && !s, tip: A.best } };
 }
 const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
+const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
 function rollLine(S) {
 if (!G.turn || putt() || !S.R) return ["", false];
 const Z = S.Z;
-if (!Z) return [cfg.auto ? "เผื่อกลิ้งไม่ได้: " + (course ? "ไม่ทราบตำแหน่งลูก" : "ไม่มีแผนที่") + " ตัวเลขนี้ให้ลูกตกที่ธง" : "", true];
-if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + (Z.kind === "water" ? "ตกน้ำ" : "ออก OB"), true];
-if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : Z.hole ? " แล้วไหลลงหลุม" : " แล้วไหลไปที่ธง"), Z.miss > 5];
+if (S.note) return [S.note, true];
+if (!Z) return ["", false];
+if (Z.style) {
+const land = (Z.before >= 0 ? "ตกก่อนธง " : "ตกเลยธง ") + Math.abs(Z.before).toFixed(1) + "y", tip = Z.tip && !Z.set ? " · Spin แนะนำ " + spinText(Z.tip.spin) : "";
+if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${tip}`, Z.danger];
+return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early];
+}
+if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + lost(Z.kind), true];
 return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
 }
 let nearKey = "", nearR = null;
@@ -1443,11 +1697,20 @@ if (G.ws === null) return { wait: "อ่านลมจากเกมไม่
 const I = inputs();
 if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
 if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
-const R = calc("calculate", I);
-if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: pwrWarn(I) || reach(I) };
-if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
-const Z = rolling(I), C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
-return { R: cfg.auto && Z ? Z.R : R, Z, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || check };
+let R, Z, note = "", over = false;
+if (style) {
+const A = styled(I);
+if (A.wait) return { wait: A.wait };
+({ R, Z, over, note } = A);
+} else finder.stop();
+if (!R && !over) {
+R = calc("calculate", I); over = R.ok ? R.pct > 1 : R.overMax;
+if (!over && !R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
+}
+if (over) return { over: true, note, warn: pwrWarn(I) || reach(I) };
+if (!Z) Z = rolling(I, R);
+const C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
+return { R, Z, note, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || check };
 }
 let course = null, mapNote = "", mapJob = 0;
 const store = (mode, f) => new Promise((ok, no) => {
@@ -1530,8 +1793,8 @@ const far = !!S.over;
 let name = C.name + (course.old ? " · แผนที่เก่า เลือกไฟล์ใหม่" : "");
 if (C.hole.zones) name += " · คิดลมพิเศษแล้ว";
 if (!far && !S.R) return [name, course.old];
-const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, cfg.auto, man.roll]);
-if (k !== landKey) { landKey = k; landed = PGCourse.land(cfg.auto && S.Z ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
+const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, style, S.Z && S.Z.phi]);
+if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
 const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
 if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
 return L.short ? [`${name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
@@ -1567,7 +1830,7 @@ const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
 for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-[view.q, view.qb] = rollLine(S); view.auto2 = !!cfg.auto; view.offer = G.turn && offer !== null && offer !== man.roll ? offer : null;
+[view.q, view.qb] = rollLine(S); view.st = putt() ? "" : STYLE[style];
 [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.wet = wet;
 const s = JSON.stringify(view);
 if (s === drawn) return;
@@ -1578,8 +1841,7 @@ $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement(
 $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
 $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
 $(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
-if (view.offer !== null) { const b = Object.assign(document.createElement("button"), { textContent: `ช็อตที่แล้วตีตามที่บอก? ปรับกลิ้งเป็น ${view.offer}%` }); b.dataset.a = "learn"; $(".c").style.display = "flex"; $(".c").append(b); }
-$('[data-a="auto"]').textContent = view.auto2 ? "เผื่อกลิ้ง: เปิด" : "เผื่อกลิ้ง: ปิด";
+$(".st").textContent = view.st;
 $('[data-a="rain"]').textContent = "ฝนตก: " + (view.wet ? "ใช่" : "ไม่");
 $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
 $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
@@ -1594,8 +1856,9 @@ if (G.turn && G.dist !== null && G.dist !== lastDist) {
 man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
 }
 if (G.game) first = false;
+if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); }
 if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
-learn(); draw();
+draw();
 }
 function step(k, d) {
 const [, , size, lo, hi] = F.find(f => f[0] === k);
@@ -1621,7 +1884,7 @@ root.appendChild(probe);
 const open = v => { cfg.open = v; P.classList.toggle("o", v); $(".s i").textContent = v ? "▴" : "▾"; save(); };
 let drag = null, hold = 0;
 const stop = () => { clearTimeout(hold); hold = 0; };
-$(".s").addEventListener("pointerdown", e => { drag = { id: e.pointerId, dx: e.clientX - cfg.x, dy: e.clientY - cfg.y, x: e.clientX, y: e.clientY, moved: false }; try { $(".s").setPointerCapture(e.pointerId); } catch (_) {  } });
+$(".s").addEventListener("pointerdown", e => { if (e.target.closest("button")) return; drag = { id: e.pointerId, dx: e.clientX - cfg.x, dy: e.clientY - cfg.y, x: e.clientX, y: e.clientY, moved: false }; try { $(".s").setPointerCapture(e.pointerId); } catch (_) {  } });
 $(".s").addEventListener("pointermove", e => {
 if (!drag || drag.id !== e.pointerId) return;
 if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
@@ -1642,11 +1905,8 @@ root.addEventListener("click", e => {
 const b = e.target.closest("[data-a]");
 if (!b) return;
 if (b.dataset.a === "close") host.remove();
-else if (b.dataset.a === "auto") { cfg.auto = !cfg.auto; save(); draw(); }
+else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
 else if (b.dataset.a === "rain") { setWet(!wet); draw(); }
-else if (b.dataset.a === "learn") {
-cfg.learn = [...(cfg.learn || []), offer].slice(-8); man.roll = Math.round(mid(cfg.learn) / 10) * 10; offer = null; save(); draw();
-}
 else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
 else if (b.dataset.a === "size") { cfg.size = Math.min(1.6, Math.max(0.7, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
 else if (b.dataset.a === "map") $("input").click();
@@ -1674,6 +1934,6 @@ if (!host.isConnected) { mark.remove(); return; }
 if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
 requestAnimationFrame(follow);
 })();
-const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
 })();

@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- หน้าเกมจำลองสำหรับทดสอบแผง: ใช้ CSP และโครงหน้าแบบเดียวกับเกม (2026-12-16) · เปิดผ่านเซิร์ฟเวอร์แล้วดูผลใน window.results -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:">
 <title>ทดสอบแผงในหน้าเกม</title>
 <style>body{margin:0;height:100vh;background:linear-gradient(#79bfe6 45%,#6fae5c 45%)}.shot-hud{position:fixed;bottom:0;left:0;right:0}.original-hud{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}.pin-distance{text-anchor:middle}.tc{position:fixed;bottom:8px;width:150px;height:170px;border:2px dashed #fff}</style></head><body>
 <canvas class="original-hud"></canvas>

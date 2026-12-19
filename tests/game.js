@@ -93,12 +93,17 @@ window.runTests = async () => {
   const shot = (dist, hgt, arrow, club, max, side = 0, fwd = 0) => set(() => { game.show = true; game.pct = 100; game.side = side; game.fwd = fwd; game.aim = 0; q(".aim-readout").hidden = false; q(".aim-readout strong").textContent = "เล็งตรงธง"; q(".pin-distance").textContent = dist + "y"; q(".pin-height").textContent = hgt + " m"; q(".wind .arrow").style.transform = `rotate(${arrow}deg)`; q("pb-socket.club").setAttribute("label", club); q("pb-bar").setAttribute("max", max); }, 600);
   await shot("152.40", "-3.10", 60, "2I", 205); pick(await fakeMap()); await ready();
   is("รู้หลุมและตกกรีน", g(), "TEE COURSE 7 · ตกกรีน");
-  // กลิ้งหลังตก: กรีนจำลองราบ ลูกต้องเลยธง · เปิดเผื่อกลิ้ง = ตีเบาลงให้ตกก่อนธง
-  const rollText = () => box.querySelector(".q").textContent, force = () => parseFloat(t(".pw"));
-  const straight = force(); is("บอกระยะกลิ้ง", rollText(), /^กลิ้งต่อราว \d+y หยุดเลยธง \d+y/);
-  btn("auto").click(); await wait(300); is("เผื่อกลิ้ง ตกก่อนธง", rollText(), /^เผื่อกลิ้งแล้ว: ให้ตกก่อนธง \d+y.*ไหล(ไปที่ธง|ลงหลุม)$/); is("เผื่อกลิ้ง ตีเบาลง", straight - force(), v => v > 2 && v < 30);
-  for (let i = 0; i < 10; i++) press("roll", -1); await wait(300); is("ปรับกลิ้งเป็น 0 = เท่าไม่เผื่อ", force() - straight, near(0, 0.3)); for (let i = 0; i < 10; i++) press("roll", 1);
-  btn("auto").click(); await wait(300); is("ปิดเผื่อกลิ้ง กลับค่าเดิม", force(), straight); is("มีแผนที่แล้วยังบอกระยะตี", ui(), /^2I\|\d+\.\dy/);
+  // สไตล์การตี: กรีนจำลองราบ ลูกต้องเลยธง · Dunk ตกที่ธง → ปล่อยไหล ตีเบาลงให้ตกก่อนธง → สปินช็อต
+  const rollText = () => box.querySelector(".q").textContent, force = () => parseFloat(t(".pw")), style = async () => { btn("style").click(); await wait(100); await until(() => !/กำลังคำนวณ/.test(t(".x"))); await wait(300); };
+  const spinTo = v => set(() => q("pb-gauge").setAttribute("spin", v / 30), 400).then(() => until(() => !/กำลังคำนวณ/.test(t(".x")))), strip = () => { const s = box.querySelector(".s"), a = btn("style").getBoundingClientRect(), d = s.querySelector(".d").getBoundingClientRect(); return s.scrollWidth <= s.clientWidth && a.left >= d.right; };
+  const straight = force(); is("บอกระยะกลิ้ง", rollText(), /^กลิ้งต่อราว \d+y หยุดเลยธง \d+y/); is("เริ่มที่ Dunk ปุ่มอยู่ต่อจากแรงกับองศา และไม่ล้นแถบ", btn("style").textContent + strip(), "Dunktrue"); is("ไม่มีปุ่มเผื่อกลิ้งแล้ว", btn("auto"), null);
+  await style(); const run = force(); is("ปล่อยไหล ตกก่อนธงแล้วไหลลงหลุม", btn("style").textContent + " " + rollText(), /^ปล่อยไหล ตกก่อนธง \d+\.\dy แล้วไหลลงหลุม/); is("ปล่อยไหล ตีเบาลง", straight - run, v => v > 2 && v < 30); is("ปุ่มไม่ล้นแถบ (ปล่อยไหล)", strip(), true);
+  let again0 = 0; for (let i = 0; i < 30; i++) { const a = i * 0.537; q(".wind .arrow").style.transform = `rotate(${60 + a}deg)`; q(".aim-readout strong").textContent = a ? `◀ ${a.toFixed(2)}°` : "เล็งตรงธง"; game.aim = a; await wait(100); if (/กำลังคำนวณ/.test(t(".x"))) again0++; }
+  is("หันเล็ง ไม่คำนวณใหม่", again0, 0); await set(() => { game.aim = 0; q(".aim-readout strong").textContent = "เล็งตรงธง"; q(".wind .arrow").style.transform = "rotate(60deg)"; }); is("หันกลับ ค่าเดิม", force(), run);
+  await style(); is("สปินช็อต ยังไม่ตั้ง Spin", btn("style").textContent + " " + t(".x"), "สปินช็อต ตั้ง Spin ในเกมก่อน");
+  await spinTo(10); is("สปินช็อต บอกปุ่มที่ต้องกดและผลถ้าสปินไม่ออก", rollText(), /^กด ↓ ค้างตอนตี ต้องติด Pangya · ตก(ก่อน|เลย)ธง [\d.]+y (สปินพาลงหลุม|หยุดห่างหลุม [\d.]+y) · ถ้าสปินไม่ออก /); is("สปินช็อต มีแรงตี", force() > 50, true); is("ปุ่มไม่ล้นแถบ (สปินช็อต)", strip(), true);
+  await spinTo(0); await until(() => /^ตั้ง/.test(rollText())); is("เคยเห็น Spin แล้ว แนะนำค่าที่ต้องตั้ง", rollText(), /^ตั้ง (Back|Top)spin \d+ ก่อนตี · กด [↓↑] ค้าง/);
+  await style(); is("วนกลับ Dunk ค่าเดิม", btn("style").textContent + force(), "Dunk" + straight); is("จำสไตล์", JSON.parse(localStorage.getItem("pangya-lite")).style, 0); is("มีแผนที่แล้วยังบอกระยะตี", ui(), /^2I\|\d+\.\dy/);
   await set(() => { q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ตีไม่ถึง บอกจุดตก", g(), /^TEE COURSE 7 · ตีเต็มตามที่เล็ง ตกแฟร์เวย์ \d+y เหลือ \d+y$/);
   await set(() => { q("pb-socket.club").setAttribute("label", "9I"); q("pb-bar").setAttribute("max", "125"); }); is("ตกน้ำ เตือน", [g(), box.querySelector(".g").classList.contains("bad")].join(), /ตกน้ำ \d+y เหลือ \d+y,true$/);
   // ลูกที่ z = 200 เยื้องขวา/ซ้ายไม่มี: ทิศเดิม ลูกศรเดิม
@@ -114,11 +119,6 @@ window.runTests = async () => {
   await set(() => { q(".wind .speed").textContent = "0m"; q(".pin-distance").textContent = (dp - 0.01).toFixed(2) + "y"; }); await ready(); await until(() => /พัตต์$/.test(g()));
   is("พัตต์ตอนไม่มีลม ยังใช้ความลาดจากแผนที่", g() + "|" + (Math.abs(flat(t(".pw")) / withMap - 1) < 0.02), "TEE COURSE 7 · คิดความลาดทั้งแนวพัตต์|true");
   await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "PT 10y"); q(".pin-distance").textContent = (+dp + 3).toFixed(2) + "y"; }); await ready(); is("สเกลไม่พอ บอกสเกลที่ต้องใช้", ui(), /^PT\|ไม่ถึง\|.*PT 10y แรงไม่พอ เปลี่ยนเป็น PT (20|30|40)y$/);
-  // ปรับจากผลจริง: ลูกหยุดเลยธงครึ่งเดียวของที่ประเมิน → เสนอราว 50%
-  await shot("152.40", "-3.10", 60, "2I", 205); await ready(); const N = +/หยุดเลยธง (\d+)y/.exec(rollText())[1];
-  await set(() => { q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = (N / 2).toFixed(2) + "y"; q(".pin-height").textContent = "0.00 m"; q(".wind .arrow").style.transform = "rotate(-120deg)"; });
-  await ready(); const ask = btn("learn"); is("เสนอค่าปรับกลิ้งจากผลจริง", ask && ask.textContent, /ปรับกลิ้งเป็น (40|50|60)%$/);
-  if (ask) ask.click(); await wait(300); is("ใช้ค่าปรับแล้วจำไว้", [JSON.parse(localStorage.getItem("pangya-lite")).roll > 30, !btn("learn")].join(), "true,true");
   // ลูกอยู่ขวาของแนวทีถึงธง 60 หน่วย: ธงอยู่ค่อนไปทางซ้าย ลูกศรจึงหมุนขวาขึ้น · สลับซ้ายขวา = ได้จุดใน OB
   const dz = 152.4 * 3.2 - z, turn2 = Math.atan2(60, dz) * 180 / Math.PI;
   await shot((Math.hypot(60, dz) / 3.2).toFixed(2), up, 60 + turn2, "9I", 125, tip * Math.sin(turn2 * Math.PI / 180), tip * Math.cos(turn2 * Math.PI / 180)); await ready(); is("ลูกเยื้องขวา ไม่สลับซ้ายขวา", g(), "TEE COURSE 7 · ตกกรีน");
@@ -135,10 +135,10 @@ window.runTests = async () => {
   const wetPutt = await green(); is("ฝนตก พัตต์แรงขึ้น และอ่านกรีน 100% แล้วยังจำว่าฝนตก", rain(), "ฝนตก: ใช่+"); is("พัตต์เปียกหารแห้ง", wetPutt / dryPutt, v => v > 1.05 && v < 1.14);
   btn("rain").click(); await wait(300); is("กดปุ่มเปลี่ยนเองได้", rain() + "|" + (flat(t(".pw")) === dryPutt), "ฝนตก: ไม่|true"); btn("rain").click();
   await shot("152.40", "-3.10", 60, "2I", 205); await until(() => !/\+/.test(rain())); is("อ่านพื้นแห้งอีกครั้ง กลับเป็นไม่ตก", rain(), "ฝนตก: ไม่");
-  // ลมพิเศษ: ลมหลุมพัดขวา แต่โซนคลุมทั้งหลุมพัดซ้าย · บุ๊กมาร์กไม่มีสูตรนี้ ต้องเตือน
-  const before = t(".d"), zone = [-900, -900, -900, 900, 2000, 2000, "=", 9, 90, 0, -1], book = !!window.isBook;
+  // ลมพิเศษ: ลมหลุมพัดขวา แต่โซนคลุมทั้งหลุมพัดซ้าย
+  const before = t(".d"), zone = [-900, -900, -900, 900, 2000, 2000, "=", 9, 90, 0, -1];
   pick(await fakeMap({ zones: [zone] })); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); await ready();
-  is("ลมพิเศษ", [before.slice(0, 4), t(".d").slice(0, 4), g(), t(".w")].join("|"), book ? /^ซ้าย\|ซ้าย\|TEE COURSE 7 · ตก\S+\|หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม$/ : /^ซ้าย\|ขวา \|TEE COURSE 7 · คิดลมพิเศษแล้ว · ตก\S+\|$/);
+  is("ลมพิเศษ", [before.slice(0, 4), t(".d").slice(0, 4), g(), t(".w")].join("|"), /^ซ้าย\|ขวา \|TEE COURSE 7 · คิดลมพิเศษแล้ว · ตก\S+\|$/);
   await shot("80.00", "5.00", 60, "PW", 100); await ready(); is("ลมพิเศษ ไม่รู้ตำแหน่งลูก ต้องเตือน", t(".w"), "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม");
   pick(await fakeMap({}, 1)); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); is("ไฟล์แผนที่เก่า บอกให้เลือกใหม่", g(), /^TEE COURSE 7 · แผนที่เก่า เลือกไฟล์ใหม่/);
   pick(await fakeMap()); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready();

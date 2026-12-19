@@ -1,8 +1,7 @@
 /* ลูกหลังตกพื้น (เด้ง กลิ้ง ลงหลุม) และความลาดของกรีนตามแนวพัตต์ จากแผนที่ (คำนวณอย่างเดียว)
    สูตรเด้งและกลิ้งแปลงจาก terrain.py ของโปรแกรม PC (_ground_sim_py, _fold, _cup_sim, _cup_lip, _cup_mouth) ซึ่งทำตามโค้ดเกม
    ชื่อตัวแปรและลำดับขั้นตรงกับต้นฉบับเพื่อให้ไล่แก้ตามกันได้ง่าย · ตรวจด้วย tools/test_roll.html
-   ช่วงในเครื่องหมาย cup = ขอบหลุมและการลงหลุม · build.py ตัดออกจากบุ๊กมาร์กเพราะลิงก์ยาวเกิน (จุดหยุดบนพื้นเท่าเดิม)
-   ไม่จำลอง: สปินช็อต (กดลูกศรค้าง), ต้นไม้/สิ่งกีดขวาง, พื้น vector/booster · พื้นเปียกฝนคิดที่ PGMap (hole.rain) */
+   ไม่จำลอง: ต้นไม้/สิ่งกีดขวาง, พื้น vector/booster · พื้นเปียกฝนคิดที่ PGMap (hole.rain) */
 const PGRoll = (() => {
   const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
   const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
@@ -24,7 +23,6 @@ const PGRoll = (() => {
     const d = s.point.map((v, j) => v + u[j]), s2 = H.sweep(s.point, d, R);
     return [s2 ? s2.point : d, s];
   }
-  // <cup>
   const CUP = 3 * R, HOP = 12, LIP = [0.8, 1.5], DECEL = 24, KEEP = 0.6, SWEEP = 1.25 * Math.PI;
   // ระยะแนวราบจากหลุมถึงส่วนของเส้น
   function segPt(x0, z0, x1, z1, p) {
@@ -58,11 +56,11 @@ const PGRoll = (() => {
   // ลูกในหลุมหรือบนขอบหลุม · คืน null = ลง หรือ { p, v, landed, shot, spin } = กระเด็นออก
   function cupSim(pos, vel, cup, r, rolled, bound) {
     const [cx, cy, cz] = cup, s = R, c = r - s, l = cy - 6 * s;
-    let [mx, my, mz] = pos, [hx, hy, hz] = vel, S = !rolled, C = 0, clearShot = false, clearSpin = false;
+    let [mx, my, mz] = pos, [hx, hy, hz] = vel, S = !rolled, C = 0, clearShot = false, clearAb = false, clearSpin = false; // แตะขอบ/ผนังหลุม: ล้างท่าและสปินช็อต (ab) · เด้งบนพื้นชิดหลุม: ล้างแค่ท่า
     my += s;
     const unit = (a, b, d) => { const n = len(a, b, d); return n < 1e-9 ? [0, 1, 0] : [a / n, b / n, d / n]; };
     const toward = () => { const n = hyp(cx - mx, cz - mz); return n < 1e-9 ? [0, 0] : [(cx - mx) / n, (cz - mz) / n]; };
-    const out = landed => ({ p: [mx, my - s, mz], v: [hx, hy, hz], landed, shot: clearShot, spin: clearSpin });
+    const out = landed => ({ p: [mx, my - s, mz], v: [hx, hy, hz], landed, shot: clearShot, ab: clearAb, spin: clearSpin });
     for (let e = 0; e < 400; e++) {
       const t = hyp(mx - cx, mz - cz);
       C = t < r ? C + 1 : 0;
@@ -86,7 +84,7 @@ const PGRoll = (() => {
           else {
             mx += ox * e2; my += oy * e2; mz += oz * e2;
             const [tx, tz] = toward(), n = len(hx, hy, hz) * 0.3;
-            hx = tx * n; hy = 0; hz = tz * n; clearShot = true;
+            hx = tx * n; hy = 0; hz = tz * n; clearShot = clearAb = true;
           }
         }
       } else if (j <= s) {
@@ -97,7 +95,7 @@ const PGRoll = (() => {
           my = e3;
           const a = 1.3 * Math.abs(hx * ix + hy * iy + hz * iz);
           hx += a * ix; hy += a * iy; hz += a * iz;
-          clearSpin = clearShot = true; S = false;
+          clearSpin = clearShot = clearAb = true; S = false;
           continue;
         }
       } else { mx += ox * k; my += oy * k; mz += oz * k; te = k < 1; }
@@ -109,37 +107,37 @@ const PGRoll = (() => {
         if (rolled) { mx = cx - tx * c; mz = cz - tz * c; const n = len(hx, hy, hz) * 0.3; hx = tx * n; hy = 0; hz = tz * n; }
         else if (my < cy) {
           if (D < 1) return null;
-          mx = cx - tx * c; mz = cz - tz * c; hx *= -0.3; hy *= 0.3; hz *= -0.3; clearShot = true;
+          mx = cx - tx * c; mz = cz - tz * c; hx *= -0.3; hy *= 0.3; hz *= -0.3; clearShot = clearAb = true;
         } else if (my < cy + s && ne <= r) {
           const e4 = cy + Math.sqrt(Math.max(0, s * s - (r - ne) ** 2));
           if (my < e4) {
             const q = len(hx, hy, hz) * 0.3, n = unit(hx, hy, hz), i = unit(n[0] + tx, n[1], n[2] + tz), a2 = unit(i[0] + tx, i[1], i[2] + tz), s2 = unit(a2[0], -n[1], a2[2]);
-            my = e4; hx = s2[0] * q; hy = s2[1] * q; hz = s2[2] * q; clearShot = true;
+            my = e4; hx = s2[0] * q; hy = s2[1] * q; hz = s2[2] * q; clearShot = clearAb = true;
           }
         } else if (my < cy + s) { my = cy + s; hy = -hy * bound; clearShot = true; }
       }
     }
     return null;
   }
-  // </cup>
-  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก) }
-     คืน { at, kind, end: "hole" | "stop" | "hazard" | "none", steps, bounces } */
+  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก),
+       ab: สปินช็อต [แรงไม้, ความเร็วตอนออก x, z] = เริ่มกลิ้งหรือหยุดแล้วค้าง 50 ก้าว แล้วสปินพาวิ่ง (backspin ถอย · topspin พุ่งต่อ) }
+     คืน { at, kind, end: "hole" | "stop" | "hazard" | "none", steps, bounces, near: [ระยะใกล้หลุมสุด, ลูกผ่านทางขวาของหลุมเท่าไร], last: ความเร็วก้าวสุดท้าย, spun: สปินช็อตออกฤทธิ์แล้ว } */
   function sim(H, pos, vel, o) {
     const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, gust = o.gust, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
-    let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, S = null, steps = 0, bounces = 0;
+    let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, S = null, steps = 0, bounces = 0, ab = o.ab || null, spun = false, last = 0, near = 1 / 0, pass = 0, qx = x, qz = z;
     const done = (end, k) => {
       if (end === "stop") { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
-      return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces };
+      return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces, near: [near, pass], last, spun };
     };
-    // <cup>
+    // สปินช็อตออกฤทธิ์ (ae ของเกม)
+    const burn = () => { const e = l * -40 / ab[0]; vx = ab[1] * e; vy = 0; vz = ab[2] * e; ab = null; spun = true; u = Math.min(0, 1.5 * l); steps += 50; };
     const cupBound = () => { const g = H.under(cup[0], cup[2], cup[1] + R); return g ? bound(g.t) : 0.5; };
-    // </cup>
     // แตะพื้น: เด้ง ฝัง หรือแฉลบน้ำ · คืนผลถ้าจบ
     function touch(t, n) {
       const k = kind(t), sp = len(vx, vy, vz);
       if (lost(k)) {
         const hs = hyp(vx, vz), ang = sp > 0 ? Math.acos(clamp(-vy / sp, 0, 1)) : 0;
-        if (shot !== 1 && shot !== 2 && vy < -10 && hs > 10 && ang < 1.3962633609771729 && ang > 1.0471975511965976) {
+        if (shot !== 1 && shot !== 2 && vy < -10 && hs > 10 && ang < 1.3962633609771729 && (ab && l < 0 || ang > 1.0471975511965976)) {
           const kk = 1 - 0.1 * l;
           vx *= kk; vy = -(0.75 + 0.1 * l) * vy * kk; vz *= kk;
           first = false; S = null; bounces++;
@@ -151,7 +149,11 @@ const PGRoll = (() => {
       if (first) {
         first = false;
         const flat = n[1] > PLUG;
-        if (flat && (shot === 1 || shot === 2 || (k === "bunker" || k === "sand") && sp > 50 && into / sp > Math.cos(Math.PI / 4))) return done("stop");
+        if (flat && (shot === 1 || shot === 2 || (k === "bunker" || k === "sand") && sp > 50 && into / sp > Math.cos(Math.PI / 4))) {
+          if (!ab) return done("stop");
+          burn(); S = null; rolling = rolled = true; // ฝังแล้วสปินพากลิ้งออก
+          return null;
+        }
         if (!flat && shot === 2) { vx *= 0.5; vy *= 0.5; vz *= 0.5; }
       }
       const b = bound(t), i = -(vx * n[0] + vy * n[1] + vz * n[2]), q = 1 - (1 - b) * (0.3 + l * 0.1);
@@ -160,11 +162,11 @@ const PGRoll = (() => {
       return null;
     }
     const into = n => vx * n[0] + vy * n[1] + vz * n[2] < 0;
-    // <cup>
     // หลังกระเด็นออกจากหลุม: วางบนพื้นแล้วไปต่อ
     function afterCup(c) {
       [x, y, z] = c.p; [vx, vy, vz] = c.v;
       if (c.shot) shot = 0;
+      if (c.ab) ab = null;
       if (c.spin) u = 0;
       S = null;
       const g = H.under(x, z, y + 1);
@@ -174,7 +176,6 @@ const PGRoll = (() => {
       return null;
     }
     const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
-    // </cup>
     const g0 = o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
     if (g0) {
       y = Math.max(y, g0.y);
@@ -182,12 +183,20 @@ const PGRoll = (() => {
       if (r) return r;
     }
     while (steps < MAX) {
-      // <cup>
+      if (cup) { // ช่วงที่ลูกเรี่ยพื้นผ่านใกล้หลุมแค่ไหน
+        if (rolling || y <= cup[1] + 1) {
+          const ex = x - qx, ez = z - qz, L2 = ex * ex + ez * ez;
+          if (L2 > 0) {
+            const k = clamp(((cup[0] - qx) * ex + (cup[2] - qz) * ez) / L2, 0, 1), dx = qx + ex * k - cup[0], dz = qz + ez * k - cup[2], d = Math.sqrt(dx * dx + dz * dz);
+            if (d < near) { near = d; pass = (dx * ez - dz * ex) / Math.sqrt(L2); }
+          }
+        }
+        qx = x; qz = z;
+      }
       if (cup && y < cup[1] && hyp(x - cup[0], z - cup[2]) < CUP) {
         const g = H.under(x, z, y + R);
         if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
       }
-      // </cup>
       if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
       let g = H.under(x, z, y + R);
       if (!g) return done("none", "none");
@@ -197,8 +206,9 @@ const PGRoll = (() => {
         if (steps % 5 === 0) { const k = H.ground(x, z, y + R); if (lost(k)) return done("hazard", k); }
       }
       steps++;
+      last = len(vx, vy, vz);
       if (!rolling) {
-        const sp = len(vx, vy, vz), w = gust && gust(x, y, z) || wind;
+        const sp = last, w = gust && gust(x, y, z) || wind;
         vx += (w[0] * WF - sp * vx * DRAG) / MASS * DT;
         vy += ((w[1] * WF + d * u - sp * vy * DRAG) / MASS - G) * DT;
         vz += (w[2] * WF - sp * vz * DRAG) / MASS * DT;
@@ -208,10 +218,10 @@ const PGRoll = (() => {
           vx -= i * S[0]; vy -= i * S[1]; vz -= i * S[2];
           if (y - g.y <= 0.5 * R) y = g.y;
           S = null; rolling = rolled = true;
+          if (ab && l > 0) burn();
         } else {
           S = null;
           const to = [x + vx * DT, y + vy * DT, z + vz * DT];
-          // <cup>
           if (cup && !mouth && !rolled) {
             const m = mouthAt([x, y, z], to, cup, CUP);
             if (m !== null && (shot !== 3 || vy < 0)) {
@@ -226,7 +236,6 @@ const PGRoll = (() => {
             const s = H.under(to[0], to[2], Math.max(y, to[1]) + R);
             if (s && to[1] <= s.y + 0.01 && segPt(x, z, to[0], to[2], cup) < CUP) { const r = tryCup(rolled); if (r) return r; continue; }
           }
-          // </cup>
           const h = H.sweep([x, y, z], to, R);
           if (!h) { [x, y, z] = to; continue; }
           let n = h.normal, tc = h.tri, next = null;
@@ -244,14 +253,15 @@ const PGRoll = (() => {
       g = H.under(x, z, y + R);
       if (!g) return done("none", "none");
       const [nx, ny, nz] = H.up(g.t), vn = clamp(ny, -1, 1), fr = rollc(g.t) * G * vn, sp = len(vx, vy, vz);
-      // <cup>
       if (cup && sp < fr * DT && hyp(x - cup[0], z - cup[2]) < CUP) return done("hole");
-      // </cup>
-      if (sp < fr * DT) return done("stop");
+      if (sp < fr * DT) {
+        if (!ab || l >= 0) return done("stop");
+        burn();
+        continue;
+      }
       const w = nx * vn, D = ny * vn - 1, j = nz * vn, M = len(w, D, j), pull = M > 0 ? Math.sqrt(Math.max(0, 1 - vn * vn)) * SLOPE * G / M : 0;
       vx += (w * pull - vx / sp * fr) * DT; vy += (D * pull - vy / sp * fr) * DT; vz += (j * pull - vz / sp * fr) * DT;
       const se = [x + vx * DT, y + vy * DT, z + vz * DT];
-      // <cup>
       if (cup) {
         const dc = segPt(x, z, se[0], se[2], cup);
         if (dc < CUP + R) {
@@ -270,7 +280,6 @@ const PGRoll = (() => {
           }
         }
       }
-      // </cup>
       const h = H.steep(x, z, se[0], se[2]) ? H.sweep([x, y, z], se, R) : null, wall = h && h.normal[1] < WALL ? h : null;
       if (wall && into(wall.normal)) {
         rolling = false; u = 0; [x, y, z] = wall.point;
@@ -302,9 +311,7 @@ const PGRoll = (() => {
     const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
     const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
     const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
-    // <zone>
     o.gust = H.gust(hyp(L.wind[0], L.wind[2]));
-    // </zone>
     let from = end, g = null;
     for (let i = 1; i < n && !g; i++) { // แตะพื้นก่อนถึงจุดที่คำนวณ (เกณฑ์เดียวกับ PGCourse.land)
       const h = H.sweep(P[i - 1], P[i], 0);
@@ -326,31 +333,10 @@ const PGRoll = (() => {
     return { far: (dx * c - dz * s) / Y, right: (-dx * s - dz * c) / Y };
   }
 
-  // หาจุดตกที่ทำให้ลูกไปหยุดที่ธง · aim(ระยะ, สูง, หมุนจากแนวธง) = คำนวณช็อตไปจุดนั้น · k = ตัวปรับระยะกลิ้ง
-  // กรีนเป็นเนิน ลูกหยุดกระโดดไปมา จึงเริ่มหาจากหลายจุดก่อนธง
-  function settle(S, aim, shot, k, plan) {
-    const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD);
-    let best = null;
-    for (const f0 of plan ? [0, -15, -30, -45] : [0]) {
-      let at = { far: f0, right: 0 };
-      for (let i = f0 ? 1 : 0; i < (plan ? 8 : 1) && !(best && best.miss < 0.4); i++) {
-        const x = S.pin[0] + (at.far * c - at.right * s) * Y, z = S.pin[2] - (at.far * s + at.right * c) * Y;
-        const g = i ? near(S.hole, x, z, S.pin[1]) : { y: S.pin[1] };
-        if (!g) break;
-        const dx = x - S.ball[0], dz = z - S.ball[2], phi = i ? Math.atan2(-dz, dx) / RAD : S.phi, turn = ((phi - S.phi + 540) % 360 + 360) % 360 - 180;
-        const R = aim(Math.hypot(dx, dz) / Y, (g.y - S.ball[1]) / M, turn);
-        if (!R || !R.ok || R.pct > 1) break;
-        const q = run(S, R, phi, shot);
-        const f = local(S, q.from), e = local(S, q.rest), end = { far: f.far + (e.far - f.far) * k, right: f.right + (e.right - f.right) * k };
-        const miss = Math.hypot(end.far, end.right) + (gone(q.kind) ? 1000 : 0);
-        if (!best || miss < best.miss) best = { R, turn, phi, from: f, end, kind: q.kind, miss, raw: { far: e.far - f.far, right: e.right - f.right }, roll: Math.hypot(end.far - f.far, end.right - f.right) };
-        at = { far: at.far - end.far * 0.8, right: at.right - end.right * 0.8 };
-      }
-    }
-    // <cup>
-    if (best && k === 1) best.hole = run(S, best.R, best.phi, shot, S.pin).hole;
-    // </cup>
-    return best;
+  // ช็อตที่ลูกตกที่ธง (R จาก PGEngine.calculate) แล้วไปไหนต่อถ้าไม่ลงหลุม และ hole = ลงไหม · สไตล์ปล่อยไหลกับสปินช็อตอยู่ใน style.js
+  function rest(S, R, shot) {
+    const q = run(S, R, S.phi, shot), f = local(S, q.from), end = local(S, q.rest);
+    return { end, kind: q.kind, hole: run(S, R, S.phi, shot, S.pin).hole, roll: Math.hypot(end.far - f.far, end.right - f.right) };
   }
 
   // ความลาดและความฝืดตามแนวพัตต์: f(ขวา, ไปทางธง) หน่วยของฉาก → [ขึ้น, ไหลไปขวา, ความฝืด]
@@ -370,5 +356,5 @@ const PGRoll = (() => {
       return out;
     };
   }
-  return { run, sim, drop, settle, green, local, gone };
+  return { run, sim, drop, rest, green, local, gone };
 })();

@@ -2,15 +2,15 @@
 (() => {
   const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
   if (old) { old.remove(); return; } // เรียกซ้ำ = ปิด
-  const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000; // ตัวเลขหมุนครบรอบใน 10 วินาที เกินนี้แล้วเลิกอ่าน
+  const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], STYLE = ["Dunk", "ปล่อยไหล", "สปินช็อต"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 14000; // ตัวเลขหมุนครบรอบใน 10 วินาที เกินนี้แล้วเลิกอ่าน
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* ไม่มีค่าเดิม */ }
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
-  const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15, roll: 100 };
-  // ค่าปรับกลิ้งที่จำไว้ก่อน 2.9.1 มาจากช็อตเหล็กที่คิด Power ผิด ใช้ต่อไม่ได้
-  if (cfg.rv === 3) man.roll = cfg.roll; else cfg.learn = [];
+  const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
+  // style: 0 = Dunk ตกที่ธง, 1 = ปล่อยไหล, 2 = สปินช็อต · ก่อน 2.11 มีแค่ปุ่มเผื่อกลิ้ง (auto)
+  let style = STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0;
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, auto: cfg.auto, roll: man.roll, rv: 3, wood: cfg.wood, mine: cfg.mine, learn: cfg.learn })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -18,10 +18,10 @@
   root.innerHTML = `<style>
 :host{all:initial;transform-origin:0 0;position:fixed;z-index:99990;left:0;top:0;touch-action:none;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}
-.p{width:min(400px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
+.p{container-type:inline-size;width:min(480px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
 .s{display:flex;align-items:center;gap:14px;min-height:52px;padding:4px 4px 4px 14px;cursor:grab}
 .s div{line-height:1.2;white-space:nowrap}.s small{display:block;font-size:11px;color:#bfe6ff}
-.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}
+.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}.s .st{margin-left:auto;min-height:38px;padding:0 10px;font-size:14px;white-space:nowrap}.s .st:empty{display:none}.s .st:not(:empty)+i{margin-left:0}@container(max-width:479px){.s{gap:8px;padding-left:10px}.s b{font-size:16px}.s .st{font-size:13px;padding:0 7px}.s i{width:26px}}
 .s span{font-size:14px;white-space:nowrap}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
@@ -30,8 +30,8 @@
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="auto"></button><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
@@ -39,8 +39,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
     ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
     ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
-    ["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null],
-    ["roll", "ระยะกลิ้ง (% ของที่ประเมิน)", 10, 0, 200, () => !!course && !putt()]
+    ["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
   ];
   const putt = () => !!G && G.club === "PT";
   $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label><button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`).join("");
@@ -98,10 +97,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const club = E.CLUBS.findIndex(c => c.name === G.club);
     const I = { club, shot: val("shot"), ps: val("ps"), pwr: man.pwr, ex: { ring: man.ring, mascot: 0, card: 0, psCard: 0 }, distance: G.dist, height: G.hgt,
       ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : (slope() || { fwd: 0 }).fwd };
-    // <zone>
     const C = under() && course.state, f = C && C.hole.flow(C.ball, C.phi, G.ws);
     if (f) Object.assign(I, { zone: f, at: [C.name, C.ball, C.phi] }); // at = ให้รู้ว่าค่าเปลี่ยน (ฟังก์ชันเทียบกันไม่ได้)
-    // </zone>
     if (G.rng !== null && club >= 0 && !own.rng) { I.ex.ring = 0; I.ex.ring = G.rng - E.rangeOf(I); }
     return I;
   }
@@ -142,42 +139,42 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ค่าเท่าเดิม = ใช้ผลเดิม ไม่จำลองวิถีลูกใหม่ทุกรอบ
   let calcKey = "", calcR = null;
   const calc = (f, ...a) => { const k = f + JSON.stringify(a); if (k !== calcKey) { calcR = E[f](...a); calcKey = k; } return calcR; };
-  // ลูกหลังตก: ต้องรู้ตำแหน่งลูกในแผนที่ · เปิดเผื่อกลิ้ง = หาจุดตกที่ทำให้หยุดที่ธง
-  let greenOf = null, green = null, rollKey = "", rollZ = null, last = null, offer = null;
-  function rolling(I) {
+  // ลูกหลังตก: ต้องรู้ตำแหน่งลูกในแผนที่
+  let greenOf = null, green = null, rollKey = "", rollZ = null;
+  function rolling(I, R) {
     const C = under() ? course.state : null;
     if (!C) return null;
-    const k = JSON.stringify([I, C.name, C.ball, C.phi, cfg.auto, man.roll]);
-    if (k === rollKey) return rollZ;
-    rollKey = k;
-    const side = -I.slope * BRK, fwd = I.slopeFwd;
-    const aim = (distance, height, turn) => { // แนวใหม่หมุนจากแนวธง ลมกับความเอียงจึงหมุนตาม
-      const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
-      const J = { ...I, pin: I.distance, distance, height, windDeg: I.windDeg + turn, slope: -(side * c - fwd * s) / BRK, slopeFwd: fwd * c + side * s };
-      // <zone>
-      J.zone = C.hole.flow(C.ball, C.phi + turn, I.wind);
-      // </zone>
-      return E.calculate(J);
-    };
-    const Z = rollZ = PGRoll.settle(C, aim, I.shot, man.roll / 100, !!cfg.auto);
-    if (Z) { const deg = Z.R.deg + Z.turn; Z.R = { ...Z.R, deg, pb: I.distance * Math.sin(deg * Math.PI / 180) / 1.5 / 0.2167 }; last = { ...Z, pin: C.pin, phi: C.phi, ball: C.ball, hole: C.hole }; offer = null; }
-    return Z;
+    const k = JSON.stringify([I, C.name, C.ball, C.phi]);
+    if (k !== rollKey) { rollKey = k; rollZ = PGRoll.rest(C, R, I.shot); }
+    return rollZ;
   }
-  // ลูกหยุดจริงเทียบกับที่ประเมินของช็อตที่แล้ว → เสนอค่าปรับ (ใช้ได้เมื่อตีตามที่บอก จึงให้ผู้เล่นยืนยันเอง)
-  function learn() {
-    const C = course && course.state, L = last;
-    if (!L || !C || !C.ball || C.hole !== L.hole || Math.hypot(C.ball[0] - L.ball[0], C.ball[2] - L.ball[2]) < 3.2) return;
-    last = null;
-    const a = PGRoll.local(L, C.ball), x = a.far - L.from.far, y = a.right - L.from.right, size = Math.hypot(L.raw.far, L.raw.right), k = (x * L.raw.far + y * L.raw.right) / size / size;
-    if (size > 2 && k > -0.5 && k < 2.5 && Math.hypot(x - k * L.raw.far, y - k * L.raw.right) < Math.max(3, size)) offer = Math.min(200, Math.max(0, Math.round(k * 10) * 10));
+  // ปล่อยไหลและสปินช็อต: คิดในเธรดแยก คืน { R, Z } หรือ { wait } หรือ { over } หรือ { note } = ใช้แบบ Dunk แทน
+  const finder = PGStyle.runner(PGSource, () => draw()), spinText = v => v ? (v > 0 ? "Backspin " : "Topspin ") + Math.abs(v) : "0";
+  function styled(I) {
+    const ss = style === 2, name = STYLE[style], C = course && course.state;
+    if (!course) return { note: `${name}ต้องมีแผนที่ ตัวเลขนี้เป็นแบบ Dunk` };
+    if (C && C.loading) return { wait: "กำลังโหลดแผนที่" };
+    if (!under()) return { note: `${name}ต้องรู้ตำแหน่งลูก ตัวเลขนี้เป็นแบบ Dunk` };
+    if (!ss && (I.shot === 1 || I.shot === 2)) return { note: SHOT[I.shot] + " ฝังพื้น ลูกไม่ไหล ตัวเลขนี้เป็นแบบ Dunk (ใช้สปินช็อตได้)" };
+    const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.hole, { I: J, ball: C.ball, pin: C.pin, phi: C.phi, ss, wet, spin: s, max: cfg.spin || 0, rough: !!lie && performance.now() - lie.next < 1500 }), Z = A.now;
+    if (!Z) return { wait: A.busy ? "กำลังคำนวณ" + name : "ตั้ง Spin ในเกมก่อน" };
+    if (Z.why) return { wait: name + "ไม่ได้: " + Z.why };
+    if (Z.full) return { over: true };
+    return { R: Z.R, Z: { ...Z, style, set: ss && !s, tip: A.best } };
   }
   const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
+  const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
   function rollLine(S) {
     if (!G.turn || putt() || !S.R) return ["", false];
     const Z = S.Z;
-    if (!Z) return [cfg.auto ? "เผื่อกลิ้งไม่ได้: " + (course ? "ไม่ทราบตำแหน่งลูก" : "ไม่มีแผนที่") + " ตัวเลขนี้ให้ลูกตกที่ธง" : "", true];
-    if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + (Z.kind === "water" ? "ตกน้ำ" : "ออก OB"), true];
-    if (cfg.auto) return ["เผื่อกลิ้งแล้ว: ให้ตก" + where(Z.from) + (Z.miss > 1.5 ? " หยุดห่างธงราว " + Z.miss.toFixed(0) + "y" : Z.hole ? " แล้วไหลลงหลุม" : " แล้วไหลไปที่ธง"), Z.miss > 5];
+    if (S.note) return [S.note, true];
+    if (!Z) return ["", false];
+    if (Z.style) {
+      const land = (Z.before >= 0 ? "ตกก่อนธง " : "ตกเลยธง ") + Math.abs(Z.before).toFixed(1) + "y", tip = Z.tip && !Z.set ? " · Spin แนะนำ " + spinText(Z.tip.spin) : "";
+      if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${tip}`, Z.danger];
+      return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early];
+    }
+    if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + lost(Z.kind), true];
     return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
   }
   // ยังไม่รู้ตำแหน่งลูกแน่ชัด: ใช้จุดที่ตรงที่สุด · จุดอื่นที่เป็นไปได้ให้คำตอบต่างจนไม่ลงหลุม = เตือน
@@ -213,11 +210,20 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const I = inputs();
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
     if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
-    const R = calc("calculate", I);
-    if (R.ok ? R.pct > 1 : R.overMax) return { over: true, warn: pwrWarn(I) || reach(I) };
-    if (!R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
-    const Z = rolling(I), C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
-    return { R: cfg.auto && Z ? Z.R : R, Z, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || check };
+    let R, Z, note = "", over = false;
+    if (style) {
+      const A = styled(I);
+      if (A.wait) return { wait: A.wait };
+      ({ R, Z, over, note } = A);
+    } else finder.stop();
+    if (!R && !over) {
+      R = calc("calculate", I); over = R.ok ? R.pct > 1 : R.overMax;
+      if (!over && !R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
+    }
+    if (over) return { over: true, note, warn: pwrWarn(I) || reach(I) };
+    if (!Z) Z = rolling(I, R);
+    const C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
+    return { R, Z, note, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || check };
   }
   // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก หรือสคริปต์โหลดจากเว็บของโปรแกรม · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
   let course = null, mapNote = "", mapJob = 0;
@@ -308,12 +314,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (C.lost || !under()) return [C.name + (wind === null && G.ws > 0 ? "" : " · ไม่ทราบตำแหน่งลูก"), false];
     const far = !!S.over;
     let name = C.name + (course.old ? " · แผนที่เก่า เลือกไฟล์ใหม่" : "");
-    // <zone>
     if (C.hole.zones) name += " · คิดลมพิเศษแล้ว";
-    // </zone>
     if (!far && !S.R) return [name, course.old];
-    const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, cfg.auto, man.roll]);
-    if (k !== landKey) { landKey = k; landed = PGCourse.land(cfg.auto && S.Z ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
+    const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, style, S.Z && S.Z.phi]);
+    if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
     const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
     if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
     return L.short ? [`${name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
@@ -349,7 +353,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-    [view.q, view.qb] = rollLine(S); view.auto2 = !!cfg.auto; view.offer = G.turn && offer !== null && offer !== man.roll ? offer : null;
+    [view.q, view.qb] = rollLine(S); view.st = putt() ? "" : STYLE[style];
     [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.wet = wet;
     const s = JSON.stringify(view);
     if (s === drawn) return;
@@ -360,8 +364,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
     $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
     $(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
-    if (view.offer !== null) { const b = Object.assign(document.createElement("button"), { textContent: `ช็อตที่แล้วตีตามที่บอก? ปรับกลิ้งเป็น ${view.offer}%` }); b.dataset.a = "learn"; $(".c").style.display = "flex"; $(".c").append(b); }
-    $('[data-a="auto"]').textContent = view.auto2 ? "เผื่อกลิ้ง: เปิด" : "เผื่อกลิ้ง: ปิด";
+    $(".st").textContent = view.st;
     $('[data-a="rain"]').textContent = "ฝนตก: " + (view.wet ? "ใช่" : "ไม่");
     $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
     $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
@@ -376,8 +379,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
+    if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); } // ตั้งได้ไกลสุดเท่าที่เคยเห็น ใช้หา Spin แนะนำ
     if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
-    learn(); draw();
+    draw();
   }
   function step(k, d) {
     const [, , size, lo, hi] = F.find(f => f[0] === k);
@@ -407,7 +411,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
 
   let drag = null, hold = 0;
   const stop = () => { clearTimeout(hold); hold = 0; };
-  $(".s").addEventListener("pointerdown", e => { drag = { id: e.pointerId, dx: e.clientX - cfg.x, dy: e.clientY - cfg.y, x: e.clientX, y: e.clientY, moved: false }; try { $(".s").setPointerCapture(e.pointerId); } catch (_) { /* ลากต่อได้ */ } });
+  $(".s").addEventListener("pointerdown", e => { if (e.target.closest("button")) return; drag = { id: e.pointerId, dx: e.clientX - cfg.x, dy: e.clientY - cfg.y, x: e.clientX, y: e.clientY, moved: false }; try { $(".s").setPointerCapture(e.pointerId); } catch (_) { /* ลากต่อได้ */ } });
   $(".s").addEventListener("pointermove", e => {
     if (!drag || drag.id !== e.pointerId) return;
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
@@ -428,11 +432,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const b = e.target.closest("[data-a]");
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
-    else if (b.dataset.a === "auto") { cfg.auto = !cfg.auto; save(); draw(); }
+    else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
     else if (b.dataset.a === "rain") { setWet(!wet); draw(); }
-    else if (b.dataset.a === "learn") { // ใช้ค่ากลางของผลจริง 8 ช็อตล่าสุด
-      cfg.learn = [...(cfg.learn || []), offer].slice(-8); man.roll = Math.round(mid(cfg.learn) / 10) * 10; offer = null; save(); draw();
-    }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
     else if (b.dataset.a === "size") { cfg.size = Math.min(1.6, Math.max(0.7, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
     else if (b.dataset.a === "map") $("input").click();
@@ -461,5 +462,5 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
     requestAnimationFrame(follow);
   })();
-  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

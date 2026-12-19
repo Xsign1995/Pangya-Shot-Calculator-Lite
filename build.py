@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 UPDATED = "19&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
@@ -43,6 +43,17 @@ const o = new Uint8Array(s.length / 5 * 4), d = new DataView(o.buffer);
 for (let i = 0, n = 0; i < s.length;) { const c = s.charCodeAt(i++); n = n * 85 + c - 40 - (c > 63) - (c > 92); if (i % 5 === 0) { d.setUint32(i / 5 * 4 - 4, n); n = 0; } }
 return o.subarray(0, o.length - pad);
 };
+"""
+
+
+# เปิดโค้ดก้อนเดียวกันซ้ำในเธรดแยก (Worker): ในนั้นไม่มี document จึงทำแค่คำนวณสไตล์การตีแล้วจบตรงนี้
+WORKER = """const PGSource = "(" + PGLite + ")()";
+if (typeof document === "undefined") {
+const run = PGStyle.serve(m => postMessage(m), 40, 0);
+self.onmessage = e => run(e.data);
+postMessage({});
+return;
+}
 """
 
 
@@ -109,7 +120,7 @@ def words(js):
     for w in ("null", "document"):
         assert plain(w), w
         js = re.sub(r"(?<!\.)\b%s\b" % w, "W_" + w, js)
-        first.append("W_%s=%s" % (w, w))
+        first.append("W_%s=%s" % (w, "self.document" if w == "document" else w))  # ในเธรดแยกไม่มี document
     used = sorted(set(re.findall(r"\bMath\.(\w+)", js)))
     js = re.sub(r"\bMath\.(\w+)", r"M_\1", re.sub(r"\bconst ", "let ", js))
     first.append("{" + ",".join("%s:M_%s" % (n, n) for n in used) + "}=Math")
@@ -143,22 +154,16 @@ def build():
     digits = [x for x in json.loads(re.search(r'"game":(\[\[.*?\]\])', page).group(1)) if x[0].isdigit()]
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
-    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + "\n".join((HERE / "src" / n).read_text("utf-8") for n in ("reader.js", "lie.js", "course.js", "roll.js", "aim.js", "panel.js"))
+    src = lambda *names: "\n".join((HERE / "src" / n).read_text("utf-8") for n in names) + "\n"
+    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js") + WORKER + src("reader.js", "lie.js", "course.js", "aim.js", "panel.js")
     # ข้อมูลฐาน 85 อาจมี /* จึงใส่หลัง slim
     data = pack(digits)
-    body = "(() => {\n" + slim(code).replace("PACKED;", data) + "\n})();"
+    body = "(function PGLite() {\n" + slim(code).replace("PACKED;", data) + "\n})();"
     # ขึ้นต้นด้วย ; เพราะถ้าขึ้นต้นด้วย / หรือมี ? เบราว์เซอร์จะแปลงอักษรในลิงก์จนยาวขึ้น
     # ตาราง TH ต้องอยู่หลัง PGMap และก่อนโค้ดอื่นที่ใช้ข้อความ (ใน PGMap มีแค่ข้อความตอนไฟล์เสีย ซึ่งใช้ทีหลัง)
-    def bookmark(full):
-        # full = รุ่น Chrome/Edge: ใส่ขอบหลุมกับลมโซนพิเศษด้วย ยาวเกิน 65,535 ตัวอักษร Firefox และ Safari ใช้ไม่ได้
-        # ส่วนขอบหลุมใน roll.js ไม่ใส่ในบุ๊กมาร์กเพราะลิงก์ยาวเกิน
+    def bookmark():
+        # ยาวเกิน 65,535 ตัวอักษร จึงใช้ได้แค่ Chrome/Edge (Firefox และ Safari ตัดท้าย)
         light = code
-        if not full:
-         light, n = re.subn(r"^[ \t]*// <cup>\n.*?// </cup>\n", "", light, flags=re.S | re.M)
-         assert n == 8 and "</cup>" not in light, n
-         # ลมโซนพิเศษไม่ใส่เพราะลิงก์ยาวเกิน: แผงจะเตือนในหลุมที่มี
-         light, n = re.subn(r"^[ \t]*// <zone>\n.*?// </zone>\n", "", light, flags=re.S | re.M)
-         assert n == 7 and "</zone>" not in light, n
         # บุ๊กมาร์กโหลดแผนที่จากเว็บไม่ได้ (CSP ของเกม) จึงไม่ใส่ส่วนนั้น
         light, n = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "  const canLoad = false, webMap = 0;\n", light, count=1, flags=re.S | re.M)
         light, m = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "", light, flags=re.S | re.M)
@@ -173,13 +178,11 @@ def build():
         js, table = thai(slim(light).replace("PACKED;", data))
         head, mark, rest = js.partition("const un85")
         assert mark and "TH[" not in re.sub(r"Error\(TH\[\d+\]\)", "", head), "ใช้ข้อความก่อนมีตาราง TH"
-        short = "(() => {\n" + words(head + mark + rest.replace("const PGDigits", table + "const PGDigits", 1)) + "\n})();"
+        short = "(function PGLite() {\n" + words(head + mark + rest.replace("const PGDigits", table + "const PGDigits", 1)) + "\n})();"
         link = "javascript:;" + quote(CREDIT.replace("\n  ", "").replace("·", "-") + mini(short), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
         print("link", len(link), "thai table", len(table))
-        assert full or len(link) < 65536, "บุ๊กมาร์กยาวเกิน 65,535 ตัวอักษร Firefox จะตัดท้าย"
         return link
-    # หน้าเว็บมีบุ๊กมาร์กแบบเดียว คือรุ่นเต็ม (Chrome / Edge) · bookmark(False) ยังใช้ได้ถ้าต้องการรุ่นสั้นสำหรับ Firefox และ Safari
-    link = bookmark(True)
+    link = bookmark()
     (HERE / "pangya-lite.user.js").write_text(f"""// ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    {SITE}

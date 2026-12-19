@@ -62,13 +62,16 @@ const PGMap = (() => {
     return o.buffer;
   }
   async function load(part) {
-    const buf = await unzip(part);
+    return parse(await unzip(part));
+  }
+  // buf เก็บไว้ส่งให้เธรดคำนวณ (style.js)
+  function parse(buf) {
     const n = new DataView(buf).getUint32(0, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
     const { nv, nt, q } = meta, d = new Int32Array(buf, 4 + n, 3 * nv + 3 * nt), xyz = new Float32Array(3 * nv);
     for (let a = 0; a < 3; a++) for (let i = 0, s = 0; i < nv; i++) xyz[i * 3 + a] = (s += d[a * nv + i]) / q;
     const tri = new Float32Array(9 * nt);
     for (let i = 0, s = 0; i < 3 * nt; i++) { s += d[3 * nv + i]; tri.set(xyz.subarray(s * 3, s * 3 + 3), i * 3); }
-    return grid({ ...meta, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
+    return grid({ ...meta, buf, tri, kind: new Uint8Array(buf, 4 + n + 12 * (nv + nt), nt) });
   }
   // ตารางช่องไว้หาสามเหลี่ยมใต้จุดได้เร็ว
   function grid(m) {
@@ -107,7 +110,6 @@ const PGMap = (() => {
     // ฝนตก: พื้นเปียกเด้งน้อยลง ฝืดขึ้น และ % พื้นลดลง (ตารางของเกม อยู่ในไฟล์แผนที่) · ไฟล์รุ่นเก่าไม่มี = เหมือนพื้นแห้ง
     const dry = m.kinds;
     m.rain = on => { m.kinds = on ? dry.map(([k, r, b, lo, hi, B = 1, R = 1, d = 0]) => [k, r * R, b * B, lo + d, hi + d]) : dry; };
-    // <zone>
     // โซนลมพิเศษ (สูตรเดียวกับ pgengine.py: _zone_wind, wind_at): ลูกอยู่ในกล่องใช้ลมของกล่องแทนลมหลุม ซ้อนกันเฉลี่ยตามระยะจากกลางกล่อง
     // คืน f(x, y, z) → ลม [x, y, z] ในแกนแผนที่ หรือ null = อยู่นอกกล่อง · ไม่มีโซน = null
     m.gust = speed => {
@@ -131,7 +133,6 @@ const PGMap = (() => {
       const f = m.gust(speed), c = Math.cos(phi * Math.PI / 180), s = Math.sin(phi * Math.PI / 180);
       return f && ((x, y, z) => { const w = f(ball[0] + z * c - x * s, ball[1] + y, ball[2] - z * s - x * c); return w && [-w[0] * s - w[2] * c, w[1], w[0] * c - w[2] * s]; });
     };
-    // </zone>
     // เขตของหลุม: outline = เขตเล่น, ib = เขต OB ย่อย · น้ำ = กล่องน้ำ ทะเล และแม่น้ำ (พื้นต่ำกว่าระดับน้ำ)
     const inside = (p, x, z) => {
       let r = false;
@@ -150,6 +151,12 @@ const PGMap = (() => {
       if (!s) return "outOfBounds";
       if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
       return m.out(x, z) ? "outOfBounds" : s.kind[0];
+    };
+    // ชั้นบนสุดที่จุดนั้น: ความสูง · น้ำ OB หรือไม่มีพื้น = null
+    m.safe = (x, z) => {
+      const g = m.under(x, z, 1 / 0);
+      if (!g || /^(water|outOfBounds|hazard|none)$/.test(m.kinds[m.kind[g.t]][0]) || wet.some(([p, y]) => g.y < y && inside(p, x, z)) || m.out(x, z)) return null;
+      return g.y;
     };
     // ชนพื้นแบบเกม (กติกาเดียวกับ terrain.py ของโปรแกรม PC) · ระนาบหันขึ้นเสมอ ด้านเดิมหันลง = ชนได้จากข้างใต้ด้วย
     let pl = null, two = null, wall = null;
@@ -214,5 +221,5 @@ const PGMap = (() => {
     };
     return m;
   }
-  return { open, load, inflate };
+  return { open, load, parse, inflate };
 })();
