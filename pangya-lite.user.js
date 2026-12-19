@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.1
+// @version      2.11.2
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -1754,18 +1754,23 @@ if (G.aim !== null) wind = G.arrow - G.aim;
 else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; }
 else if (!since && wind === null && G.facing) wind = G.arrow;
 }
-let reachKey = "", reachClub = null;
+let reachKey = "", reachClub = null, reachSpin = 0;
 function reach(I) {
 const k = JSON.stringify(I);
 if (k !== reachKey) {
-reachKey = k; reachClub = null;
+reachKey = k; reachClub = null; reachSpin = 0;
 for (let c = I.club - 1; c >= 0 && !reachClub; c--) {
 if (I.shot > 1 && E.CLUBS[c].type) continue;
 const R = E.calculate({ ...I, club: c });
 if (R.ok && R.pct <= 1) reachClub = E.CLUBS[c].name;
 }
+const far = s => { const R = E.calculate({ ...I, spin: s }); return R.ok && R.pct <= 1; };
+if (!reachClub && I.spin < 30 && far(30)) {
+let lo = Math.floor(I.spin); reachSpin = 30;
+while (reachSpin - lo > 1) { const s = (lo + reachSpin) >> 1; if (far(s)) reachSpin = s; else lo = s; }
 }
-return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
+}
+return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : reachSpin ? `ต้องตั้งแบ็กสปิน ${reachSpin} ขึ้นไป` : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
 }
 let calcKey = "", calcR = null;
 const calc = (f, ...a) => { const k = f + JSON.stringify(a); if (k !== calcKey) { calcR = E[f](...a); calcKey = k; } return calcR; };

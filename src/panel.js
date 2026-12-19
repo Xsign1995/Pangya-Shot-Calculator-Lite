@@ -123,18 +123,24 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (!since && wind === null && G.facing) wind = G.arrow;
   }
   // ไม้ที่สั้นที่สุดที่ตีถึงธงด้วยค่าปัจจุบัน (โบนัสระยะเท่าไม้ที่ถือ)
-  let reachKey = "", reachClub = null;
+  let reachKey = "", reachClub = null, reachSpin = 0;
   function reach(I) {
     const k = JSON.stringify(I);
     if (k !== reachKey) {
-      reachKey = k; reachClub = null;
+      reachKey = k; reachClub = null; reachSpin = 0;
       for (let c = I.club - 1; c >= 0 && !reachClub; c--) {
         if (I.shot > 1 && E.CLUBS[c].type) continue; // Spike, Cobra ใช้กับไม้ wood เท่านั้น
         const R = E.calculate({ ...I, club: c });
         if (R.ok && R.pct <= 1) reachClub = E.CLUBS[c].name;
       }
+      // ไม่มีไม้ไกลกว่านี้: แบ็กสปินทำให้ลูกลอยไกลขึ้น หาค่าน้อยสุดที่ถึง
+      const far = s => { const R = E.calculate({ ...I, spin: s }); return R.ok && R.pct <= 1; };
+      if (!reachClub && I.spin < 30 && far(30)) {
+        let lo = Math.floor(I.spin); reachSpin = 30;
+        while (reachSpin - lo > 1) { const s = (lo + reachSpin) >> 1; if (far(s)) reachSpin = s; else lo = s; }
+      }
     }
-    return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
+    return `${E.CLUBS[I.club].name} ตีไม่ถึงธง ` + (reachClub ? "เปลี่ยนเป็น " + reachClub : reachSpin ? `ต้องตั้งแบ็กสปิน ${reachSpin} ขึ้นไป` : I.club ? "ไม้อื่นก็ไม่ถึง" : "ไม่มีไม้ที่ไกลกว่านี้");
   }
   // ค่าเท่าเดิม = ใช้ผลเดิม ไม่จำลองวิถีลูกใหม่ทุกรอบ
   let calcKey = "", calcR = null;

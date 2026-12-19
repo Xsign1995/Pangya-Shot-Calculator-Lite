@@ -163,6 +163,9 @@ window.runTests = async () => {
   await shot(left, up, 60.0004, "9I", 125, -0.08, tip); await ready(); await until(() => /ไม่ทราบ/.test(g())); is("หน้าปัดเอียงไม่ตรงแผนที่ เชื่อเกม", row("brk").querySelector("small").textContent + g(), "อ่านจากเกมTEE COURSE 7 · ไม่ทราบตำแหน่งลูก"); is("Break ใช้ค่าจากเกม", num("brk"), near(-9.1, 0.3));
   await shot("80.00", "5.00", 60, "PW", 100); await ready(); is("ความสูงไม่ตรง = ไม่รู้ตำแหน่ง", g(), "TEE COURSE 7 · ไม่ทราบตำแหน่งลูก");
   await shot("400.00", "-3.10", 60, "1W", 240); await ready(); is("ไม่มีไม้ไกลกว่า", ui(), /1W ตีไม่ถึงธง ไม่มีไม้ที่ไกลกว่านี้$/);
+  // ขาดอีกนิดเดียว: บอกแบ็กสปินน้อยสุดที่ถึง และตั้งตามนั้นแล้วต้องถึงจริง
+  await shot("210.00", "-3.10", 60, "1W", 240); await ready(); const tipSpin = +(/1W ตีไม่ถึงธง ต้องตั้งแบ็กสปิน (\d+) ขึ้นไป$/.exec(ui()) || [])[1], setSpin = v => set(() => q("pb-gauge").setAttribute("spin", v / 30));
+  is("ตีไม่ถึง แนะนำแบ็กสปิน", tipSpin, v => v > 0 && v < 30); await setSpin(tipSpin - 1); is("น้อยกว่าที่แนะนำ ไม่ถึง", t(".pw"), "ไม่ถึง"); await setSpin(tipSpin); is("ตั้งตามที่แนะนำ ถึง", t(".pw"), /^2[34]\d\.\dy$/); await setSpin(0);
   // ฝนตก: % พื้นลงท้ายไม่ใช่ 0 หรือ 5 · อ่านบนแท่นที หาตำแหน่งลูกช็อตสองได้ จำไว้ใช้บนกรีน (กรีนไม่ลด %)
   const rain = () => btn("rain").textContent + (/ฝนตก/.test(t(".r")) ? "+" : ""), green = async () => { await set(() => { game.pct = 100; game.side = game.fwd = 0; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = dp + "y"; q(".pin-height").textContent = "0.00 m"; }); await ready(); return flat(t(".pw")); };
   await shot("152.40", "-3.10", 60, "2I", 205); await ready(); is("พื้นแห้ง", rain(), "ฝนตก: ไม่"); const dryRoll = rollText(), dryPutt = await green();
