@@ -18,11 +18,11 @@
   root.innerHTML = `<style>
 :host{all:initial;transform-origin:0 0;position:fixed;z-index:99990;left:0;top:0;touch-action:none;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}
-.p{container-type:inline-size;width:min(480px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
-.s{display:flex;align-items:center;gap:14px;min-height:52px;padding:4px 4px 4px 14px;cursor:grab}
+.p{container-type:inline-size;width:min(380px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
+.s{display:flex;align-items:center;gap:9px;min-height:52px;padding:4px 2px 4px 12px;cursor:grab}
 .s div{line-height:1.2;white-space:nowrap}.s small{display:block;font-size:11px;color:#bfe6ff}
-.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}.s .st{margin-left:auto;min-height:38px;padding:0 10px;font-size:14px;white-space:nowrap}.s .st:empty{display:none}.s .st:not(:empty)+i{margin-left:0}@container(max-width:479px){.s{gap:8px;padding-left:10px}.s b{font-size:16px}.s .st{font-size:13px;padding:0 7px}.s i{width:26px}}
-.s span{font-size:14px;white-space:nowrap}.s i{margin-left:auto;width:40px;text-align:center;font-style:normal;flex:none}
+.s b{font-size:18px;font-variant-numeric:tabular-nums}.s .pw,.s .c1.on{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}.s .st{margin-left:auto;min-height:38px;padding:0 7px;font-size:13px;white-space:nowrap}.s .st:empty{display:none}.s .st:not(:empty)+i{margin-left:0}@container(max-width:379px){.s{gap:8px;padding-left:10px}.s b{font-size:16px}}
+.s span{font-size:14px;white-space:nowrap}.s i{margin-left:auto;width:24px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
 .g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
@@ -30,8 +30,8 @@
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><div><small>ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านใหม่ (เล็งตรงธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+</style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="rain"></button><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
@@ -209,7 +209,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
     const I = inputs();
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
-    if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านใหม่" };
+    if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านค่าใหม่" };
     let R, Z, note = "", over = false;
     if (style) {
       const A = styled(I);
@@ -330,7 +330,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const side = R && Math.abs(R.deg) >= 0.005, pw = R && PGReader.step(R.pct); // แรงที่เลือกบนหลอดได้จริง
     const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
     const view = {
-      k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
+      ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
       l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: S.warn || "", r: [], f: {}
     };
     if (G.turn) {
@@ -360,6 +360,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (s === drawn) return;
     drawn = s;
     P.classList.toggle("n", !!view.x);
+    $(".c1").textContent = view.ps || "ไม้"; $(".c1").classList.toggle("on", !!view.ps); // เห็นทันทีว่าแผงรู้ว่าเปิด Power Shot กี่ช่อง
     $(".k").textContent = view.k; $(".l").textContent = view.l; $(".pw").textContent = view.pw; $(".d").textContent = view.d; $(".x").textContent = view.x; $(".w").textContent = view.w;
     $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
     $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
@@ -394,8 +395,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
 
   // วางได้เฉพาะครึ่งบน: เกมดักการแตะทั้งหน้า แผงที่ทับแถบแรงจะกลายเป็นการกดปุ่มเกม
-  // ขนาดแผง 70–160% · จอแคบขยายได้เท่าที่แถบบนยังแสดงครบ
-  const zoomOf = () => Math.min(Math.max(1, Math.floor((innerWidth - 16) / 34) / 10), Math.min(1.6, Math.max(0.7, +cfg.size || 1)));
+  // ขนาดแผง 50–150% · จอแคบขยายได้เท่าที่แถบบนยังแสดงครบ
+  const zoomOf = () => Math.min(Math.max(1, Math.floor((innerWidth - 16) / 34) / 10), Math.min(1.5, Math.max(0.5, +cfg.size || 1)));
   function place(x, y) {
     const z = zoomOf();
     host.style.setProperty("--s", z); $(".z").textContent = Math.round(z * 100) + "%";
@@ -436,7 +437,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
     else if (b.dataset.a === "rain") { setWet(!wet); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
-    else if (b.dataset.a === "size") { cfg.size = Math.min(1.6, Math.max(0.7, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
+    else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
     else if (b.dataset.a === "map") $("input").click();
     else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();

@@ -113,6 +113,9 @@ window.runTests = async () => {
   await ready(); is("ใช้ลมตอนเริ่มตา", close(ui(), base), true);
   await set(() => { game.aim = 30; q(".wind .arrow").style.transform = "rotate(90deg)"; }); is("หันเล็งภายหลัง ค่าไม่เปลี่ยน", close(ui(), base), true);
   await set(() => { q(".wind .speed").textContent = "?"; }); is("อ่านลมไม่ได้", ui(), "อ่านลมจากเกมไม่ได้");
+  // Power Shot: เกมบอกจำนวนช่อง แถบบนต้องบอกตาม และแรงต้องเปลี่ยน
+  q(".wind .speed").textContent = "5m"; const ps = async n => { await set(() => { q("pb-gauge").setAttribute("ps", n); q("pb-bar").setAttribute("max", 205 + n * 10); }); return [t(".c1"), parseFloat(t(".pw"))]; }, P0 = await ps(0), P1 = await ps(1), P2 = await ps(2), back = await ps(0);
+  is("แถบบนบอกจำนวนช่อง PS", [P0, P1, P2, back].map(p => p[0]).join(), "ไม้,1 PS,2 PS,ไม้"); is("PS เปลี่ยนแรง", P0[1] < P1[1] && P1[1] < P2[1] && back[1] === P0[1], true);
   await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ไม้ไม่ถึง", ui(), /^SW\|ไม่ถึง\|–\|95%\|SW ตีไม่ถึงธง เปลี่ยนเป็น \d[IW]$/); is("ตีไม่ถึง = ไม่มีเป้า", aimed().on, false);
   await set(() => { q("pb-socket.club").setAttribute("label", "1W"); q("pb-bar").setAttribute("max", "240"); q("[data-special=spike]").classList.add("chosen"); }); is("Spike ต้องใช้ PS", ui(), /Spike ต้องใช้ Power Shot$/);
   await set(() => { game.aim = 0; game.pct = 100; game.side = 0.03; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = "12.00y"; q(".pin-height").textContent = "0.10 m"; });
@@ -178,10 +181,13 @@ window.runTests = async () => {
   pick(await fakeMap()); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready();
   // ปรับขนาดแผง: กว้างขึ้นจริง ไม่ล้นจอ และจำค่าไว้
   const wide = () => box.querySelector(".p").getBoundingClientRect(), w0 = wide().width, zoom = d => box.querySelector(`[data-a="size"][data-d="${d}"]`).click();
+  const long = w => { const p = box.querySelector(".p"), s = box.querySelector(".s"), e = [".c1", ".k", ".pw", ".d", ".l", ".st"].map(x => box.querySelector(x)), was = e.map(x => x.textContent); e.forEach((x, i) => { x.textContent = ["2 PS", "1W", "306.0y", "ซ้าย 12.34°", "100%", "ปล่อยไหล"][i]; }); p.style.width = w; s.style.width = "max-content"; const need = s.offsetWidth; s.style.width = ""; const have = s.clientWidth; p.style.width = ""; e.forEach((x, i) => { x.textContent = was[i]; }); return need <= have || need + " > " + have; };
+  is("แผงแคบลง ข้อความยาวสุดยังพอดี", [w0 <= 381, long(""), long("352px")].join(), "true,true,true");
   zoom(-1); zoom(-1); is("ย่อแผง", [t(".z"), wide().width < w0 * 0.9].join(), "80%,true"); is("จำขนาด", JSON.parse(localStorage.getItem("pangya-lite")).size, 0.8);
   for (let i = 0; i < 12; i++) zoom(1);
+  is("ขยายสุด", t(".z"), Math.round(Math.min(1.5, Math.max(1, Math.floor((innerWidth - 16) / 34) / 10)) * 100) + "%");
   is("ขยายแผงไม่ล้นจอ", wide().left >= 7 && wide().right <= innerWidth - 7, true); is("ขยายแผง แถบบนไม่ล้น", box.querySelector(".s").scrollWidth <= box.querySelector(".s").clientWidth, true);
-  for (let i = 0; i < 12; i++) zoom(-1); is("ย่อสุด", t(".z"), "70%"); for (let i = 0; i < 3; i++) zoom(1); is("กลับ 100%", t(".z"), "100%");
+  for (let i = 0; i < 12; i++) zoom(-1); is("ย่อสุด", t(".z") + (Math.abs(wide().width - w0 / 2) < 1), "50%true"); for (let i = 0; i < 5; i++) zoom(1); is("กลับ 100%", t(".z"), "100%");
   q("#pangya-lite").remove(); await wait(300); is("ปิดแผง เป้าหายด้วย", q("#pangya-lite-aim"), null);
   await new Promise(r => { const s = document.createElement("script"); s.src = "../pangya-lite.user.js?again"; s.onload = r; document.body.append(s); });
   await shot("152.40", "-3.10", 60, "2I", 205); await ready();
