@@ -149,30 +149,37 @@ def build():
     body = "(() => {\n" + slim(code).replace("PACKED;", data) + "\n})();"
     # ขึ้นต้นด้วย ; เพราะถ้าขึ้นต้นด้วย / หรือมี ? เบราว์เซอร์จะแปลงอักษรในลิงก์จนยาวขึ้น
     # ตาราง TH ต้องอยู่หลัง PGMap และก่อนโค้ดอื่นที่ใช้ข้อความ (ใน PGMap มีแค่ข้อความตอนไฟล์เสีย ซึ่งใช้ทีหลัง)
-    # ส่วนขอบหลุมใน roll.js ไม่ใส่ในบุ๊กมาร์กเพราะลิงก์ยาวเกิน
-    light, n = re.subn(r"^[ \t]*// <cup>\n.*?// </cup>\n", "", code, flags=re.S | re.M)
-    assert n == 8 and "</cup>" not in light, n
-    # ลมโซนพิเศษไม่ใส่เพราะลิงก์ยาวเกิน: แผงจะเตือนในหลุมที่มี
-    light, n = re.subn(r"^[ \t]*// <zone>\n.*?// </zone>\n", "", light, flags=re.S | re.M)
-    assert n == 7 and "</zone>" not in light, n
-    # บุ๊กมาร์กโหลดแผนที่จากเว็บไม่ได้ (CSP ของเกม) จึงไม่ใส่ส่วนนั้น
-    light, n = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "  const canLoad = false, webMap = 0;\n", light, count=1, flags=re.S | re.M)
-    light, m = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "", light, flags=re.S | re.M)
-    assert n == 1 and m == 1 and "</web>" not in light
-    # สูตรที่มีแต่หน้าเว็บใช้ ไม่ต้องใส่
-    light, n = re.subn(r"^  function fullCarry\(.*?^  }\n", "", light, flags=re.S | re.M)
-    assert n == 1 and light.count("fullCarry, ") == 1
-    for old, new in (("fullCarry, ", ""), ("puttScale, ", ""), (", SHOT };", " };"), (", base = 2 * GRAV * (mu + PSLOPE * up) * d, off", ", off"),
-                     ("lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])", "")):
-        assert light.count(old) == 1, old
-        light = light.replace(old, new)
-    js, table = thai(slim(light).replace("PACKED;", data))
-    head, mark, rest = js.partition("const un85")
-    assert mark and "TH[" not in re.sub(r"Error\(TH\[\d+\]\)", "", head), "ใช้ข้อความก่อนมีตาราง TH"
-    short = "(() => {\n" + words(head + mark + rest.replace("const PGDigits", table + "const PGDigits", 1)) + "\n})();"
-    link = "javascript:;" + quote(CREDIT.replace("\n  ", "").replace("·", "-") + mini(short), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
-    print("link", len(link), "thai table", len(table))
-    assert len(link) < 65536, "บุ๊กมาร์กยาวเกิน 65,535 ตัวอักษร Firefox จะตัดท้าย"
+    def bookmark(full):
+        # full = รุ่น Chrome/Edge: ใส่ขอบหลุมกับลมโซนพิเศษด้วย ยาวเกิน 65,535 ตัวอักษร Firefox และ Safari ใช้ไม่ได้
+        # ส่วนขอบหลุมใน roll.js ไม่ใส่ในบุ๊กมาร์กเพราะลิงก์ยาวเกิน
+        light = code
+        if not full:
+         light, n = re.subn(r"^[ \t]*// <cup>\n.*?// </cup>\n", "", light, flags=re.S | re.M)
+         assert n == 8 and "</cup>" not in light, n
+         # ลมโซนพิเศษไม่ใส่เพราะลิงก์ยาวเกิน: แผงจะเตือนในหลุมที่มี
+         light, n = re.subn(r"^[ \t]*// <zone>\n.*?// </zone>\n", "", light, flags=re.S | re.M)
+         assert n == 7 and "</zone>" not in light, n
+        # บุ๊กมาร์กโหลดแผนที่จากเว็บไม่ได้ (CSP ของเกม) จึงไม่ใส่ส่วนนั้น
+        light, n = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "  const canLoad = false, webMap = 0;\n", light, count=1, flags=re.S | re.M)
+        light, m = re.subn(r"^[ \t]*// <web>\n.*?// </web>\n", "", light, flags=re.S | re.M)
+        assert n == 1 and m == 1 and "</web>" not in light
+        # สูตรที่มีแต่หน้าเว็บใช้ ไม่ต้องใส่
+        light, n = re.subn(r"^  function fullCarry\(.*?^  }\n", "", light, flags=re.S | re.M)
+        assert n == 1 and light.count("fullCarry, ") == 1
+        for old, new in (("fullCarry, ", ""), ("puttScale, ", ""), (", SHOT };", " };"), (", base = 2 * GRAV * (mu + PSLOPE * up) * d, off", ", off"),
+                         ("lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])", "")):
+            assert light.count(old) == 1, old
+            light = light.replace(old, new)
+        js, table = thai(slim(light).replace("PACKED;", data))
+        head, mark, rest = js.partition("const un85")
+        assert mark and "TH[" not in re.sub(r"Error\(TH\[\d+\]\)", "", head), "ใช้ข้อความก่อนมีตาราง TH"
+        short = "(() => {\n" + words(head + mark + rest.replace("const PGDigits", table + "const PGDigits", 1)) + "\n})();"
+        link = "javascript:;" + quote(CREDIT.replace("\n  ", "").replace("·", "-") + mini(short), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
+        print("link", len(link), "thai table", len(table))
+        assert full or len(link) < 65536, "บุ๊กมาร์กยาวเกิน 65,535 ตัวอักษร Firefox จะตัดท้าย"
+        return link
+    # หน้าเว็บมีบุ๊กมาร์กแบบเดียว คือรุ่นเต็ม (Chrome / Edge) · bookmark(False) ยังใช้ได้ถ้าต้องการรุ่นสั้นสำหรับ Firefox และ Safari
+    link = bookmark(True)
     (HERE / "pangya-lite.user.js").write_text(f"""// ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    {SITE}
@@ -190,9 +197,10 @@ def build():
 // ==/UserScript==
 {CREDIT}{body}
 """, "utf-8", newline="\n")
-    page, n = re.subn(r'(<a id="bm"[^>]*? href=")[^"]*(")', lambda m: m[1] + html.escape(link, quote=True) + m[2], page)
-    assert n == 1, "ไม่พบลิงก์บุ๊กมาร์กใน index.html"
-    for find, new in ((r'(<p id="bmVer">).*?(</p>)', f"โค้ดบุ๊กมาร์กและสคริปต์ รุ่น <b>{VERSION}</b> · อัปเดต <b>{UPDATED}</b>"),
+    for i, u in (("bm", link),):
+        page, n = re.subn(r'(<a id="%s"[^>]*? href=")[^"]*(")' % i, lambda m: m[1] + html.escape(u, quote=True) + m[2], page)
+        assert n == 1, "ไม่พบลิงก์บุ๊กมาร์ก " + i
+    for find, new in ((r'(<p id="bmVer">).*?(</p>)', f"Bookmarklet และ Userscript เวอร์ชัน <b>{VERSION}</b> · อัปเดต <b>{UPDATED}</b>"),
                       (r'(id="jsGet"[^>]* download=")[^"]*(")', f"pangya-lite-{VERSION}.user.js")):
         page, n = re.subn(find, lambda m: m[1] + new + m[2], page)
         assert n == 1, find
