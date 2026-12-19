@@ -7,13 +7,13 @@ const PGStyle = (() => {
   const seq = (a, b, k) => { const o = []; for (let i = a; i <= b; i++) o.push(i * k); return o; };
   const BACK = 90, PAST = 3, STEP = 5, SS_PAST = 12; // ลองจุดตกตั้งแต่ก่อนธง BACK ถึงเลยธง PAST หลา
   const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], PROBE = [[0], [0, -3, 3, -6, 6]]; // [ใกล้-ไกล, ซ้าย-ขวา] หลา
-  const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5;
+  const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5, CAL_TRY = 3, CAL_MAX = 10; // CAL = ลองแรงที่ชี้บนหลอดได้รอบแรงที่ดีสุดข้างละกี่พิกเซล / ยังไม่ลงหลุมลองต่อถึงเท่านี้
   const STEPS = 20000; // ช็อตหนึ่งแบ่งทำไม่เกินราว 1,500 ช่วง เกินนี้ = ผิดปกติ ให้เลิก (นับช่วง ไม่นับเวลา เครื่องช้าจึงไม่โดนตัด)
   const READY = 4, QUIET = 8; // วินาทีที่รอเธรดตอบครั้งแรก / เงียบระหว่างทำงาน
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
   const bad = g => !g || g.end === "hazard" || g.end === "none";
 
-  // H = แผนที่หลุม · q = { I: ค่าแบบ PGEngine.calculate (เล็งธง), ball, pin, phi, ss: สปินช็อต }
+  // H = แผนที่หลุม · q = { I: ค่าแบบ PGEngine.calculate (เล็งธง), ball, pin, phi, ss: สปินช็อต, cal: หลอดแรงบนจอ (PGReader.bar) หรือ null }
   // ให้ผลเป็นช่วง ๆ (yield) เพื่อให้หยุดกลางทางได้ · คืน { R, turn, phi, before, run, left, hole, ... } หรือ { full } = ตีเต็มแรงยังไม่ถึง หรือ { why }
   function* find(H, q, spin) {
     const { I, ball, pin, phi, ss } = q, dist = flat(ball, pin) / Y, side0 = -I.slope * BRK, fwd0 = I.slopeFwd || 0;
@@ -112,6 +112,47 @@ const PGStyle = (() => {
       return [...b, mid];
     }
 
+    // (จุดตก, ผลคำนวณ) ของแรง v ที่เยื้องข้าง side หลา: หาระยะตกที่ใช้แรงนี้พอดี
+    function atPower(v, L, side) {
+      const get = x => { const T = target(x, side), Q = T && shot(T); return Q && Q.ok ? [T, Q] : null; }, cut = d => Math.max(-3, Math.min(3, d));
+      let a = get(L);
+      if (!a) return null;
+      let x0 = L, x1 = L + cut((v - a[1].pct) * a[1].range);
+      for (let i = 0; i < 8 && Math.abs(a[1].pct - v) >= 2e-6; i++) {
+        const b = get(x1);
+        if (!b) return null;
+        const d = b[1].pct - a[1].pct;
+        if (Math.abs(b[1].pct - v) < 2e-6 || !d) { a = b; break; }
+        [x0, x1, a] = [x1, x1 + cut((v - b[1].pct) * (x1 - x0) / d), b];
+      }
+      return Math.abs(a[1].pct - v) > 1e-4 ? null : [a[0], { ...a[1], pct: v, yards: a[1].range * v }];
+    }
+    // ช็อตที่ดีสุดในบรรดาแรงที่ชี้บนหลอดได้รอบ best: แต่ละแรงหาจุดตกและทิศใหม่
+    function* snap(best, { x0, px }) {
+      const value = k => Math.min(1, Math.max(0, (k - x0) / px)), k0 = Math.min(Math.ceil(x0 + px), Math.round(x0 + px * best.Q.pct));
+      const [L0, side0] = along(best.T), nL = FINE[0].length, i0 = FINE[0].indexOf(0), j0 = FINE[1].indexOf(0);
+      let top = null;
+      for (let n = 0; n <= 2 * CAL_MAX; n++) { // 0, +1, -1, +2, -2, ...
+        if (n > 2 * CAL_TRY && top && top.in) break;
+        const k = k0 + (n + 1 >> 1) * (n % 2 ? 1 : -1), v = value(k);
+        if (!(v > 0) || v === value(k - 1)) continue;
+        for (let r = 0, side = side0; r < 2; r++) { // รอบสอง: ขยับทิศไปจุดที่ดีกว่าแล้วตรวจซ้ำ
+          yield;
+          const got = atPower(v, L0, side);
+          if (!got) break;
+          const [T, Q] = got, S = yield* sims(T, Q, FINE), mid = S[j0 * nL + i0], cell = bestCell(S, FINE);
+          let c = cell[3] + direct(T), s = cell[2], w = 0;
+          if (!top || c < top.c) c += fast(mid);
+          if ((!top || c < top.c) && clear(T, Q)) top = { c, T, Q, g: mid, in: worth(mid) > 0 };
+          // แรงนี้คงที่ ขยับได้แค่ซ้าย-ขวา: เท่ากันเอาที่ใกล้กลาง แล้วจึงขวา
+          FINE[1].forEach((x, j) => { const u = worth(S[j * nL + i0]); if (u > w || u > 0 && u === w && (Math.abs(x) < Math.abs(s) || Math.abs(x) === Math.abs(s) && x > s)) { w = u; s = x; } });
+          if (!s) break;
+          side += s;
+        }
+      }
+      return top || best;
+    }
+
     const cands = [];
     let over = false, blocked = false, close = false;
     for (let L = dist + (ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) {
@@ -153,6 +194,7 @@ const PGStyle = (() => {
         [L, side] = along([x, 0, z]);
       }
     }
+    if (best && q.cal) best = yield* snap(best, q.cal);
     if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
     const { T, Q, g, c } = best, hole = g.end === "hole";
     if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin }; // ตีเต็มแรงแล้วยังไหลไม่ถึง
@@ -207,7 +249,7 @@ const PGStyle = (() => {
   // ช็อตเดียวกันไหม: ตัวเลขบนจอปัดเศษ ทิศลมกับตำแหน่งลูกจึงขยับนิดหน่อยทุกครั้งที่หันเล็ง ไม่ต้องคิดใหม่
   // tilt = ความเอียงต่างกันได้แค่ไหน (หน่วย Break)
   function like(a, b, tilt) {
-    const text = ({ I: { windDeg, slope, slopeFwd, ...I }, ss, wet }) => JSON.stringify([I, ss, wet]), A = a.I, B = b.I;
+    const text = ({ I: { windDeg, slope, slopeFwd, ...I }, ss, wet, cal }) => JSON.stringify([I, ss, wet, cal]), A = a.I, B = b.I;
     return text(a) === text(b) && Math.abs(((A.windDeg - B.windDeg + 540) % 360 + 360) % 360 - 180) < 0.06 && Math.hypot(...a.ball.map((v, i) => v - b.ball[i]), ...a.pin.map((v, i) => v - b.pin[i])) < 0.3
       && Math.abs(A.slope - B.slope) < tilt && Math.abs(A.slopeFwd - B.slopeFwd) < tilt * BRK;
   }

@@ -876,7 +876,7 @@ const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, BRK = 0.00875, DT = 0.02, R
 const seq = (a, b, k) => { const o = []; for (let i = a; i <= b; i++) o.push(i * k); return o; };
 const BACK = 90, PAST = 3, STEP = 5, SS_PAST = 12;
 const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], PROBE = [[0], [0, -3, 3, -6, 6]];
-const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5;
+const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5, CAL_TRY = 3, CAL_MAX = 10;
 const STEPS = 20000;
 const READY = 4, QUIET = 8;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -969,6 +969,43 @@ i++;
 }
 return [...b, mid];
 }
+function atPower(v, L, side) {
+const get = x => { const T = target(x, side), Q = T && shot(T); return Q && Q.ok ? [T, Q] : null; }, cut = d => Math.max(-3, Math.min(3, d));
+let a = get(L);
+if (!a) return null;
+let x0 = L, x1 = L + cut((v - a[1].pct) * a[1].range);
+for (let i = 0; i < 8 && Math.abs(a[1].pct - v) >= 2e-6; i++) {
+const b = get(x1);
+if (!b) return null;
+const d = b[1].pct - a[1].pct;
+if (Math.abs(b[1].pct - v) < 2e-6 || !d) { a = b; break; }
+[x0, x1, a] = [x1, x1 + cut((v - b[1].pct) * (x1 - x0) / d), b];
+}
+return Math.abs(a[1].pct - v) > 1e-4 ? null : [a[0], { ...a[1], pct: v, yards: a[1].range * v }];
+}
+function* snap(best, { x0, px }) {
+const value = k => Math.min(1, Math.max(0, (k - x0) / px)), k0 = Math.min(Math.ceil(x0 + px), Math.round(x0 + px * best.Q.pct));
+const [L0, side0] = along(best.T), nL = FINE[0].length, i0 = FINE[0].indexOf(0), j0 = FINE[1].indexOf(0);
+let top = null;
+for (let n = 0; n <= 2 * CAL_MAX; n++) {
+if (n > 2 * CAL_TRY && top && top.in) break;
+const k = k0 + (n + 1 >> 1) * (n % 2 ? 1 : -1), v = value(k);
+if (!(v > 0) || v === value(k - 1)) continue;
+for (let r = 0, side = side0; r < 2; r++) {
+yield;
+const got = atPower(v, L0, side);
+if (!got) break;
+const [T, Q] = got, S = yield* sims(T, Q, FINE), mid = S[j0 * nL + i0], cell = bestCell(S, FINE);
+let c = cell[3] + direct(T), s = cell[2], w = 0;
+if (!top || c < top.c) c += fast(mid);
+if ((!top || c < top.c) && clear(T, Q)) top = { c, T, Q, g: mid, in: worth(mid) > 0 };
+FINE[1].forEach((x, j) => { const u = worth(S[j * nL + i0]); if (u > w || u > 0 && u === w && (Math.abs(x) < Math.abs(s) || Math.abs(x) === Math.abs(s) && x > s)) { w = u; s = x; } });
+if (!s) break;
+side += s;
+}
+}
+return top || best;
+}
 const cands = [];
 let over = false, blocked = false, close = false;
 for (let L = dist + (ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) {
@@ -1009,6 +1046,7 @@ const [x, z] = at(flat(T, ball) / Y + a, s, Q.phi);
 [L, side] = along([x, 0, z]);
 }
 }
+if (best && q.cal) best = yield* snap(best, q.cal);
 if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
 const { T, Q, g, c } = best, hole = g.end === "hole";
 if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin };
@@ -1054,7 +1092,7 @@ if (m.q && H) { H.rain(m.q.wet); job = m; count = 0; it = find(H, m.q, m.spin); 
 };
 }
 function like(a, b, tilt) {
-const text = ({ I: { windDeg, slope, slopeFwd, ...I }, ss, wet }) => JSON.stringify([I, ss, wet]), A = a.I, B = b.I;
+const text = ({ I: { windDeg, slope, slopeFwd, ...I }, ss, wet, cal }) => JSON.stringify([I, ss, wet, cal]), A = a.I, B = b.I;
 return text(a) === text(b) && Math.abs(((A.windDeg - B.windDeg + 540) % 360 + 360) % 360 - 180) < 0.06 && Math.hypot(...a.ball.map((v, i) => v - b.ball[i]), ...a.pin.map((v, i) => v - b.pin[i])) < 0.3
 && Math.abs(A.slope - B.slope) < tilt && Math.abs(A.slopeFwd - B.slopeFwd) < tilt * BRK;
 }
@@ -1168,14 +1206,46 @@ aerial: !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3,
 mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
 aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
 }
-function step(v) {
+function bar() {
 const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-if (!b || b.width < 100 || b.height < 100 || !(v > 0) || v >= 1) return v;
+if (!b || b.width < 100 || b.height < 100) return null;
 const s = Math.min(b.height / 480, b.width / 700), W = b.width / s;
 const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
-return Math.min(1, Math.max(0, (Math.round((x0 + v * L) * d) / d - x0) / L));
+const key = [b.left, b.width, b.height, d].join(), m = seen && seen.key === key ? seen : recall(key);
+const u = m && m.n > 7 && !m.part ? 1 : d;
+return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: x0 * u, px: L * u, u };
 }
-return { read, sight, step };
+const STORE = "pangya-lite-bar";
+let seen = null;
+function recall(key) {
+let m = null;
+try { m = JSON.parse(localStorage.getItem(STORE)); } catch (e) {  }
+const ok = m && m.key === key && Number.isFinite(m.x0) && m.px > 50;
+return seen = { key, a: null, b: null, n: 0, part: false, x0: ok ? m.x0 : null, px: ok ? m.px : null };
+}
+function measure(e) {
+const g = e.pointerType === "touch" ? null : q("pb-bar"), max = g && +g.getAttribute("max"), t = g && g.getAttribute("target"), v = t && max > 0 ? t / max : 0, x = e.clientX;
+if (!(v > 0.02 && v < 0.999)) return;
+const was = bar(), m = seen;
+if (!was || !m) return;
+const at = p => m.a[0] + (p - m.a[1]) * (m.b[0] - m.a[0]) / (m.b[1] - m.a[1]);
+if (!m.a || m.b[0] > m.a[0] && !(Math.abs(at(v) - x) < 0.1)) { m.a = m.b = [x, v]; m.n = 0; }
+m.n++; if (x % 1) m.part = true;
+if (x < m.a[0]) m.a = [x, v];
+if (x > m.b[0]) m.b = [x, v];
+const w = m.b[0] - m.a[0], len = w && w / (m.b[1] - m.a[1]), old = was.px / was.u;
+if (m.n < 3 || !(len > 50 && len < 5000)) return;
+const px = w >= 40 ? len : Math.abs(len / old - 1) < 0.01 ? old : 0, x0 = x - v * px;
+if (!px || m.x0 !== null && Math.abs(x0 - m.x0) < 0.02 && Math.abs(px - m.px) < 0.05) return;
+m.x0 = x0; m.px = px;
+try { localStorage.setItem(STORE, JSON.stringify({ key: m.key, x0, px })); } catch (_) {  }
+}
+function watch() { addEventListener("pointermove", measure, { passive: true }); return () => removeEventListener("pointermove", measure); }
+function step(v) {
+const b = v > 0 && v < 1 && bar();
+return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
+}
+return { read, sight, bar, step, watch };
 })();
 const PGLie = (() => {
 const S = 1.8, R = 0.17, TOP = 0.051, HALF = 0.0064, ROWS = 48, CELL = 2 * TOP / ROWS, SIDE = 1.08, COLS = 2 * Math.round(SIDE * R / CELL), GW = 12, GH = 16, THIN = 0.5;
@@ -1714,7 +1784,7 @@ if (!course) return { note: `${name}ต้องมีแผนที่ ตั�
 if (C && C.loading) return { wait: "กำลังโหลดแผนที่" };
 if (!under()) return { note: `${name}ต้องรู้ตำแหน่งลูก ตัวเลขนี้เป็นแบบ Dunk` };
 if (!ss && (I.shot === 1 || I.shot === 2)) return { note: SHOT[I.shot] + " ฝังพื้น ลูกไม่ไหล ตัวเลขนี้เป็นแบบ Dunk (ใช้สปินช็อตได้)" };
-const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.hole, { I: J, ball: C.ball, pin: C.pin, phi: C.phi, ss, wet, spin: s, max: cfg.spin || 0, rough: !!lie && performance.now() - lie.next < 1500 }), Z = A.now;
+const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.hole, { I: J, ball: C.ball, pin: C.pin, phi: C.phi, ss, wet, cal: PGReader.bar(), spin: s, max: cfg.spin || 0, rough: !!lie && performance.now() - lie.next < 1500 }), Z = A.now;
 if (!Z) return { wait: A.busy ? "กำลังคำนวณ" + name : "ตั้ง Spin ในเกมก่อน" };
 if (Z.why) return { wait: name + "ไม่ได้: " + Z.why };
 if (Z.full) return { over: true };
@@ -2008,6 +2078,7 @@ if (!host.isConnected) { mark.remove(); return; }
 if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
 requestAnimationFrame(follow);
 })();
-const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+const unwatch = PGReader.watch();
+const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
 })();

@@ -156,7 +156,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (C && C.loading) return { wait: "กำลังโหลดแผนที่" };
     if (!under()) return { note: `${name}ต้องรู้ตำแหน่งลูก ตัวเลขนี้เป็นแบบ Dunk` };
     if (!ss && (I.shot === 1 || I.shot === 2)) return { note: SHOT[I.shot] + " ฝังพื้น ลูกไม่ไหล ตัวเลขนี้เป็นแบบ Dunk (ใช้สปินช็อตได้)" };
-    const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.hole, { I: J, ball: C.ball, pin: C.pin, phi: C.phi, ss, wet, spin: s, max: cfg.spin || 0, rough: !!lie && performance.now() - lie.next < 1500 }), Z = A.now;
+    const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.hole, { I: J, ball: C.ball, pin: C.pin, phi: C.phi, ss, wet, cal: PGReader.bar(), spin: s, max: cfg.spin || 0, rough: !!lie && performance.now() - lie.next < 1500 }), Z = A.now;
     if (!Z) return { wait: A.busy ? "กำลังคำนวณ" + name : "ตั้ง Spin ในเกมก่อน" };
     if (Z.why) return { wait: name + "ไม่ได้: " + Z.why };
     if (Z.full) return { over: true };
@@ -466,5 +466,6 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
     requestAnimationFrame(follow);
   })();
-  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  const unwatch = PGReader.watch();
+  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

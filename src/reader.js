@@ -63,12 +63,48 @@ const PGReader = (() => {
       aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
   }
   // แรงที่ชี้ได้จริงบนหลอด ใกล้ v (0-1) ที่สุด: เกมคิดแรง = ตำแหน่งเมาส์บนหลอด และเมาส์ขยับทีละพิกเซล (แบบเดียวกับ calipers.py ของโปรแกรมบนคอม)
-  function step(v) {
+  // หลอด = { x0: พิกเซลจริงของแรง 0, px: ความยาวเป็นพิกเซลจริง } หรือ null
+  function bar() {
     const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    if (!b || b.width < 100 || b.height < 100 || !(v > 0) || v >= 1) return v;
+    if (!b || b.width < 100 || b.height < 100) return null;
     const s = Math.min(b.height / 480, b.width / 700), W = b.width / s; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
     const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
-    return Math.min(1, Math.max(0, (Math.round((x0 + v * L) * d) / d - x0) / L));
+    const key = [b.left, b.width, b.height, d].join(), m = seen && seen.key === key ? seen : recall(key);
+    const u = m && m.n > 7 && !m.part ? 1 : d; // จอที่ขยาย: บางเบราว์เซอร์ให้ตำแหน่งเมาส์เป็นจำนวนเต็มของหน้าเว็บ ไม่ใช่ของจอ
+    return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: x0 * u, px: L * u, u };
   }
-  return { read, sight, step };
+  // ตำแหน่งหลอดที่วัดจริง: เมาส์อยู่ที่ x แล้วเกมให้แรง v (pb-bar[target] มีเฉพาะตอน Calipers ทำงาน) · ตรงแม้หลอดถูกย้ายหรือยืดในหน้าจัดวาง HUD
+  // seen = { key: ขนาดจอ, a, b: จุดซ้ายสุดกับขวาสุดที่เห็น [x, v], n: เห็นกี่จุดที่อยู่บนเส้นเดียวกัน, part: เคยเห็นเศษพิกเซล, x0, px } หน่วยเป็นพิกเซลของหน้าเว็บ
+  const STORE = "pangya-lite-bar";
+  let seen = null;
+  function recall(key) {
+    let m = null;
+    try { m = JSON.parse(localStorage.getItem(STORE)); } catch (e) { /* ไม่มีค่าที่จำไว้ */ }
+    const ok = m && m.key === key && Number.isFinite(m.x0) && m.px > 50;
+    return seen = { key, a: null, b: null, n: 0, part: false, x0: ok ? m.x0 : null, px: ok ? m.px : null };
+  }
+  function measure(e) {
+    const g = e.pointerType === "touch" ? null : q("pb-bar"), max = g && +g.getAttribute("max"), t = g && g.getAttribute("target"), v = t && max > 0 ? t / max : 0, x = e.clientX;
+    if (!(v > 0.02 && v < 0.999)) return; // ปลายหลอดเกมตัดค่า ใช้วัดไม่ได้
+    const was = bar(), m = seen;
+    if (!was || !m) return;
+    const at = p => m.a[0] + (p - m.a[1]) * (m.b[0] - m.a[0]) / (m.b[1] - m.a[1]);
+    // จุดใหม่ไม่อยู่บนเส้นเดิม = หลอดเพิ่งถูกย้าย หรือค่าไม่ได้มาจากเมาส์ (กด Z / X): เริ่มวัดใหม่
+    if (!m.a || m.b[0] > m.a[0] && !(Math.abs(at(v) - x) < 0.1)) { m.a = m.b = [x, v]; m.n = 0; }
+    m.n++; if (x % 1) m.part = true;
+    if (x < m.a[0]) m.a = [x, v];
+    if (x > m.b[0]) m.b = [x, v];
+    const w = m.b[0] - m.a[0], len = w && w / (m.b[1] - m.a[1]), old = was.px / was.u;
+    if (m.n < 3 || !(len > 50 && len < 5000)) return;
+    const px = w >= 40 ? len : Math.abs(len / old - 1) < 0.01 ? old : 0, x0 = x - v * px; // จุดใกล้กันเกินไป วัดความยาวไม่แม่น ใช้ความยาวเดิม
+    if (!px || m.x0 !== null && Math.abs(x0 - m.x0) < 0.02 && Math.abs(px - m.px) < 0.05) return; // เท่าเดิม ไม่ต้องคิดช็อตใหม่
+    m.x0 = x0; m.px = px;
+    try { localStorage.setItem(STORE, JSON.stringify({ key: m.key, x0, px })); } catch (_) { /* จำไม่ได้ ใช้แค่รอบนี้ */ }
+  }
+  function watch() { addEventListener("pointermove", measure, { passive: true }); return () => removeEventListener("pointermove", measure); }
+  function step(v) {
+    const b = v > 0 && v < 1 && bar();
+    return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
+  }
+  return { read, sight, bar, step, watch };
 })();

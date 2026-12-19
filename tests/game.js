@@ -88,6 +88,19 @@ window.runTests = async () => {
   // แรงที่แสดงต้องเป็นค่าที่เกมแสดงเมื่อชี้เมาส์ที่พิกเซลใดพิกเซลหนึ่งของหลอด
   const bar = () => { const s = Math.min(innerHeight / 480, innerWidth / 700), max = +q("pb-bar").getAttribute("max"), all = new Set(); for (let k = 0; k < innerWidth * devicePixelRatio; k++) { const v = (k / devicePixelRatio - 140 * s) / (360 * s); if (v > 0 && v <= 1) all.add((max * v).toFixed(1) + "y"); } return all; };
   is("แรงที่บอก เลือกบนหลอดได้จริง", bar().has(t(".pw")), true);
+  // หลอดในเกมอยู่เหลื่อมหรือถูกย้าย: เมาส์ผ่านหลอดแล้ว แผงต้องใช้ค่าที่เกมให้จริง
+  const sweep = async (dx, k, from, to) => {
+    const s = Math.min(innerHeight / 480, innerWidth / 700), x0 = 140 * s + dx, L = 360 * s * k, d = devicePixelRatio, g = q("pb-bar"), max = +g.getAttribute("max"), val = x => Math.min(1, Math.max(0.01, (x - x0) / L)), all = new Set();
+    const game1 = e => g.setAttribute("target", String(Math.round(val(e.clientX) * max * 1e4) / 1e4));
+    addEventListener("pointermove", game1, true);
+    for (let i = 0; i <= 12; i++) document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: Math.round((x0 + L * (from + (to - from) * i / 12)) * d) / d, clientY: 5 }));
+    removeEventListener("pointermove", game1, true);
+    for (let p = 0; p < innerWidth * d; p++) { const v = val(p / d); if (v > 0.01 && v < 1) all.add((max * v).toFixed(1) + "y"); }
+    await wait(700); return all.has(t(".pw"));
+  };
+  const moved = []; for (const a of [[0.46, 1, 0.4, 0.6], [-0.3, 1, 0.5, 0.52], [137.3, 1.2, 0.2, 0.9], [0, 1, 0.3, 0.7]]) moved.push(await sweep(...a));
+  is("แรงที่บอก ตรงหลอดที่เหลื่อมหรือย้าย", moved.join(), "true,true,true,true");
+  q("pb-bar").removeAttribute("target"); localStorage.removeItem("pangya-lite-bar");
   q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click(); await wait(300); is("เป้าเล็ง: ซ่อนได้", aimed().on, false); q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click();
   look(); await turn(10, "10.00° ◀ ซ้าย");
   press("ground", -1); await wait(50); is("ปรับพื้นทับได้", ui(), /\|94%\|/);
