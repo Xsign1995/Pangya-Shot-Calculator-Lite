@@ -104,7 +104,7 @@ window.runTests = async () => {
   q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click(); await wait(300); is("เป้าเล็ง: ซ่อนได้", aimed().on, false); q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click();
   look(); await turn(10, "10.00° ◀ ซ้าย");
   press("ground", -1); await wait(50); is("ปรับพื้นทับได้", ui(), /\|94%\|/);
-  await set(() => { q(".pin-mark").style.display = "none"; }); is("ไม่เห็นธง = ไม่มีตัวเลข", ui(), "รอตาตี"); is("ไม่เห็นธง = ไม่มีเป้า", aimed().on, false);
+  await set(() => { q(".pin-mark").style.display = "none"; }); is("ไม่เห็นธง = ไม่มีตัวเลข", ui(), "รอตาของคุณ"); is("ไม่เห็นธง = ไม่มีเป้า", aimed().on, false);
   await set(() => { q(".pin-mark").style.display = ""; }); is("กลับมาตาเดิม ค่าที่ปรับยังอยู่", ui(), /\|94%\|/);
   await set(() => { game.pct = 75; game.side = -0.02; q(".pin-distance").textContent = "120.00y"; }, 300); is("ช็อตใหม่ รออ่าน", ui(), "กำลังอ่านพื้น");
   await ready(); is("ช็อตใหม่ อ่านพื้นใหม่ทั้งที่หันเล็งอยู่", ui(), /\|75%\|/); is("Break เทียบแนวธง", num("brk"), near(-2.3, 0.3));

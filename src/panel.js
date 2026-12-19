@@ -190,7 +190,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
   function result() {
     if (!G.game) return { wait: "รอเข้าหลุม" };
-    if (!G.turn) return { wait: "รอตาตี" };
+    if (!G.turn) return { wait: "รอตาของคุณ" };
     if (G.dist === null || G.hgt === null) return { wait: "อ่านระยะจากเกมไม่ได้" };
     const noBrk = !own.brk && !slope(), noPct = !putt() && !own.ground && !pct();
     if ((noBrk || noPct) && lie && !gaveUp()) return { wait: "กำลังอ่านพื้น" };
