@@ -327,9 +327,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   function draw() {
     const S = result(), R = S.R;
     aimAt = R && R.pct <= 1 ? R.deg : null; // ตีไม่ถึง = ไม่มีเป้า
-    const side = R && Math.abs(R.deg) >= 0.005;
+    const side = R && Math.abs(R.deg) >= 0.005, pw = R && PGReader.step(R.pct); // แรงที่เลือกบนหลอดได้จริง
+    const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
     const view = {
-      k: G.club || "", pw: R ? R.yards.toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
+      k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
       l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: S.warn || "", r: [], f: {}
     };
     if (G.turn) {
@@ -346,7 +347,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
         if (knowPwr() && E.CLUBS.some(c => c.type && c.name === G.club)) view.r.push("Power " + man.pwr);
         if (G.rng !== null) view.r.push("ระยะไม้ " + n1(G.rng) + "y");
       }
-      if (R) view.r.push("แรง " + (R.pct * 100).toFixed(1) + "%");
+      if (R) view.r.push("แรง " + (pw * 100).toFixed(1) + "%");
       if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
     }
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
@@ -452,7 +453,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   addEventListener("resize", onSize);
   const mark = PGAim.mount(ID + "-aim"), scale = {};
   const point = () => {
-    const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(), off = v && offOf(v);
+    const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
+    if (off !== null && v.arrow !== null && wind !== null && Math.abs(wind - Math.round(wind)) < 0.06) { // เกมเขียนมุมแค่ 2 ตำแหน่ง ลูกศรลมบอกละเอียดกว่า (ทิศลมเป็นองศาเต็ม)
+      const fine = ((v.arrow - Math.round(wind) + 540) % 360 + 360) % 360 - 180; if (Math.abs(fine - off) < 0.06) off = fine;
+    }
     return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale) : null);
   };
   // ตามกล้องราว 30 ครั้งต่อวินาทีตอนหัน และ 10 ครั้งตอนกล้องนิ่ง

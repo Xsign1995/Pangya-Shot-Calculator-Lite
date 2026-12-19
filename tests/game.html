@@ -4,7 +4,8 @@
 <title>ทดสอบแผงในหน้าเกม</title>
 <style>body{margin:0;height:100vh;background:linear-gradient(#79bfe6 45%,#6fae5c 45%)}.shot-hud{position:fixed;bottom:0;left:0;right:0}.original-hud{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}.pin-distance{text-anchor:middle}.tc{position:fixed;bottom:8px;width:150px;height:170px;border:2px dashed #fff}</style></head><body>
 <canvas class="original-hud"></canvas>
-<div class="course-overlay-box" style="position:fixed;inset:0;pointer-events:none"><svg class="course-overlay" width="100%" height="60"><g class="pin-mark"><text class="pin-height" y="20">-3.10 m</text><text class="pin-distance" x="50%" y="40">152.40y</text></g></svg></div>
+<div class="course-overlay-box" style="position:fixed;inset:0;pointer-events:none"><svg class="course-overlay" width="100%" height="100%"><line class="aim-line" style="display:none"/><g class="x-mark" style="display:none"><text class="x-label" y="-14" text-anchor="middle"></text></g><g class="pin-mark"><text class="pin-height" x="11" y="-4">-3.10 m</text><text class="pin-distance" y="17">152.40y</text></g></svg></div>
+<div class="landing-mark" style="position:fixed;transform:translate(-50%,-100%);left:50%;top:300px"><span class="landing-label">205y</span></div>
 <div class="aim-readout"><span>มุมเล็ง</span><strong>เล็งตรงธง</strong></div>
 <div class="shot-hud"><power-bar><pb-bar max="205"></pb-bar><pb-gauge title="พลังของตัวละคร: 15" spin="0" curve="0" ps="0"></pb-gauge><pb-socket class="club" label="2I"></pb-socket></power-bar>
 <div class="wind-slot"><div class="wind"><svg class="arrow" width="20" height="20" style="transform: rotate(60deg);"></svg><div class="speed">5m</div></div></div></div>

@@ -47,13 +47,28 @@ const PGReader = (() => {
       shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
     };
   }
-  // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม: กรอบจอเกม กลางป้ายธง และป้ายสีเขียวบนแนวเล็ง (พิกัดของหน้าต่าง) · ไม่เห็นธง = null
+  // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม (พิกัดของหน้าต่าง): กรอบจอเกม ปลายหมุดธง กากบาทกับเส้นเล็งของมุมสูง และป้ายสีเขียวบนแนวเล็ง · ไม่เห็นธง = null
   function sight() {
-    const box = e => { const b = e && e.getBoundingClientRect(); return b && b.width > 0 ? b : null; };
-    const c = box(field()), p = box(q(".pin-distance")), m = box(q(".landing-label")), a = q(".wind .arrow");
-    if (!c || !p) return null;
-    return { x: c.left, y: c.top, w: c.width, h: c.height, pinX: p.left + p.width / 2, pinY: p.top + p.height / 2, markY: m ? m.bottom : null,
+    const on = e => !!e && !e.hidden && e.style.display !== "none", num = (e, a) => { const t = e.getAttribute(a); return t ? +t : NaN; };
+    const c = field(), f = c && c.getBoundingClientRect(), pin = q(".pin-mark"), label = q(".pin-distance"), b = label && label.getBoundingClientRect(), a = q(".wind .arrow"), club = q("pb-socket.club");
+    if (!f || !(f.width > 0) || !b || !(b.width > 0)) return null;
+    const spot = e => { const m = on(e) && /^translate\((-?[\d.]+(?:e[-+]?\d+)?)[ ,]+(-?[\d.]+(?:e[-+]?\d+)?)\)$/.exec(e.getAttribute("transform") || ""); return m ? { x: f.left + +m[1], y: f.top + +m[2] } : null; };
+    const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 };
+    const x = spot(q(".x-mark")), r = x && yards(".x-label"), l = q(".aim-line"), line = on(l) ? { x1: f.left + num(l, "x1"), y1: f.top + num(l, "y1"), x2: f.left + num(l, "x2"), y2: f.top + num(l, "y2") } : null;
+    const g = q(".landing-mark:not(.air-note)"), gy = on(g) ? parseFloat(g.style.top) : NaN, gr = gy === gy ? yards(".landing-mark:not(.air-note) .landing-label") : null;
+    return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
+      putt: /^PT/.test(club ? club.getAttribute("label") || "" : ""),
+      aerial: !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3, // มุมปกติเกมตรึงป้ายธงไว้บนจอที่ความสูงนี้
+      mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
       aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
   }
-  return { read, sight };
+  // แรงที่ชี้ได้จริงบนหลอด ใกล้ v (0-1) ที่สุด: เกมคิดแรง = ตำแหน่งเมาส์บนหลอด และเมาส์ขยับทีละพิกเซล (แบบเดียวกับ calipers.py ของโปรแกรมบนคอม)
+  function step(v) {
+    const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    if (!b || b.width < 100 || b.height < 100 || !(v > 0) || v >= 1) return v;
+    const s = Math.min(b.height / 480, b.width / 700), W = b.width / s; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
+    const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
+    return Math.min(1, Math.max(0, (Math.round((x0 + v * L) * d) / d - x0) / L));
+  }
+  return { read, sight, step };
 })();
