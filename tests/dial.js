@@ -1,5 +1,5 @@
 /* วาดหน้าปัดลูกจำลองตามรูปทรงที่เกมใช้ (ฟอนต์ของเครื่อง ไม่ใช่ฟอนต์ของเกม) สำหรับทดสอบ src/lie.js */
-window.drawDial = (c, k, cx, cy, { side = 0, fwd = 0, pct = 100, spin = 0, font = "Arial Rounded MT Bold", ball = "#999", point = true }) => {
+window.drawDial = (c, k, cx, cy, { side = 0, fwd = 0, pct = 100, spin = 0, font = "Arial Rounded MT Bold", ball = "#999", point = true, paint = null }) => {
   const S = 1.8, F = 28 / Math.tan(Math.asin(0.157 / S)) * k, ny = Math.sqrt(1 - side * side - fwd * fwd), N = [side, ny, fwd], q = Math.hypot(side, ny);
   const A = [ny / q, -side / q, 0], B = [-A[1] * fwd * -1 * -1, 0, 0];
   B[0] = A[1] * N[2]; B[1] = -A[0] * N[2]; B[2] = A[0] * N[1] - A[1] * N[0];
@@ -7,6 +7,7 @@ window.drawDial = (c, k, cx, cy, { side = 0, fwd = 0, pct = 100, spin = 0, font 
   const back = p => { const z = p[2] + S, i = p[0] ** 2 + p[1] ** 2 + z * z, a = -2 * S * z, o = a * a - 4 * i * (S * S - 0.157 ** 2); if (o < 0) return false; const s = (-a - Math.sqrt(o)) / 2 / i; return s > 0 && s < 1; };
   c.fillStyle = "#111"; c.beginPath(); c.arc(cx, cy, 30 * k, 0, 7); c.fill();
   c.fillStyle = ball; c.beginPath(); c.arc(cx, cy, 28 * k, 0, 7); c.fill();
+  if (paint) { const q = paint[1] / 100 - 0.05; c.globalAlpha = 128 / 255; c.fillStyle = paint[0]; c.fillRect(cx - 32 * k, cy + (q * 64 - 32) * k, 64 * k, (1 - q) * 64 * k); c.globalAlpha = 1; } // แถบสีบนลูกตอนอยู่ในทราย หญ้า หิมะ
   const O = pct === 100 ? 12 : 16, u = Math.PI * 2 / O;
   c.strokeStyle = "rgb(0,255,150)"; c.lineWidth = F * 0.01275 / S; c.beginPath();
   for (let i = 0; i < O; i++) if (i % (O / 2) >= 2) for (let j = 0; j < 6; j++) { const a = at((i + j / 6) * u + spin, 0), b = at((i + (j + 1) / 6) * u + spin, 0); if (!back(at((i + (j + 0.5) / 6) * u + spin, 0))) { c.moveTo(...px(a)); c.lineTo(...px(b)); } }

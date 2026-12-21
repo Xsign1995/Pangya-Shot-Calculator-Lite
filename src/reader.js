@@ -47,6 +47,8 @@ const PGReader = (() => {
       ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
       rng: attrNum("pb-bar", "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
+      // ป้ายตอนลูกหยุด (ข้อความค้างอยู่แม้ป้ายซ่อนแล้ว): ระยะจากจุดที่ตี กับระยะถึงธง
+      trip: pick(text(".shot-hud .stop .distance"), /(\d+\.\d+)\s*y$/), left: pick(text(".shot-hud .stop .to-pin"), /(\d+\.\d+)\s*y$/),
       // เกมเก็บ -1 ถึง 1 · spin + = แบ็กสปิน · curve ของเกม + = โค้งซ้าย
       spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
       ps: attrNum("pb-gauge", "ps", 2), // title ของ pb-gauge เป็น Power ของตัวละครเปล่า ไม่รวมชุดกับไม้ ใช้คิดไม่ได้

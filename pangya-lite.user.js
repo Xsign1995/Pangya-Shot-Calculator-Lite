@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.6
+// @version      2.11.7
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -423,7 +423,7 @@ out.push({ y: u * t[k + 1] + v * t[k + 4] + w * t[k + 7], kind: m.kinds[m.kind[i
 return out.sort((p, q) => q.y - p.y);
 };
 const dry = m.kinds;
-m.rain = on => { m.kinds = on ? dry.map(([k, r, b, lo, hi, B = 1, R = 1, d = 0]) => [k, r * R, b * B, lo + d, hi + d]) : dry; };
+m.rain = on => { m.kinds = on ? dry.map(([k, r, b, lo, hi, B = 1, R = 1, d = 0]) => [k, r * R, b * B, lo + d, hi + d, B, R, d, true]) : dry; };
 m.gust = speed => {
 if (!m.zones) return null;
 const Z = m.zones.map(z => {
@@ -1295,6 +1295,37 @@ if (clear && u.m[0][1] !== "0") return +u.m[0][1];
 }
 return null;
 }
+const PAINT = [[229, 202, 119, 2], [120, 229, 119, 3], [255, 255, 255, 3]];
+function paint(g) {
+const k = g.f / FOC, top = g.cy - 32 * k, x0 = Math.ceil(g.cx - 31 * k), x1 = Math.floor(g.cx + 31 * k), h = Math.max(2, Math.round(2.5 * k)), y0 = Math.ceil(top + 28 * k), y1 = Math.floor(top + 60 * k);
+if (x0 < 0 || x1 > g.n || y0 - h < 0 || y1 + h > g.n) return null;
+const gap = Math.max(1, Math.floor((x1 - x0) / 48)), m = Math.ceil((x1 - x0) / gap), W = m * 3, base = y0 - h, sum = new Float32Array((y1 + h - base + 1) * W), off = new Float32Array(m);
+for (let y = base, o = 0; y < y1 + h; y++) for (let c = 0; c < W; c++, o++) sum[o + W] = sum[o] + g.d[(y * g.n + x0 + Math.floor(c / 3) * gap) * 4 + c % 3];
+const look = (y, C) => {
+const o = (y - base) * W, up = c => (sum[o + c] - sum[o - h * W + c]) / h, low = c => (sum[o + h * W + c] - sum[o + c]) / h;
+const each = f => { for (let i = 0; i < m; i++) { let de = 0, ee = 0, dd = 0; for (let c = 0; c < 3; c++) { const u = up(i * 3 + c), e = (C[c] - u) * 128 / 255, d = low(i * 3 + c) - u; de += d * e; ee += e * e; dd += d * d; } f(i, de, ee, dd); } };
+each((i, de, ee, dd) => { off[i] = dd - 2 * de + ee; });
+const keep = Math.ceil(m * 0.6), far = off.slice().sort()[keep - 1];
+let de = 0, ee = 0, dd = 0;
+each((i, a, b, c) => { if (off[i] <= far) { de += a; ee += b; dd += c; } });
+return { y, s: de / ee, fit: de * de / ee / dd, big: ee / keep / 3 };
+};
+let best = null;
+const step = Math.max(1, h >> 1), test = (y, c) => { const t = look(y, PAINT[c]); if (t.big > 60 && t.s > 0.5 && t.s < 1.4 && t.fit > 0.6 && (!best || t.fit > best.fit)) best = { ...t, c }; };
+for (let y = y0; y < y1; y += step) for (let c = 0; c < 3; c++) test(y, c);
+if (!best) return null;
+for (let y = Math.max(y0, best.y - step), to = Math.min(y1 - 1, best.y + step), c = best.c; y <= to; y++) test(y, c);
+if (best.s < 0.75 || best.s > 1.25 || best.fit < 0.7) return null;
+let a = 0, b = 0;
+for (let y = Math.max(y0, best.y - h); y <= Math.min(y1 - 1, best.y + h); y++) { const v = Math.max(0, look(y, PAINT[best.c]).s - 0.4); a += v; b += v * y; }
+return { p: (b / a - top) / (64 * k) * 100 + 5, c: best.c, fit: best.fit };
+}
+function painted(b, may) {
+if (!b || b.p < 61) return null;
+const drop = PAINT[b.c][3], can = may ? may.filter(v => v < 100) : b.c < 2 && b.p > 63 ? [Math.round(b.p / 5) * 5, Math.round((b.p + drop) / 5) * 5 - drop] : [];
+const [v, u = 0] = can.sort((x, y) => Math.abs(x - b.p) - Math.abs(y - b.p));
+return v !== undefined && Math.abs(u - b.p) - Math.abs(v - b.p) > 0.6 && b.fit > (may ? 0.8 : 0.9) && Math.abs(v - b.p) < (may ? 0.9 : 0.6) ? v : null;
+}
 function parse(g) {
 const ps = [];
 for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) { const w = green(g.d, (j * g.n + i) * 4), p = w && lift(g, i, j); if (p) ps.push([...p, w]); }
@@ -1302,7 +1333,7 @@ if (ps.length < g.n) return null;
 const P = plane(ps);
 if (!P) return null;
 const m = Math.hypot(1, P.a, P.b), N = [P.a / m, 1 / m, P.b / m], st = strip(g, N);
-return { side: N[0], fwd: N[2], pct: number(st) };
+return { side: N[0], fwd: N[2], pct: number(st), bar: paint(g) };
 }
 function read(cv) { const b = place(cv); return b && parse({ ...b, d: pixels(cv, b.x0, b.y0, b.n) }); }
 function work(m, send) {
@@ -1341,7 +1372,7 @@ else spend(() => { const d = pixels(cv, b.x0, b.y0, b.n).buffer; w.postMessage({
 close() { if (job) clearTimeout(job.late); job = null; shut(); }
 };
 }
-return { read, work, scanner };
+return { read, work, scanner, parse, painted };
 })();
 const PGSource = "(" + PGLite + ")()";
 if (typeof document === "undefined") {
@@ -1392,6 +1423,7 @@ course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\
 ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
 rng: attrNum("pb-bar", "max", 500) || null,
 club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
+trip: pick(text(".shot-hud .stop .distance"), /(\d+\.\d+)\s*y$/), left: pick(text(".shot-hud .stop .to-pin"), /(\d+\.\d+)\s*y$/),
 spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
 ps: attrNum("pb-gauge", "ps", 2),
 shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
@@ -1494,18 +1526,41 @@ const bearing = (a, b) => Math.atan2(a[2] - b[2], b[0] - a[0]) / RAD;
 const usable = q => q.ws > 0 && q.wind !== null && Math.abs(((q.wind + 540) % 360 + 360) % 360 - 180) > 0.03;
 const tilt = (n, phi) => { const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD); return { side: -n[0] * s - n[2] * c, fwd: n[0] * c - n[2] * s }; };
 const floor = (h, x, y, z, room) => h.at(x, z).filter(a => Math.abs(a.y - y) < room).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
+const SUNK = { "70/80": [70, 60], "75/85": [75, 65, 80, 70], "80/85": [80, 75] };
 function lie(S) {
 const g = floor(S.hole, S.ball[0], S.ball[1], S.ball[2], 0.5);
-return !g ? null : g.kind[0] === "tee" ? { side: null, fwd: null, pct: g.kind[4] } : { ...tilt(g.n, S.phi), pct: g.kind[4] };
+if (!g) return null;
+const k = g.kind, d = k[7] || 0, w = k[8] ? d : 0, hi = k[4] - w, deep = !S.tee && k[0] === "bunker" && SUNK[k[3] - w + "/" + hi] || [];
+return { ...(S.tee ? { side: 0, fwd: 0 } : tilt(g.n, S.phi)), pct: k[4], may: [...new Set([hi, ...deep].flatMap(v => [v, v + d]).concat(100))], sink: deep.length > 0 };
 }
 const plain = s => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+function fix(q, seen) {
+const H = q.hole, P = q.pin, F = q.from, d = q.dist * Y, D = q.trip * Y, w = Math.hypot(F[0] - P[0], F[2] - P[2]), e = 0.0051 * Y, got = [];
+if (!(d > 0.1 && D > 0.1 && w > 0.1)) return null;
+const cos = r => Math.min(1, Math.max(-1, (d * d + w * w - r * r) / (2 * d * w)));
+if (D + e < Math.abs(w - d) - e || D - e > w + d + e) return null;
+const base = Math.atan2(F[2] - P[2], F[0] - P[0]), lo = Math.acos(cos(D - e)), hi = Math.acos(cos(D + e)), n = Math.min(400, Math.max(2, Math.ceil((hi - lo) * d / 0.1)));
+for (const side of [-1, 1]) for (let i = 0; i <= n; i++) {
+const t = base + side * (lo + (hi - lo) * i / n), x = P[0] + d * Math.cos(t), z = P[2] + d * Math.sin(t), y = P[1] - q.hgt * M, g = floor(H, x, y, z, 0.1);
+if (!g || H.out(x, z)) continue;
+const phi = bearing([x, 0, z], P), k = tilt(g.n, phi);
+if (Math.abs(g.y - y) > 0.006 * M + 0.02 + 0.06 * Math.hypot(g.n[0], g.n[2])) continue;
+if (seen && Math.hypot(k.side - seen.side, k.fwd - seen.fwd) > 1.5 * BRK) continue;
+got.push({ ball: [x, g.y, z], phi, k, kind: g.kind, miss: Math.abs(g.y - y) });
+}
+if (!got.length) return null;
+const a = got.reduce((p, c) => c.miss < p.miss ? c : p);
+return got.every(c => c.kind[4] === a.kind[4] && Math.hypot(c.k.side - a.k.side, c.k.fwd - a.k.fwd) < 0.5 * BRK && Math.hypot(c.ball[0] - a.ball[0], c.ball[2] - a.ball[2]) < 2 * Y) ? { ball: a.ball, phi: a.phi } : null;
+}
 function track(map, idx, changed) {
 const me = { state: null, update, choose, rain: v => { wet = v; if (cur && cur.hole) cur.hole.rain(v); } };
 let key = "", cur = null, seq = 0, wet = false;
 function update(q) {
-const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie, !!q.putt].join();
+const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie, !!q.putt, !!q.tilt, (q.trips || []).join("/")].join();
 if (k === key) return;
 key = k;
+const turn = q.dist + "," + q.hgt;
+if (cur && cur.turn !== turn) { cur.prev = cur.at || null; cur.at = null; cur.turn = turn; }
 if (cur && page && cur.page && page !== cur.page) { cur = null; seq++; }
 const here = i => page && map.holes[i].courses.some(c => plain(c) + " " + map.holes[i].hole === page);
 let hit = idx.filter(m => Math.abs(m[1] - q.dist) <= SHOWN && Math.abs(m[2] - q.hgt) <= SHOWN);
@@ -1572,9 +1627,9 @@ return out;
 }
 function start(g, q, page) {
 const m = g[0], ids = g.map(x => x[0]), old = cur && cur.ids.includes(m[0]) ? cur : null;
-cur = { ids, name: old ? old.name : label(map.holes, g), page: page || old && old.page || "", tee: m[3], pin: m[4], north: old ? old.north : null, hole: old ? old.hole : null };
+cur = { ids, name: old ? old.name : label(map.holes, g), page: page || old && old.page || "", tee: m[3], pin: m[4], north: old ? old.north : null, hole: old ? old.hole : null, at: m[3], prev: null, turn: q.dist + "," + q.hgt };
 if (usable(q)) { const a = bearing(m[3], m[4]) + q.wind; if (Math.abs(a - Math.round(a)) < WHOLE) cur.north = Math.round(a); }
-const c = cur, n = ++seq, done = () => { if (n === seq) { me.state = { name: c.name, hole: c.hole, ball: c.tee, pin: c.pin, phi: bearing(c.tee, c.pin) }; changed(); } };
+const c = cur, n = ++seq, done = () => { if (n === seq) { me.state = { name: c.name, hole: c.hole, ball: c.tee, pin: c.pin, phi: bearing(c.tee, c.pin), tee: true }; changed(); } };
 if (c.hole) { done(); return; }
 me.state = { name: c.name, loading: true };
 loaded(m[0], c, n, done);
@@ -1582,10 +1637,21 @@ loaded(m[0], c, n, done);
 function place(q) {
 seq++;
 me.state = { name: cur.name, lost: true, gusty: gusty() };
-if (cur.north === null || !cur.hole || !usable(q)) return;
+if (!cur.hole) return;
+const from = cur.prev, trips = from && q.trips || [], w = byWind(q), agree = w && trips.some(t => Math.abs(Math.hypot(w.ball[0] - from[0], w.ball[2] - from[2]) / Y - t) < 0.05);
+let a = null;
+if (!agree) for (const trip of trips) { const at = { hole: cur.hole, pin: cur.pin, from, trip, dist: q.dist, hgt: q.hgt }; a = a || fix(at, null) || q.tilt && fix(at, q.tilt); }
+if (a && cur.north === null && usable(q) && Math.abs(a.phi + q.wind - Math.round(a.phi + q.wind)) < WHOLE) cur.north = Math.round(a.phi + q.wind);
+a = a || w;
+if (!a) return;
+cur.at = a.ball;
+me.state = { name: cur.name, hole: cur.hole, ball: a.ball, pin: cur.pin, phi: a.phi };
+}
+function byWind(q) {
+if (cur.north === null || !usable(q)) return null;
 const phi = cur.north - q.wind, d = q.dist * Y, x = cur.pin[0] - d * Math.cos(phi * RAD), z = cur.pin[2] + d * Math.sin(phi * RAD), y = cur.pin[1] - q.hgt * M;
 const s = floor(cur.hole, x, y, z, 0.15 + d * 0.0005);
-if (s && !cur.hole.out(x, z)) me.state = { name: cur.name, hole: cur.hole, ball: [x, s.y, z], pin: cur.pin, phi };
+return s && !cur.hole.out(x, z) ? { ball: [x, s.y, z], phi } : null;
 }
 return me;
 }
@@ -1607,7 +1673,7 @@ function out(S, p, short) {
 const flat = q => Math.hypot(p[0] - q[0], p[2] - q[2]) / Y;
 return { kind: S.hole.ground(p[0], p[2], p[1] + 0.5), carry: flat(S.ball), left: flat(S.pin), short };
 }
-return { index, track, land, lie };
+return { index, track, land, lie, fix };
 })();
 const PGAim = (() => {
 const RAD = Math.PI / 180, OK = "#3DDC84", TURN = "#F2C14E", DARK = "#0F1D17";
@@ -1798,14 +1864,17 @@ $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t}
 const val = k => G && G[k] !== null && G[k] !== undefined ? G[k] : man[k];
 const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 const BRK = 0.00875, dial = () => lie && lie.side.length ? { side: mid(lie.side), fwd: mid(lie.fwd) } : null;
-let lieOf = null, lieMap = null;
+const FLAT = { side: 0, fwd: 0, pct: 100, may: [100] };
+let lieOf = null, lieMap = null, trips = [];
 function under() {
 const C = course && course.state;
 if (!C || !C.ball) return null;
 if (C !== lieOf) { lieOf = C; lieMap = PGCourse.lie(C); }
 const d = lieMap && lieMap.side !== null && lie && lie.side.length > 4 ? dial() : null;
+if (d && lie.pct === 100 && !putt() && Math.hypot(d.side, d.fwd) < 0.5 * BRK && (lieMap.pct < 97 || lie.side.length > 8 && Math.hypot(lieMap.side, lieMap.fwd) > 1.2 * BRK)) return FLAT;
 return d && Math.hypot(d.side - lieMap.side, d.fwd - lieMap.fwd) > 2 * BRK ? null : lieMap;
 }
+const level = () => { const d = dial(); return !!d && lieMap !== null && Math.hypot(d.side, d.fwd) < 0.5 * BRK && Math.hypot(lieMap.side, lieMap.fwd) > 1.2 * BRK; };
 let wet = false, wetAt = null, mine = null, wetNew = 0;
 const playing = () => [G.course, G.hole, G.course && G.hole ? "" : holeName()].join();
 const holeName = () => course && course.state && course.state.name || "";
@@ -1818,15 +1887,15 @@ wet = v; lieOf = greenOf = null; rollKey = landKey = nearKey = calcKey = "";
 if (course) course.rain(v);
 }
 const slope = () => { const m = under(), d = dial(); return m && m.side !== null ? { ...m, map: true } : d; };
-const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
+const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m && !m.sink ? { v: m.pct, map: true } : null; };
 const hint = () => { const v = lie && !own.ground && !pct() ? Object.keys(lie.votes) : []; return v.length === 1 ? +v[0] : null; };
-const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? man.ground; };
+const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? (!own.ground && under() || { pct: man.ground }).pct; };
 const fwd = () => { const s = slope(); return !s ? 0 : s.map ? s.fwd : Math.round(s.fwd / BRK * 10) / 10 * BRK; };
 const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
 const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
 const scan = PGLie.scanner(PGSource), LIE_SLOW = 14000, lieStop = () => scan.slow() ? LIE_SLOW : LIE_STOP;
 function watchLie(now) {
-if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
+if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && !lieMap.sink && !course.state.tee && wetAt === holeName() && !level()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
 const off = aimOff(), still = off === lie.off, L = lie;
 lie.off = off;
 if (!still) return;
@@ -1841,11 +1910,13 @@ if (!r) { lie.miss++; return; }
 const a = -off * Math.PI / 180;
 lie.side.push(r.side * Math.cos(a) + r.fwd * Math.sin(a)); lie.fwd.push(r.fwd * Math.cos(a) - r.side * Math.sin(a));
 if (lie.side.length > 15) { lie.side.shift(); lie.fwd.shift(); }
-if (r.pct === null) return;
-lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost));
-lie.votes[r.pct] = (lie.votes[r.pct] || 0) + 1;
-const [x, y] = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]);
-if (x[1] < 3 || y && x[1] <= 2 * y[1]) return;
+const m = under(), bar = PGLie.painted(r.bar, m && m.may);
+if (r.pct === null && bar === null) return;
+if (r.pct !== null) lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost));
+for (const v of [r.pct, bar]) if (v !== null) lie.votes[v] = (lie.votes[v] || 0) + 1;
+const all = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]), can = m ? all.filter(p => m.may.includes(+p[0])) : [];
+const [x, y] = can.length ? can : all, need = can.length ? 2 : 3;
+if (x[1] < need || y && x[1] <= 2 * y[1]) return;
 lie.pct = +x[0];
 const low = lie.pct % 5;
 if (low || !putt()) setWet(low > 1 && low < 4, true);
@@ -2140,8 +2211,10 @@ if (G.turn && G.dist !== null && G.dist !== lastDist) {
 man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
 }
 if (G.game) first = false;
+const T = trips[trips.length - 1];
+if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
 if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); }
-if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
+if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
 draw();
 }
 function step(k, d) {

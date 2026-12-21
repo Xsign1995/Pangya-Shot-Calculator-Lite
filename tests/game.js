@@ -7,7 +7,7 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
     cv.width = Math.round(w * r); cv.height = Math.round(h * r);
     const a = -game.aim * Math.PI / 180;
     game.spin -= 0.0314 * (game.speed || 3); // เกมหมุน 0.63 เรเดียน/วินาที ทดสอบเร็วกว่า 3 เท่าให้จบไว
-    if (game.show) drawDial(c, k, 58 * k, cv.height - 58 * k, { side: game.side * Math.cos(a) - game.fwd * Math.sin(a), fwd: game.fwd * Math.cos(a) + game.side * Math.sin(a), pct: game.pct, spin: game.spin, font: "Comic Sans MS" });
+    if (game.show) drawDial(c, k, 58 * k, cv.height - 58 * k, { side: game.side * Math.cos(a) - game.fwd * Math.sin(a), fwd: game.fwd * Math.cos(a) + game.side * Math.sin(a), pct: game.pct, paint: game.paint, spin: game.spin, font: "Comic Sans MS" });
   };
   frame(); setInterval(frame, 50);
   // กล้องแบบเกม (หลา): right = เล็งไปทางขวาของธงกี่องศา · high = { along, height } มุมสูง · คืนตำแหน่งบนจอของจุดที่ไกล D ในทิศ deg จากธง
@@ -33,8 +33,8 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
 window.fakeMap = async (extra = {}, rev = 2) => {
   const D = 152.4 * 3.2, H = -3.1 * 3.2 * 1.094, q = 256, V = [], T = [], K = [];
   const quad = (x0, z0, x1, z1, y0, y1, k) => { const n = V.length; V.push([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]); T.push(n, n + 1, n + 2, n, n + 2, n + 3); K.push(k, k); };
-  quad(-400, -100, 400, 20, 0, 0, 0); quad(-400, 20, 400, 340, 0, H, 1); quad(-400, 340, 400, 380, H, H, 2); quad(-400, 380, 400, 900, H, H, 3); // กรีนเริ่ม 34y ก่อนธง พอให้ลูกไหลเข้าหา
-  const r = v => Math.round(v * q), kinds = ["tee", "fairway", "bunker", "green"].map(k => [k, 0.3, 0.3, 90, 100, 0.8, k === "green" ? 1.13 : 1.8, k === "green" ? 0 : -2]), box = [[-30, 0, -200], [500, 0, -200], [500, 0, 1000], [-30, 0, 1000]];
+  quad(-400, -100, 400, 20, 0, 0, 0); quad(-400, 20, 400, 340, 0, H, 1); quad(-400, 340, 400, 380, H, H, 2); quad(-400, 380, 400, 900, H, H, 3); quad(40, 420, 80, 440, H + 0.05, H + 0.05, 4); // บังเกอร์ข้างกรีน · กรีนเริ่ม 34y ก่อนธง พอให้ลูกไหลเข้าหา
+  const r = v => Math.round(v * q), kinds = ["tee", "fairway", "bunker", "green"].map(k => [k, 0.3, 0.3, 90, 100, 0.8, k === "green" ? 1.13 : 1.8, k === "green" ? 0 : -2]).concat([["bunker", 0.3, 0.3, 75, 85, 0.7, 1.5, -2]]), box = [[-30, 0, -200], [500, 0, -200], [500, 0, 1000], [-30, 0, 1000]];
   let j = JSON.stringify({ q, nv: V.length, nt: K.length, kinds, tees: [[0, 0, 0]], pins: [[0, 0, D]], nodes: [["outline", 0, box]], boxes: [[-400, 330, 400, 380, H + 1]], ...extra });
   j += " ".repeat((4 - j.length % 4) % 4);
   const nums = []; let p;
@@ -135,7 +135,7 @@ window.runTests = async () => {
   await ready(); is("พัตต์ไกลไม่มีแผนที่ ต้องเตือน", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|ไม่รู้ความลาดตลอดทาง/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
   await set(() => { game.show = false; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").removeAttribute("max"); q("[data-special=spike]").classList.remove("chosen"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   const blind = ui(); await set(() => { game.show = true; game.pct = "??"; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").setAttribute("max", "205"); q(".pin-distance").textContent = "131.00y"; }, 8500);
-  is("อ่าน % ยังไม่ได้ ตอบไปก่อนและบอกว่ายังอ่านอยู่", ui(), /^2I\|.*\|100%\|กำลังอ่านพื้น \(%\) ใช้ 100% ไปก่อน$/); game.pct = 85; await until(() => /85%\|$/.test(ui())); is("อ่านได้ทีหลัง แก้ตัวเลขให้เอง", ui(), /\|85%\|$/);
+  is("อ่าน % ยังไม่ได้ ตอบไปก่อนและบอกว่ายังอ่านอยู่", ui(), /^2I\|.*\|100%\|กำลังอ่านพื้น \(%\) ใช้ 100% ไปก่อน$/); game.pct = 85; game.speed = 1; await until(() => /85%\|$/.test(ui())); game.speed = 3; is("อ่านได้ทีหลัง แก้ตัวเลขให้เอง", ui(), /\|85%\|$/);
   await set(() => { game.show = false; q("pb-bar").removeAttribute("max"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /\|100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีหน้าปัด: ผลเดิม", ui() === blind ? "เท่าเดิม" : blind + " ≠ " + ui(), "เท่าเดิม"); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
   // แผนที่: ลมในโลก = 90 (ทิศไปธง) + 60 = 150 องศา
@@ -197,6 +197,24 @@ window.runTests = async () => {
   const sign = document.body.appendChild(document.createElement("div")); sign.innerHTML = '<span class="mf-course-name">TEE COURSE</span><span class="mf-course-hole">Hole 8</span>';
   await green(); shot("152.40", "-3.10", 60, "2I", 205); game.pct = 98; await until(() => /\+/.test(rain())); is("หลุมถัดไป ตรวจฝนเองอีกครั้ง", rain(), "ฝนตก: ใช่+"); await wait(1600);
   sign.remove(); await green(); await shot("152.40", "-3.10", 60, "2I", 205); await until(() => !/\+/.test(rain())); is("อ่านพื้นแห้งอีกครั้ง กลับเป็นไม่ตก", rain(), "ฝนตก: ไม่");
+  // ป้ายตอนลูกหยุดบอกระยะที่ลูกเดินทางกับระยะถึงธง: รู้ตำแหน่งลูกได้แม้ไม่มีลม
+  const sideBall = (Math.hypot(60, dz) / 3.2).toFixed(2), side2 = tip * Math.sin(turn2 * Math.PI / 180), fwd2 = tip * Math.cos(turn2 * Math.PI / 180), windOf = v => { q(".wind .speed").textContent = v; };
+  const board = q(".shot-hud").appendChild(document.createElement("div")); board.className = "stop"; board.hidden = true; board.innerHTML = '<div class="surface"></div><div class="distance"></div><div class="to-pin"></div>';
+  const stopped = (trip, left) => set(() => { board.children[1].textContent = `Distance: ${trip}y`; board.children[2].textContent = `Pin: ${left}y`; }, 400), tee = async () => { await shot("152.40", "-3.10", 60, "2I", 205); await ready(); };
+  await tee(); await set(() => windOf("0m")); await shot(sideBall, up, 60, "9I", 125, side2, fwd2); await ready(); is("ไม่มีลม ไม่มีป้าย = ไม่รู้ตำแหน่ง", g(), "TEE COURSE 7 · ไม่ทราบตำแหน่งลูก");
+  await tee(); await stopped((Math.hypot(60, z) / 3.2).toFixed(2), "99.00"); await shot(sideBall, up, 60, "9I", 125, side2, fwd2); await ready(); is("ไม่มีลม ป้ายของคนอื่น = ไม่ใช้", g(), "TEE COURSE 7 · ไม่ทราบตำแหน่งลูก");
+  await tee(); await stopped((Math.hypot(60, z) / 3.2).toFixed(2), sideBall); await shot(sideBall, up, 60, "9I", 125, side2, fwd2); await ready();
+  is("ไม่มีลม รู้ตำแหน่งจากป้ายตอนลูกหยุด", g() + row("brk").querySelector("small").textContent, "TEE COURSE 7 · ตกกรีนจากแผนที่"); is("ไม่มีลม Break ตรงกับพื้นจริง", num("brk"), near(side2 / 0.00875, 0.06));
+  // บังเกอร์: ลูกอาจจม แผนที่บอก 85% แต่เกมให้ 75% ต้องรอเลขจากหน้าปัด
+  const sand = Math.atan2(60, 152.4 * 3.2 - 430) * 180 / Math.PI; await set(() => windOf("5m")); await tee();
+  shot((Math.hypot(60, 152.4 * 3.2 - 430) / 3.2).toFixed(2), "-0.01", 60 + sand, "SW", 80); game.pct = ""; await wait(2500); is("บังเกอร์ ยังไม่เห็นเลข = รอ ไม่เดา", ui(), "กำลังอ่านพื้น");
+  game.pct = 75; await ready(); await until(() => /75%/.test(ui())); is("บังเกอร์ ลูกจม ใช้เลขที่เกมแสดง", [ui().split("|")[3], row("ground").querySelector("small").textContent].join(), "75%,อ่านจากเกม");
+  // แถบสีบนลูก: รู้ % ได้โดยไม่ต้องรอตัวเลขหมุนมา ทั้งตอนรู้และไม่รู้ตำแหน่ง
+  const SAND = "rgb(229, 202, 119)"; await tee(); shot((Math.hypot(60, 152.4 * 3.2 - 430) / 3.2).toFixed(2), "-0.01", 60 + sand, "SW", 80); game.pct = ""; game.paint = [SAND, 80]; await ready(); await until(() => /80%/.test(ui())); is("แถบสีทราย 80% ไม่มีตัวเลข", ui().split("|")[3], "80%");
+  shot("101.00", "4.44", 20, "SW", 80); game.pct = ""; game.paint = ["rgb(120, 229, 119)", 72]; await ready(); await until(() => /72%/.test(ui())); is("แถบสีหญ้าเปียก 72% ไม่รู้ตำแหน่ง", [ui().split("|")[3], row("ground").querySelector("small").textContent].join(), "72%,อ่านจากเกม"); game.paint = null; game.pct = 95;
+  if (btn("rain").getAttribute("aria-pressed") === "true") btn("rain").click();
+  // Safety: เกมถือว่าพื้นราบและ 100%
+  await tee(); await shot(left, up, 60, "9I", 125, 0, 0); await ready(); await until(() => num("brk") === 0 && /ตกกรีน/.test(g())); is("Safety พื้นเอียงแต่เกมคิดเป็นราบ ยังรู้ตำแหน่ง", g() + num("brk"), "TEE COURSE 7 · ตกกรีน0"); board.remove();
   // ลมพิเศษ: ลมหลุมพัดขวา แต่โซนคลุมทั้งหลุมพัดซ้าย
   const before = t(".d"), zone = [-900, -900, -900, 900, 2000, 2000, "=", 9, 90, 0, -1];
   pick(await fakeMap({ zones: [zone] })); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); await ready();

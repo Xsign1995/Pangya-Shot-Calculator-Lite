@@ -166,6 +166,44 @@ const PGLie = (() => {
     }
     return null;
   }
+  // แถบสีทาบลูกจากล่างขึ้นบน: เกมวาดเฉพาะตอนลูกอยู่ในทราย หญ้า หรือหิมะ ที่แรงไม่ถึง 100% · เห็นตลอดเวลา ไม่ต้องรอตัวเลขหมุนมา
+  // กรอบสูง 64 หน่วยรอบลูก ขอบบนของสีอยู่ที่ (% - 5) ของกรอบ สีทึบ 128/255 จึงรู้ล่วงหน้าว่าพิกเซลใต้ขอบต้องเปลี่ยนไปเท่าไร ไม่ว่าลูกลายอะไร
+  const PAINT = [[229, 202, 119, 2], [120, 229, 119, 3], [255, 255, 255, 3]]; // สี และ % ที่ลดเมื่อฝนตก
+  function paint(g) {
+    const k = g.f / FOC, top = g.cy - 32 * k, x0 = Math.ceil(g.cx - 31 * k), x1 = Math.floor(g.cx + 31 * k), h = Math.max(2, Math.round(2.5 * k)), y0 = Math.ceil(top + 28 * k), y1 = Math.floor(top + 60 * k);
+    if (x0 < 0 || x1 > g.n || y0 - h < 0 || y1 + h > g.n) return null;
+    // ผลรวมสะสมของ ~48 คอลัมน์: ค่าเฉลี่ยเหนือขอบกับใต้ขอบของแถวไหนก็ได้ โดยไม่ต้องอ่านพิกเซลซ้ำ
+    const gap = Math.max(1, Math.floor((x1 - x0) / 48)), m = Math.ceil((x1 - x0) / gap), W = m * 3, base = y0 - h, sum = new Float32Array((y1 + h - base + 1) * W), off = new Float32Array(m);
+    for (let y = base, o = 0; y < y1 + h; y++) for (let c = 0; c < W; c++, o++) sum[o + W] = sum[o] + g.d[(y * g.n + x0 + Math.floor(c / 3) * gap) * 4 + c % 3];
+    // แถว y เป็นขอบบนของสี C แค่ไหน · วงแหวน ตัวเลข จุดสปิน และขอบลูกบังบางคอลัมน์ จึงใช้เฉพาะ 6 ใน 10 คอลัมน์ที่เข้ากับแถบสีที่สุด
+    const look = (y, C) => {
+      const o = (y - base) * W, up = c => (sum[o + c] - sum[o - h * W + c]) / h, low = c => (sum[o + h * W + c] - sum[o + c]) / h;
+      const each = f => { for (let i = 0; i < m; i++) { let de = 0, ee = 0, dd = 0; for (let c = 0; c < 3; c++) { const u = up(i * 3 + c), e = (C[c] - u) * 128 / 255, d = low(i * 3 + c) - u; de += d * e; ee += e * e; dd += d * d; } f(i, de, ee, dd); } };
+      each((i, de, ee, dd) => { off[i] = dd - 2 * de + ee; });
+      const keep = Math.ceil(m * 0.6), far = off.slice().sort()[keep - 1];
+      let de = 0, ee = 0, dd = 0;
+      each((i, a, b, c) => { if (off[i] <= far) { de += a; ee += b; dd += c; } });
+      return { y, s: de / ee, fit: de * de / ee / dd, big: ee / keep / 3 };
+    };
+    // กวาดหยาบก่อน แล้วดูละเอียดทุกแถวรอบจุดที่ดีที่สุด
+    let best = null;
+    const step = Math.max(1, h >> 1), test = (y, c) => { const t = look(y, PAINT[c]); if (t.big > 60 && t.s > 0.5 && t.s < 1.4 && t.fit > 0.6 && (!best || t.fit > best.fit)) best = { ...t, c }; };
+    for (let y = y0; y < y1; y += step) for (let c = 0; c < 3; c++) test(y, c);
+    if (!best) return null;
+    for (let y = Math.max(y0, best.y - step), to = Math.min(y1 - 1, best.y + step), c = best.c; y <= to; y++) test(y, c);
+    if (best.s < 0.75 || best.s > 1.25 || best.fit < 0.7) return null;
+    // คะแนนลดลงเท่ากันสองข้างของขอบ: จุดกึ่งกลางคือขอบจริง ละเอียดกว่าหนึ่งพิกเซล
+    let a = 0, b = 0;
+    for (let y = Math.max(y0, best.y - h); y <= Math.min(y1 - 1, best.y + h); y++) { const v = Math.max(0, look(y, PAINT[best.c]).s - 0.4); a += v; b += v * y; }
+    return { p: (b / a - top) / (64 * k) * 100 + 5, c: best.c, fit: best.fit };
+  }
+  // % จากแถบสี · may = ค่าที่เป็นไปได้ตรงจุดนี้จากแผนที่ (ไม่รู้ = ใช้เฉพาะทรายกับหญ้าที่ชัดมาก เพราะแถบหิมะขาวเหมือนเงาบนลูก)
+  function painted(b, may) {
+    if (!b || b.p < 61) return null; // ต่ำกว่านี้ขอบสีไปทับวงแหวนกับจุดสปินกลางลูก แยก 58 กับ 60 ไม่ออก รออ่านตัวเลขแทน
+    const drop = PAINT[b.c][3], can = may ? may.filter(v => v < 100) : b.c < 2 && b.p > 63 ? [Math.round(b.p / 5) * 5, Math.round((b.p + drop) / 5) * 5 - drop] : [];
+    const [v, u = 0] = can.sort((x, y) => Math.abs(x - b.p) - Math.abs(y - b.p));
+    return v !== undefined && Math.abs(u - b.p) - Math.abs(v - b.p) > 0.6 && b.fit > (may ? 0.8 : 0.9) && Math.abs(v - b.p) < (may ? 0.9 : 0.6) ? v : null;
+  }
   function parse(g) {
     const ps = [];
     for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) { const w = green(g.d, (j * g.n + i) * 4), p = w && lift(g, i, j); if (p) ps.push([...p, w]); }
@@ -173,7 +211,7 @@ const PGLie = (() => {
     const P = plane(ps);
     if (!P) return null;
     const m = Math.hypot(1, P.a, P.b), N = [P.a / m, 1 / m, P.b / m], st = strip(g, N);
-    return { side: N[0], fwd: N[2], pct: number(st) };
+    return { side: N[0], fwd: N[2], pct: number(st), bar: paint(g) };
   }
   // ในหน้าเกม (ช้า ทำให้เกมสะดุด) ใช้เมื่อเปิดเธรดแยกไม่ได้เท่านั้น
   function read(cv) { const b = place(cv); return b && parse({ ...b, d: pixels(cv, b.x0, b.y0, b.n) }); }
@@ -216,5 +254,5 @@ const PGLie = (() => {
       close() { if (job) clearTimeout(job.late); job = null; shut(); }
     };
   }
-  return { read, work, scanner };
+  return { read, work, scanner, parse, painted };
 })();

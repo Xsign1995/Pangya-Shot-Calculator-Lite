@@ -49,14 +49,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
   // แผนที่ให้ค่าใต้ลูกทันทีที่รู้ตำแหน่งลูก · หน้าปัดที่เกมแสดงเป็นตัวตัดสิน: เอียงไม่ตรงกัน = ตำแหน่งจากแผนที่ผิด ไม่ใช้
   const BRK = 0.00875, dial = () => lie && lie.side.length ? { side: mid(lie.side), fwd: mid(lie.fwd) } : null;
-  let lieOf = null, lieMap = null;
+  const FLAT = { side: 0, fwd: 0, pct: 100, may: [100] };
+  let lieOf = null, lieMap = null, trips = [];
   function under() {
     const C = course && course.state;
     if (!C || !C.ball) return null;
     if (C !== lieOf) { lieOf = C; lieMap = PGCourse.lie(C); }
     const d = lieMap && lieMap.side !== null && lie && lie.side.length > 4 ? dial() : null;
+    // ไอเทม Safety: เกมถือว่าพื้นราบและแรง 100%
+    if (d && lie.pct === 100 && !putt() && Math.hypot(d.side, d.fwd) < 0.5 * BRK && (lieMap.pct < 97 || lie.side.length > 8 && Math.hypot(lieMap.side, lieMap.fwd) > 1.2 * BRK)) return FLAT;
     return d && Math.hypot(d.side - lieMap.side, d.fwd - lieMap.fwd) > 2 * BRK ? null : lieMap;
   }
+  // หน้าปัดดูราบแต่แผนที่ว่าเอียง: อาจใช้ Safety ต้องอ่าน % ให้ได้ก่อน
+  const level = () => { const d = dial(); return !!d && lieMap !== null && Math.hypot(d.side, d.fwd) < 0.5 * BRK && Math.hypot(lieMap.side, lieMap.fwd) > 1.2 * BRK; };
   // ฝนตก: เกมไม่ได้เขียนบอก แต่ % พื้นตอนแห้งลงท้ายด้วย 0 หรือ 5 เสมอ พื้นเปียกลดลง 2 หรือ 3 (กรีนไม่ลด จึงใช้ค่าที่อ่านได้ก่อนขึ้นกรีน)
   // ผู้เล่นกดปุ่มฝนเอง = เชื่อผู้เล่นตลอดหลุมนั้น (mine = หลุมที่กด) หลุมถัดไปกลับมาตรวจเอง
   let wet = false, wetAt = null, mine = null, wetNew = 0;
@@ -71,10 +76,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (course) course.rain(v);
   }
   const slope = () => { const m = under(), d = dial(); return m && m.side !== null ? { ...m, map: true } : d; };
-  const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
+  const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m && !m.sink ? { v: m.pct, map: true } : null; }; // บังเกอร์ต้องอ่านจากหน้าปัด: แผนที่ไม่รู้ว่าลูกจมหรือไม่
   // ยังอ่านไม่ครบ 3 ครั้ง: ใช้เลขที่เคยเห็นไปก่อน ถ้าเห็นเลขเดียว
   const hint = () => { const v = lie && !own.ground && !pct() ? Object.keys(lie.votes) : []; return v.length === 1 ? +v[0] : null; };
-  const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? man.ground; };
+  const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? (!own.ground && under() || { pct: man.ground }).pct; };
   const fwd = () => { const s = slope(); return !s ? 0 : s.map ? s.fwd : Math.round(s.fwd / BRK * 10) / 10 * BRK; }; // ปัดเท่า Break: หน้าปัดแกว่งนิดเดียวไม่ต้องคิดช็อตใหม่
   const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
   const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
@@ -82,7 +87,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const scan = PGLie.scanner(PGSource), LIE_SLOW = 14000, lieStop = () => scan.slow() ? LIE_SLOW : LIE_STOP;
   function watchLie(now) {
     // หยุดทันทีที่ได้ค่าครบ มีเพดานเวลา และเว้นช่วงตามเวลาที่เครื่องนี้ใช้
-    if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
+    if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && !lieMap.sink && !course.state.tee && wetAt === holeName() && !level()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
     const off = aimOff(), still = off === lie.off, L = lie;
     lie.off = off;
     if (!still) return;
@@ -99,11 +104,14 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const a = -off * Math.PI / 180;
     lie.side.push(r.side * Math.cos(a) + r.fwd * Math.sin(a)); lie.fwd.push(r.fwd * Math.cos(a) - r.side * Math.sin(a));
     if (lie.side.length > 15) { lie.side.shift(); lie.fwd.shift(); }
-    if (r.pct === null) return;
-    lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost)); // ตัวเลขหันมาทางเราแล้ว เห็นชัดไม่ถึงครึ่งวินาที รีบอ่านซ้ำ
-    lie.votes[r.pct] = (lie.votes[r.pct] || 0) + 1;
-    const [x, y] = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]);
-    if (x[1] < 3 || y && x[1] <= 2 * y[1]) return;
+    const m = under(), bar = PGLie.painted(r.bar, m && m.may);
+    if (r.pct === null && bar === null) return;
+    if (r.pct !== null) lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost)); // ตัวเลขหันมาทางเราแล้ว เห็นชัดไม่ถึงครึ่งวินาที รีบอ่านซ้ำ
+    for (const v of [r.pct, bar]) if (v !== null) lie.votes[v] = (lie.votes[v] || 0) + 1;
+    // รู้พื้นใต้ลูกจากแผนที่: หน้าปัดเป็นได้ไม่กี่ค่า เลขอื่นคืออ่านผิด จึงเห็นสองครั้งก็พอ
+    const all = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]), can = m ? all.filter(p => m.may.includes(+p[0])) : [];
+    const [x, y] = can.length ? can : all, need = can.length ? 2 : 3;
+    if (x[1] < need || y && x[1] <= 2 * y[1]) return;
     lie.pct = +x[0];
     const low = lie.pct % 5;
     if (low || !putt()) setWet(low > 1 && low < 4, true);
@@ -418,8 +426,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
+    const T = trips[trips.length - 1]; // ข้อความตอนลูกหยุดของทุกคนในห้อง: เก็บไว้หาช็อตของเราตอนถึงตา
+    if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
     if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); } // ตั้งได้ไกลสุดเท่าที่เคยเห็น ใช้หา Spin แนะนำ
-    if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null }); }
+    if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
     draw();
   }
   function step(k, d) {

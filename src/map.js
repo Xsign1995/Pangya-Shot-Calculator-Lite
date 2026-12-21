@@ -109,7 +109,7 @@ const PGMap = (() => {
     };
     // ฝนตก: พื้นเปียกเด้งน้อยลง ฝืดขึ้น และ % พื้นลดลง (ตารางของเกม อยู่ในไฟล์แผนที่) · ไฟล์รุ่นเก่าไม่มี = เหมือนพื้นแห้ง
     const dry = m.kinds;
-    m.rain = on => { m.kinds = on ? dry.map(([k, r, b, lo, hi, B = 1, R = 1, d = 0]) => [k, r * R, b * B, lo + d, hi + d]) : dry; };
+    m.rain = on => { m.kinds = on ? dry.map(([k, r, b, lo, hi, B = 1, R = 1, d = 0]) => [k, r * R, b * B, lo + d, hi + d, B, R, d, true]) : dry; };
     // โซนลมพิเศษ (สูตรเดียวกับ pgengine.py: _zone_wind, wind_at): ลูกอยู่ในกล่องใช้ลมของกล่องแทนลมหลุม ซ้อนกันเฉลี่ยตามระยะจากกลางกล่อง
     // คืน f(x, y, z) → ลม [x, y, z] ในแกนแผนที่ หรือ null = อยู่นอกกล่อง · ไม่มีโซน = null
     m.gust = speed => {
