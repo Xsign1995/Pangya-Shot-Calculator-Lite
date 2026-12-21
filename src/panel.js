@@ -124,9 +124,22 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (cfg.wood !== undefined) { cfg.wood = undefined; save(); } // เปลี่ยนชุดหรือไม้แล้ว ค่าเก่าใช้ไม่ได้
   }
   const pwrWarn = I => !E.CLUBS[I.club].type || knowPwr() ? "" : "ยังไม่รู้ Power รวม เหล็กจะเพี้ยน: สลับไปไม้ 1W สักครู่แล้วกลับมา";
+  // ลูกศรลมหมุนตามทิศที่เล็งและเขียนไว้ละเอียดกว่ามุมเล็ง (ปัดเศษ) · ทุกมุมที่หันบอกช่วงที่ทิศลมจริงอยู่ได้ ช่วงที่ซ้อนกันจึงแคบลงเรื่อย ๆ
+  // known = { lo, hi, at: ทิศที่น่าจะตรงที่สุด, last: ค่าที่อ่านครั้งก่อน } · wind เปลี่ยนเมื่อผิดแน่เท่านั้น ไม่งั้นคำตอบขยับตามการหัน
+  let known = null;
+  const turned = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
+  function narrow() {
+    const last = G.arrow + "," + G.aim, w = known ? known.at + turned(G.arrow - G.aim, known.at) : G.arrow - G.aim, h = G.half + 0.0002;
+    if (known && known.last !== last) { known.last = last; if (w + h >= known.lo && w - h <= known.hi) return; } // รอให้หยุดหันก่อน
+    let lo = w - h, hi = w + h, zero = G.aim === 0 ? w : null; // เริ่มตาเกมเล็งตรงธงพอดี ตอนนั้นลูกศรคือทิศลมจริง
+    if (known && Math.max(lo, known.lo) <= Math.min(hi, known.hi)) { lo = Math.max(lo, known.lo); hi = Math.min(hi, known.hi); if (known.zero !== null) zero = known.zero; }
+    if (zero !== null && (zero < lo || zero > hi)) zero = null;
+    known = { lo, hi, zero, at: zero ?? (lo + hi) / 2, last };
+    if (wind === null || !(Math.abs(turned(wind, known.at)) <= Math.max(known.at - lo, hi - known.at))) wind = known.at;
+  }
   function windNow(now) {
     if (G.arrow === null) return;
-    if (G.aim !== null) wind = G.arrow - G.aim; // ลูกศรหมุนตามทิศที่เล็ง
+    if (G.aim !== null) narrow();
     else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; } // เริ่มตา: เกมเล็งตรงธงให้
     else if (!since && wind === null && G.facing) wind = G.arrow;
   }
@@ -392,7 +405,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const now = performance.now();
     G = PGReader.read();
     if (G.turn && G.dist !== null && G.dist !== lastDist) { // ช็อตใหม่: พื้นกับ Break ของลูกเดิมใช้ต่อไม่ได้
-      man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
+      man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
     }
     if (G.game) first = false;
     if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); } // ตั้งได้ไกลสุดเท่าที่เคยเห็น ใช้หา Spin แนะนำ
@@ -456,7 +469,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();
     else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
-    else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
+    else if (G && G.arrow !== null) { known = null; wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
   });
   $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
   const onSize = () => place(cfg.x, cfg.y);
@@ -469,10 +482,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const mark = PGAim.mount(ID + "-aim"), scale = {};
   const point = () => {
     const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
-    if (off !== null && v.arrow !== null && wind !== null && Math.abs(wind - Math.round(wind)) < 0.06) { // เกมเขียนมุมแค่ 2 ตำแหน่ง ลูกศรลมบอกละเอียดกว่า (ทิศลมเป็นองศาเต็ม)
-      const fine = ((v.arrow - Math.round(wind) + 540) % 360 + 360) % 360 - 180; if (Math.abs(fine - off) < 0.06) off = fine;
+    if (v) v.fine = false;
+    if (off !== null && v.arrow !== null && known) { // มุมที่เกมเขียนปัดเศษไว้ ตอนซูมใกล้ 0.01 องศากว้างเป็นสิบพิกเซล จึงใช้ลูกศรลมที่ละเอียดกว่า
+      const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }
     }
-    if (v) v.fine = off !== null && off !== offOf(v);
     const C = v && under() ? course.state : null;
     return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale, C ? { hole: C.hole, ball: C.ball, phi: C.phi } : undefined) : null);
   };

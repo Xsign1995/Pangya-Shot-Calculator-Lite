@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.4
+// @version      2.11.5
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -1160,12 +1160,13 @@ const e = q(s), t = e && e.getAttribute(a), v = t === null || t === "" ? NaN : +
 return Number.isFinite(v) && Math.abs(v) <= lim ? v : null;
 };
 const SHOTS = { tomahawk: 1, spike: 2, cobra: 3 };
+let half = 0.005;
 function aim() {
 const box = q(".aim-readout"), b = box && shown(box) && box.querySelector("strong");
 if (!b) return null;
 const t = b.textContent || "", m = /(\d+(?:[.,]\d+)?)\s*°/.exec(t);
 if (!m) return /\d/.test(t) ? null : 0;
-const left = t.includes("◀"), right = t.includes("▶");
+const left = t.includes("◀"), right = t.includes("▶"); half = 0.5 / 10 ** (m[1].split(/[.,]/)[1] || "").length;
 return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
 }
 const field = () => q(".course-overlay-box") || q(".original-hud");
@@ -1184,7 +1185,7 @@ game: !!hud,
 turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
 dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
 course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
-ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), facing: facing(), dial: q(".original-hud"),
+ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
 rng: attrNum("pb-bar", "max", 500) || null,
 club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
 spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
@@ -1206,7 +1207,7 @@ if (cam.key !== dist + "" + putt || aerial) { cam.key = dist + "" + putt; cam.v 
 return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist, hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
 putt, aerial, moved: cam.v,
 mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
-aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
+aim: aim(), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
 }
 function bar() {
 const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
@@ -1609,15 +1610,16 @@ const M = v.mark; if (!M) return null;
 const g = ground && ground(M.r), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
 const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== off) { mem.off = off; mem.since = t; }
 const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
-let best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
+let bad = false, best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
 if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.1 + 0.002 * M.r };
 if (still) {
 const c = high(v, off, dz, null);
 if (c) {
 const q = (v.y + v.h / 2 - M.y) / (FOC * v.h), k = TILT + q, z = (c.a * (1 - q * TILT) + N2 * q * c.h - M.r * (1 - q * TILT)) / k, sd = 0.05 + spread(c.V, [(1 - q * TILT) / k, N2 * q / k, 0]);
-if (sd < best.sd) best = { z, sd };
+bad = !!old && Math.abs(z - old.z) > 4 * (sd + old.sd + 0.1 * gone);
+if (sd < best.sd || bad && (g === null || g === undefined)) best = { z, sd };
 }
-if (!old || best.sd < old.sd + 0.1 * gone) mem.z = { ...best, off, r: M.r, key: v.dist };
+if (!old || bad || best.sd < old.sd + 0.1 * gone) mem.z = { ...best, off, r: M.r, key: v.dist };
 }
 return best;
 }
@@ -1660,7 +1662,7 @@ if (Math.abs(m - c) < 0.5 + 0.1 * c) c = m;
 return camera(v, dz, off, world, c, 0);
 }
 function spot(v, deg, off, mem, world) {
-const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, left = deg + off, L = left * RAD, o = off * RAD, dir = Math.sign(left);
+const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, gap = deg + off, left = Math.abs(gap) <= (v.putt ? 0.01 : 0.02) ? 0 : gap, L = left * RAD, o = off * RAD, dir = Math.sign(left);
 const ok = Math.abs(left) <= 0.0501, dz = (v.hgt || 0) * 1.094, top = v.y + 4 * u, end = v.y + 0.8 * v.h, fit = y => Math.min(end, Math.max(top, y));
 const out = (x, y) => Math.abs(x - mid) > edge ? { kind: "arrow", x: mid + dir * edge, y: fit(y), u, ok, dir } : { kind: "ring", x, y: fit(y), u, ok, dir };
 const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid;
@@ -1820,9 +1822,20 @@ if (Number.isInteger(v) && v >= 0 && v <= 99) { if (man.pwr !== v) { man.pwr = v
 else if (cfg.wood !== undefined) { cfg.wood = undefined; save(); }
 }
 const pwrWarn = I => !E.CLUBS[I.club].type || knowPwr() ? "" : "ยังไม่รู้ Power รวม เหล็กจะเพี้ยน: สลับไปไม้ 1W สักครู่แล้วกลับมา";
+let known = null;
+const turned = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
+function narrow() {
+const last = G.arrow + "," + G.aim, w = known ? known.at + turned(G.arrow - G.aim, known.at) : G.arrow - G.aim, h = G.half + 0.0002;
+if (known && known.last !== last) { known.last = last; if (w + h >= known.lo && w - h <= known.hi) return; }
+let lo = w - h, hi = w + h, zero = G.aim === 0 ? w : null;
+if (known && Math.max(lo, known.lo) <= Math.min(hi, known.hi)) { lo = Math.max(lo, known.lo); hi = Math.min(hi, known.hi); if (known.zero !== null) zero = known.zero; }
+if (zero !== null && (zero < lo || zero > hi)) zero = null;
+known = { lo, hi, zero, at: zero ?? (lo + hi) / 2, last };
+if (wind === null || !(Math.abs(turned(wind, known.at)) <= Math.max(known.at - lo, hi - known.at))) wind = known.at;
+}
 function windNow(now) {
 if (G.arrow === null) return;
-if (G.aim !== null) wind = G.arrow - G.aim;
+if (G.aim !== null) narrow();
 else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; }
 else if (!since && wind === null && G.facing) wind = G.arrow;
 }
@@ -2072,7 +2085,7 @@ function tick() {
 const now = performance.now();
 G = PGReader.read();
 if (G.turn && G.dist !== null && G.dist !== lastDist) {
-man.ground = 100; man.brk = 0; own = {}; wind = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
+man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
 }
 if (G.game) first = false;
 if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); }
@@ -2132,7 +2145,7 @@ else if (b.dataset.a === "map") $("input").click();
 else if (b.dataset.a === "web") webMap();
 else if (b.dataset.a === "unmap") dropMap();
 else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
-else if (G && G.arrow !== null) { wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
+else if (G && G.arrow !== null) { known = null; wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
 });
 $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
 const onSize = () => place(cfg.x, cfg.y);
@@ -2145,10 +2158,10 @@ addEventListener("resize", onSize);
 const mark = PGAim.mount(ID + "-aim"), scale = {};
 const point = () => {
 const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
-if (off !== null && v.arrow !== null && wind !== null && Math.abs(wind - Math.round(wind)) < 0.06) {
-const fine = ((v.arrow - Math.round(wind) + 540) % 360 + 360) % 360 - 180; if (Math.abs(fine - off) < 0.06) off = fine;
+if (v) v.fine = false;
+if (off !== null && v.arrow !== null && known) {
+const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }
 }
-if (v) v.fine = off !== null && off !== offOf(v);
 const C = v && under() ? course.state : null;
 return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale, C ? { hole: C.hole, ball: C.ball, phi: C.phi } : undefined) : null);
 };

@@ -52,15 +52,16 @@ const PGAim = (() => {
     // วัดได้เมื่อภาพนิ่ง หรือกำลังซูมโดยไม่ได้หัน (0.6 วินาทีแรกเกมยังเลื่อนกล้องเข้ามุมสูง และหลังหันกล้องตามมาช้านิดหนึ่ง)
     const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== off) { mem.off = off; mem.since = t; }
     const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
-    let best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
+    let bad = false, best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
     if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.1 + 0.002 * M.r };
     if (still) {
       const c = high(v, off, dz, null);
       if (c) {
         const q = (v.y + v.h / 2 - M.y) / (FOC * v.h), k = TILT + q, z = (c.a * (1 - q * TILT) + N2 * q * c.h - M.r * (1 - q * TILT)) / k, sd = 0.05 + spread(c.V, [(1 - q * TILT) / k, N2 * q / k, 0]);
-        if (sd < best.sd) best = { z, sd };
+        bad = !!old && Math.abs(z - old.z) > 4 * (sd + old.sd + 0.1 * gone); // ขัดกับที่จำไว้ชัดเจน: ครั้งก่อนวัดผิด
+        if (sd < best.sd || bad && (g === null || g === undefined)) best = { z, sd };
       }
-      if (!old || best.sd < old.sd + 0.1 * gone) mem.z = { ...best, off, r: M.r, key: v.dist };
+      if (!old || bad || best.sd < old.sd + 0.1 * gone) mem.z = { ...best, off, r: M.r, key: v.dist };
     }
     return best;
   }
@@ -111,7 +112,7 @@ const PGAim = (() => {
   // v = PGReader.sight() · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
   // world = { hole, ball, phi: ทิศไปธง } เมื่อรู้ตำแหน่งลูกในแผนที่ · ไม่รู้ = ไม่ใส่
   function spot(v, deg, off, mem, world) {
-    const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, left = deg + off, L = left * RAD, o = off * RAD, dir = Math.sign(left);
+    const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, gap = deg + off, left = Math.abs(gap) <= (v.putt ? 0.01 : 0.02) ? 0 : gap, L = left * RAD, o = off * RAD, dir = Math.sign(left);
     const ok = Math.abs(left) <= 0.0501, dz = (v.hgt || 0) * 1.094, top = v.y + 4 * u, end = v.y + 0.8 * v.h, fit = y => Math.min(end, Math.max(top, y)); // เกมหันได้ละเอียดสุด 0.1 องศา
     const out = (x, y) => Math.abs(x - mid) > edge ? { kind: "arrow", x: mid + dir * edge, y: fit(y), u, ok, dir } : { kind: "ring", x, y: fit(y), u, ok, dir };
     const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid; // ตอนดูกรีน แนวเล็งไม่อยู่กลางจอ

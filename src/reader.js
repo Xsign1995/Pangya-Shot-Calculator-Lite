@@ -12,12 +12,13 @@ const PGReader = (() => {
   const SHOTS = { tomahawk: 1, spike: 2, cobra: 3 };
 
   // มุมที่เล็งห่างจากธง (องศา, + = ซ้าย) · เกมใช้ลูกศร ◀ ▶ เหมือนกันทุกภาษา
+  let half = 0.005; // เกมปัดเศษมุมเล็งไว้ ค่าจริงคลาดจากที่เขียนได้ไม่เกินนี้ (ตั้งในเกมให้แสดง 1 หรือ 2 ตำแหน่ง)
   function aim() {
     const box = q(".aim-readout"), b = box && shown(box) && box.querySelector("strong");
     if (!b) return null;
     const t = b.textContent || "", m = /(\d+(?:[.,]\d+)?)\s*°/.exec(t);
     if (!m) return /\d/.test(t) ? null : 0;
-    const left = t.includes("◀"), right = t.includes("▶");
+    const left = t.includes("◀"), right = t.includes("▶"); half = 0.5 / 10 ** (m[1].split(/[.,]/)[1] || "").length;
     return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
   }
   // กรอบภาพสนาม: บนมือถือมีรอยบาก เกมเลื่อน HUD หลบขอบ แต่สนามกับแนวเล็งยังเต็มจอ จึงห้ามใช้กลาง HUD เป็นแนวเล็ง
@@ -38,7 +39,7 @@ const PGReader = (() => {
       turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
       dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
       course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
-      ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), facing: facing(), dial: q(".original-hud"),
+      ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
       rng: attrNum("pb-bar", "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
       // เกมเก็บ -1 ถึง 1 · spin + = แบ็กสปิน · curve ของเกม + = โค้งซ้าย
@@ -62,7 +63,7 @@ const PGReader = (() => {
     return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist, hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
       putt, aerial, moved: cam.v,
       mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
-      aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
+      aim: aim(), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
   }
   // แรงที่ชี้ได้จริงบนหลอด ใกล้ v (0-1) ที่สุด: เกมคิดแรง = ตำแหน่งเมาส์บนหลอด และเมาส์ขยับทีละพิกเซล (แบบเดียวกับ calipers.py ของโปรแกรมบนคอม)
   // หลอด = { x0: พิกเซลจริงของแรง 0, px: ความยาวเป็นพิกเซลจริง } หรือ null

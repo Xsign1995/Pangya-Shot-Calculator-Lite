@@ -81,6 +81,14 @@ window.runTests = async () => {
   A = await view(need / 2, near1); is("เป้าเล็ง: มุมสูงซูมใกล้ธง", hit(A, 4), "true,true,false,true");
   // พื้นตรงกากบาทสูงไม่เท่าธง และยังไม่หัน: ต้องจำความสูงจากตอนซูมออกมาใช้ตอนซูมเข้า
   await view(0, { along: 102, height: 347, bump: 6 }); A = await view(0, { ...near1, bump: 6 }); is("เป้าเล็ง: ซูมเข้าดูกรีนที่มีเนิน ยังตรงองศา", hit(A), "true,true,false,true");
+  // ซูมใกล้ ทิศลมเป็นเศษองศา มุมเล็งบนจอปัดเหลือ 2 ตำแหน่ง: หันไปมา วงต้องอยู่ที่เดิมเทียบกับธง ไม่ขยับหนี และทับเส้นเมื่อหันถึง
+  const tight = { along: 152, height: 4 }, wide1 = q(".wind .arrow").style.transform, spots = [];
+  await view(0, { along: 102, height: 347 }); // พื้นเรียบตามเดิม: ให้แผงวัดความสูงใหม่ก่อนซูมเข้า
+  for (const d of [0.263, 0.137, -0.263, 0.0437, 0.336, -0.0712]) { const r = need + d, at = look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 500); A = aimed(); spots.push(A.x - at(need).x); }
+  spots.shift(); // เทสต์เปลี่ยนลมกลางช็อต แผงต้องเห็นมุมแรกก่อนจึงรู้ลมใหม่
+  is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < 2, Math.max(...spots.map(Math.abs)) < 4].join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
+  { const r = need + 0.013; look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 500); A = aimed(); is("เป้าเล็ง: หันถึงแล้ว วงทับเส้นพอดี", [A.green, Math.abs(A.x - mid) < 0.6].join(), "true,true"); }
+  q(".wind .arrow").style.transform = wide1; q(".aim-readout strong").textContent = "เล็งตรงธง"; await wait(600);
   A = await view(0, ball); { const y = A.y; let lo = 1, hi = 152; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; A.at(need, m).y > y ? lo = m : hi = m; } is("เป้าเล็ง: มุมสูงธงหลุดจอ วงยังอยู่บนแนวที่ต้องเล็ง", [A.ring, y < innerHeight * 0.1, Math.abs(A.x - A.at(need, lo).x) < 6].join(), "true,true,true"); }
   A = await view(need, top); is("เป้าเล็ง: มุมสูงหันถูก เขียวบนเส้นเล็ง", [hit(A), Math.abs(A.x - mid) < 1].join(), "true,true,true,true,true");
   A = await view(-80 * side); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
@@ -118,7 +126,7 @@ window.runTests = async () => {
   // Power Shot: เกมบอกจำนวนช่อง แถบบนต้องบอกตาม และแรงต้องเปลี่ยน
   q(".wind .speed").textContent = "5m"; const ps = async n => { await set(() => { q("pb-gauge").setAttribute("ps", n); q("pb-bar").setAttribute("max", 205 + n * 10); }); return [t(".c1"), parseFloat(t(".pw"))]; }, P0 = await ps(0), P1 = await ps(1), P2 = await ps(2), back = await ps(0);
   is("แถบบนบอกจำนวนช่อง PS", [P0, P1, P2, back].map(p => p[0]).join(), "ไม้,1 PS,2 PS,ไม้"); is("PS เปลี่ยนแรง", P0[1] < P1[1] && P1[1] < P2[1] && back[1] === P0[1], true);
-  await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ไม้ไม่ถึง", ui(), /^SW\|ไม่ถึง\|–\|95%\|SW ตีไม่ถึงธง เปลี่ยนเป็น \d[IW]$/); is("ตีไม่ถึง = ไม่มีเป้า", aimed().on, false);
+  await set(() => { q(".wind .speed").textContent = "5m"; q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ไม้ไม่ถึง", ui(), /^SW\|ไม่ถึง\|–\|95%\|SW ตีไม่ถึงธง เปลี่ยนเป็น \d[IW]$/); await until(() => !aimed().on); is("ตีไม่ถึง = ไม่มีเป้า", aimed().on, false);
   await set(() => { q("pb-socket.club").setAttribute("label", "1W"); q("pb-bar").setAttribute("max", "240"); q("[data-special=spike]").classList.add("chosen"); }); is("Spike ต้องใช้ PS", ui(), /Spike ต้องใช้ Power Shot$/);
   await set(() => { game.aim = 0; game.pct = 100; game.side = 0.03; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = "12.00y"; q(".pin-height").textContent = "0.10 m"; });
   await ready(); is("พัตต์ไกลไม่มีแผนที่ ต้องเตือน", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|ไม่รู้ความลาดตลอดทาง/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
@@ -222,7 +230,7 @@ window.runTests = async () => {
   // โหลดไฟล์หลุมพลาด: บอกสาเหตุ มีปุ่มลองใหม่ แล้วกลับมาใช้ได้
   const good = reply; reply = u => /index\.json/.test(u) ? good(u) : { status: 200, response: "MSwyLDM=" };
   w = await open("e"); is("โหลดหลุมพลาด บอกสาเหตุ", w.querySelector(".g").textContent, /^เปิดแผนที่ TEE COURSE 7 ไม่ได้ \(.+\)$/);
-  reply = good; w.querySelector('[data-a="hole"]').click(); await ready(); is("กดลองใหม่แล้วเปิดได้", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน"); asked = ["", ""];
+  reply = good; w.querySelector('[data-a="hole"]').click(); const t0 = performance.now(); await until(() => /ตกกรีน/.test(w.querySelector(".g").textContent)); window.took = performance.now() - t0 | 0; await ready(); is("กดลองใหม่แล้วเปิดได้", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน"); asked = ["", ""];
   w = await open("b"); is("เปิดใหม่ โหลดเอง", asked.length + w.querySelector(".g").textContent, "4TEE COURSE 7 · ตกกรีน");
   // เปิดแผงกลางหลุม: รู้หลุมจากชื่อสนามกับเลขหลุมบนจอ
   document.body.insertAdjacentHTML("beforeend", '<div id="where"><span class="mf-course-name">Tee Course</span><span class="mf-course-hole">Hole 7</span></div>');
