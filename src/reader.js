@@ -56,9 +56,11 @@ const PGReader = (() => {
     const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 };
     const x = spot(q(".x-mark")), r = x && yards(".x-label"), l = q(".aim-line"), line = on(l) ? { x1: f.left + num(l, "x1"), y1: f.top + num(l, "y1"), x2: f.left + num(l, "x2"), y2: f.top + num(l, "y2") } : null;
     const g = q(".landing-mark:not(.air-note)"), gy = on(g) ? parseFloat(g.style.top) : NaN, gr = gy === gy ? yards(".landing-mark:not(.air-note) .landing-label") : null;
-    return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
-      putt: /^PT/.test(club ? club.getAttribute("label") || "" : ""),
-      aerial: !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3, // มุมปกติเกมตรึงป้ายธงไว้บนจอที่ความสูงนี้
+    const dist = pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), aerial = !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3; // มุมปกติเกมตรึงป้ายธงไว้บนจอที่ความสูงนี้
+    slide();
+    if (cam.key !== dist + "" + putt || aerial) { cam.key = dist + "" + putt; cam.v = 0; cam.putt = putt; cam.max = document.documentElement.classList.contains("touch") ? 0 : putt ? dist || 0 : 50 / 3.2; }
+    return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist, hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
+      putt, aerial, moved: cam.v,
       mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
       aim: aim(), arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
   }
@@ -101,7 +103,22 @@ const PGReader = (() => {
     m.x0 = x0; m.px = px;
     try { localStorage.setItem(STORE, JSON.stringify({ key: m.key, x0, px })); } catch (_) { /* จำไม่ได้ ใช้แค่รอบนี้ */ }
   }
-  function watch() { addEventListener("pointermove", measure, { passive: true }); return () => removeEventListener("pointermove", measure); }
+  // ผู้เล่นกดลูกศรขึ้น/ลงเลื่อนกล้องตอนเล็ง: เกมไม่ได้เขียนไว้ที่ไหน จึงจับเวลาที่ปุ่มถูกกด (ฟังอย่างเดียว) · พัตต์ 25 หน่วย/วินาที มุมปกติ 30 สูงสุด 50 · หลาละ 3.2 หน่วย
+  const cam = { key: "", held: new Set(), at: 0, v: 0, putt: false, max: 0 };
+  function slide() {
+    const now = performance.now(), d = [...cam.held], dir = d.some(k => !/^Arrow/.test(k)) ? 0 : +cam.held.has("ArrowUp") - +cam.held.has("ArrowDown");
+    cam.v = Math.min(cam.max, Math.max(0, cam.v + dir * (cam.putt ? 25 : 30) / 3.2 * (now - cam.at) / 1000)); cam.at = now;
+  }
+  function press(e) {
+    if (e.type === "blur") { slide(); cam.held.clear(); }
+    else if (/^(Arrow(Up|Down)|(Shift|Control|Alt|Meta)(Left|Right))$/.test(e.code) && !e.repeat) { slide(); cam.held[e.type === "keydown" ? "add" : "delete"](e.code); }
+  }
+  function watch() {
+    // เมาส์ฟังหลังเกม (ต้องเห็นแรงที่เกมเพิ่งเขียน) · ปุ่มฟังก่อนเกม (เกมอาจหยุดการส่งต่อ)
+    const on = [["pointermove", measure, false], ["keydown", press, true], ["keyup", press, true], ["blur", press, true]];
+    for (const [n, f, capture] of on) addEventListener(n, f, { passive: true, capture });
+    return () => { for (const [n, f, capture] of on) removeEventListener(n, f, { capture }); };
+  }
   function step(v) {
     const b = v > 0 && v < 1 && bar();
     return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;

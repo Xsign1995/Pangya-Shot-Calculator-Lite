@@ -19,7 +19,7 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
       const A = u - high.along, n = Math.hypot(1, 0.12), v = z - dz, e = (0.12 * A + 1.0144 * high.height - v) / n;
       return { x: W / 2 + f * w / e, y: H / 2 - f * (A + 0.12 * v) / n / e };
     };
-    const pin = P(D, 0, dz), x = P(reach, right, dz), o = P(0, right, 0), put = (s, m) => q(s).setAttribute("transform", `translate(${m.x} ${m.y})`), line = q(".aim-line"), mark = q(".landing-mark");
+    const pin = P(D, 0, dz), x = P(reach, right, dz + (high && high.bump || 0)), o = P(0, right, 0), put = (s, m) => q(s).setAttribute("transform", `translate(${m.x} ${m.y})`), line = q(".aim-line"), mark = q(".landing-mark");
     put(".pin-mark", high ? pin : { x: Math.min(W - 48, Math.max(48, pin.x)), y: 0.03 * H + 38 });
     for (const s of [".aim-line", ".x-mark"]) q(s).style.display = high ? "" : "none";
     if (high) { put(".x-mark", x); q(".x-label").textContent = reach.toFixed(2) + "y"; for (const [k, v] of Object.entries({ x1: o.x, y1: Math.min(H + 64, o.y), x2: x.x, y2: Math.max(-64, x.y) })) line.setAttribute(k, v); }
@@ -79,6 +79,8 @@ window.runTests = async () => {
   const top = { along: 130, height: 130 }, near1 = { along: 150, height: 14 }, ball = { along: 10, height: 30 };
   A = await view(0, top); is("เป้าเล็ง: มุมสูงยังไม่หัน มีวงตรงทิศ", hit(A), "true,true,false,true");
   A = await view(need / 2, near1); is("เป้าเล็ง: มุมสูงซูมใกล้ธง", hit(A, 4), "true,true,false,true");
+  // พื้นตรงกากบาทสูงไม่เท่าธง และยังไม่หัน: ต้องจำความสูงจากตอนซูมออกมาใช้ตอนซูมเข้า
+  await view(0, { along: 102, height: 347, bump: 6 }); A = await view(0, { ...near1, bump: 6 }); is("เป้าเล็ง: ซูมเข้าดูกรีนที่มีเนิน ยังตรงองศา", hit(A), "true,true,false,true");
   A = await view(0, ball); { const y = A.y; let lo = 1, hi = 152; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; A.at(need, m).y > y ? lo = m : hi = m; } is("เป้าเล็ง: มุมสูงธงหลุดจอ วงยังอยู่บนแนวที่ต้องเล็ง", [A.ring, y < innerHeight * 0.1, Math.abs(A.x - A.at(need, lo).x) < 6].join(), "true,true,true"); }
   A = await view(need, top); is("เป้าเล็ง: มุมสูงหันถูก เขียวบนเส้นเล็ง", [hit(A), Math.abs(A.x - mid) < 1].join(), "true,true,true,true,true");
   A = await view(-80 * side); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
@@ -121,7 +123,10 @@ window.runTests = async () => {
   await set(() => { game.aim = 0; game.pct = 100; game.side = 0.03; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = "12.00y"; q(".pin-height").textContent = "0.10 m"; });
   await ready(); is("พัตต์ไกลไม่มีแผนที่ ต้องเตือน", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|ไม่รู้ความลาดตลอดทาง/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
   await set(() => { game.show = false; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").removeAttribute("max"); q("[data-special=spike]").classList.remove("chosen"); q(".pin-distance").textContent = "130.00y"; }, 8500);
-  is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /\|100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
+  const blind = ui(); await set(() => { game.show = true; game.pct = "??"; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").setAttribute("max", "205"); q(".pin-distance").textContent = "131.00y"; }, 8500);
+  is("อ่าน % ยังไม่ได้ ตอบไปก่อนและบอกว่ายังอ่านอยู่", ui(), /^2I\|.*\|100%\|กำลังอ่านพื้น \(%\) ใช้ 100% ไปก่อน$/); game.pct = 85; await until(() => /85%\|$/.test(ui())); is("อ่านได้ทีหลัง แก้ตัวเลขให้เอง", ui(), /\|85%\|$/);
+  await set(() => { game.show = false; q("pb-bar").removeAttribute("max"); q(".pin-distance").textContent = "130.00y"; }, 8500);
+  is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /\|100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีหน้าปัด: ผลเดิม", ui() === blind ? "เท่าเดิม" : blind + " ≠ " + ui(), "เท่าเดิม"); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
   // แผนที่: ลมในโลก = 90 (ทิศไปธง) + 60 = 150 องศา
   const g = () => t(".g"), box = q("#pangya-lite").shadowRoot, pick = f => { const d = new DataTransfer(), i = box.querySelector("input"); d.items.add(f); i.files = d.files; i.dispatchEvent(new Event("change")); };
   const btn = a => box.querySelector(`[data-a="${a}"]`);
@@ -173,8 +178,14 @@ window.runTests = async () => {
   is("ฝนตก รู้จาก % พื้นบนแท่นที", rain() + g(), "ฝนตก: ใช่+TEE COURSE 7 · ตกกรีน"); is("ฝนตก กลิ้งสั้นลง", [dryRoll, rollText()].map(s => +/ราว (\d+)y/.exec(s)[1]).join(), v => { const [a, b] = v.split(",").map(Number); return b < a; });
   shot(left, up, 60, "9I", 125, 0, tip); game.pct = 98; await wait(700); await ready(); is("ฝนตก ยังหาตำแหน่งลูกได้", g(), "TEE COURSE 7 · ตกกรีน");
   const wetPutt = await green(); is("ฝนตก พัตต์แรงขึ้น และอ่านกรีน 100% แล้วยังจำว่าฝนตก", rain(), "ฝนตก: ใช่+"); is("พัตต์เปียกหารแห้ง", wetPutt / dryPutt, v => v > 1.05 && v < 1.14);
-  btn("rain").click(); await wait(300); is("กดปุ่มเปลี่ยนเองได้", rain() + "|" + (flat(t(".pw")) === dryPutt), "ฝนตก: ไม่|true"); btn("rain").click();
-  await shot("152.40", "-3.10", 60, "2I", 205); await until(() => !/\+/.test(rain())); is("อ่านพื้นแห้งอีกครั้ง กลับเป็นไม่ตก", rain(), "ฝนตก: ไม่");
+  btn("rain").click(); await wait(300); is("กดปุ่มเปลี่ยนเองได้", rain() + "|" + (flat(t(".pw")) === dryPutt), "ฝนตก: ไม่|true");
+  // กดปิดเองแล้ว พื้นยังลงท้าย 8: ต้องปิดอยู่ตลอดหลุมนี้ กดซ้ำเปิดปิดได้ หลุมถัดไปกลับมาตรวจเอง
+  const wetShot = async () => { shot("152.40", "-3.10", 60, "2I", 205); game.pct = 98; await wait(700); await ready(); await wait(4000); };
+  await wetShot(); const kept = rain(), taps = []; for (let i = 0; i < 4; i++) { btn("rain").click(); await wait(250); taps.push(rain()); }
+  is("ปิดฝนเองแล้วไม่เปิดกลับเอง", kept, "ฝนตก: ไม่"); is("กดปุ่มฝนซ้ำ เปิดปิดสลับกันทุกครั้ง", taps.join(), "ฝนตก: ใช่+,ฝนตก: ไม่,ฝนตก: ใช่+,ฝนตก: ไม่");
+  const sign = document.body.appendChild(document.createElement("div")); sign.innerHTML = '<span class="mf-course-name">TEE COURSE</span><span class="mf-course-hole">Hole 8</span>';
+  await green(); shot("152.40", "-3.10", 60, "2I", 205); game.pct = 98; await until(() => /\+/.test(rain())); is("หลุมถัดไป ตรวจฝนเองอีกครั้ง", rain(), "ฝนตก: ใช่+"); await wait(1600);
+  sign.remove(); await green(); await shot("152.40", "-3.10", 60, "2I", 205); await until(() => !/\+/.test(rain())); is("อ่านพื้นแห้งอีกครั้ง กลับเป็นไม่ตก", rain(), "ฝนตก: ไม่");
   // ลมพิเศษ: ลมหลุมพัดขวา แต่โซนคลุมทั้งหลุมพัดซ้าย
   const before = t(".d"), zone = [-900, -900, -900, 900, 2000, 2000, "=", 9, 90, 0, -1];
   pick(await fakeMap({ zones: [zone] })); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); await ready();
