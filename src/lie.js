@@ -16,16 +16,20 @@ const PGLie = (() => {
   const green = (d, p) => { const v = d[p + 1] - d[p]; return v > 50 && d[p + 1] > 100 && (d[p + 2] - d[p]) * 255 > v * 110 && (d[p + 2] - d[p]) * 255 < v * 190 ? v / 255 : 0; };
 
   // ตำแหน่งหน้าปัดบน canvas: เกมใช้จอสูง 480 หน่วย ศูนย์กลางลูกอยู่ที่ (58, ล่างสุด - 58)
-  function grab(cv) {
+  function place(cv) {
     const w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h || !cv.width) return null;
     const s = Math.min(h / 480, w / 700), k = cv.width / w * s, n = Math.ceil(k * 68), x = 58 * k, y = (h / s - 58) * k, x0 = Math.round(x - n / 2), y0 = Math.round(y - n / 2);
     if (n < 60 || n > 1200) return null;
-    if (!ctx) ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    return { x0, y0, n, f: FOC * k, cx: x - x0, cy: y - y0 };
+  }
+  // พิกเซลของหน้าปัด · im = canvas ของเกม หรือภาพที่ตัดมาแล้ว (x0 = y0 = 0)
+  function pixels(im, x0, y0, n) {
+    if (!ctx) ctx = (typeof document === "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas")).getContext("2d", { willReadFrequently: true });
     if (ctx.canvas.width !== n) ctx.canvas.width = ctx.canvas.height = n;
     ctx.clearRect(0, 0, n, n);
-    ctx.drawImage(cv, x0, y0, n, n, 0, 0, n, n);
-    return { d: ctx.getImageData(0, 0, n, n).data, n, f: FOC * k, cx: x - x0, cy: y - y0 };
+    ctx.drawImage(im, x0, y0, n, n, 0, 0, n, n);
+    return ctx.getImageData(0, 0, n, n).data;
   }
   // จุดด้านหน้าของวงแหวนที่พิกเซลนี้มองเห็น
   function lift(g, i, j) {
@@ -162,9 +166,7 @@ const PGLie = (() => {
     }
     return null;
   }
-  function read(cv) {
-    const g = grab(cv);
-    if (!g) return null;
+  function parse(g) {
     const ps = [];
     for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) { const w = green(g.d, (j * g.n + i) * 4), p = w && lift(g, i, j); if (p) ps.push([...p, w]); }
     if (ps.length < g.n) return null;
@@ -173,5 +175,46 @@ const PGLie = (() => {
     const m = Math.hypot(1, P.a, P.b), N = [P.a / m, 1 / m, P.b / m], st = strip(g, N);
     return { side: N[0], fwd: N[2], pct: number(st) };
   }
-  return { read };
+  // ในหน้าเกม (ช้า ทำให้เกมสะดุด) ใช้เมื่อเปิดเธรดแยกไม่ได้เท่านั้น
+  function read(cv) { const b = place(cv); return b && parse({ ...b, d: pixels(cv, b.x0, b.y0, b.n) }); }
+  // ฝั่งเธรดแยก: รับ { box, im: ภาพ หรือ d: พิกเซล } ส่ง { read: ผล } หรือ { blind } = เธรดนี้เปิดภาพไม่ได้
+  function work(m, send) {
+    let r = null;
+    if (m.im && typeof OffscreenCanvas === "undefined") return send({ blind: true });
+    try { r = parse({ ...m.box, d: m.im ? pixels(m.im, 0, 0, m.box.n) : new Uint8ClampedArray(m.d) }); } catch (e) { if (m.im) return send({ blind: true }); }
+    if (m.im) m.im.close();
+    send({ read: r });
+  }
+  // อ่านในเธรดแยก: เธรดของเกมแค่ตัดภาพลูกส่งไป ไม่ต้องรอพิกเซลและไม่ต้องคิด เกมจึงไม่สะดุด · source = โค้ดทั้งก้อน
+  // read(canvas, done) → done(ผล, ms ทั้งหมด, ms ที่เธรดของเกมเสียไป) · ผล null = มองไม่เห็นหน้าปัด, undefined = รอบนี้ใช้ไม่ได้ ลองใหม่
+  function scanner(source) {
+    let w = null, job = null, tries = 0, how = typeof Worker !== "function" ? 0 : typeof createImageBitmap === "function" ? 2 : 1; // 2 = ส่งภาพ, 1 = ส่งพิกเซล, 0 = อ่านในหน้าเกม
+    const finish = r => { const j = job; job = null; if (j) { clearTimeout(j.late); j.done(r, performance.now() - j.at, j.cost); } };
+    const shut = () => { if (w) w.terminate(); w = null; };
+    const fail = () => { shut(); if (++tries > 1) how = 0; finish(); }; // เธรดตายหรือเงียบ: เปิดใหม่หนึ่งครั้ง
+    function open() {
+      const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" })), me = w = new Worker(url);
+      w.onmessage = e => {
+        if (me !== w) return;
+        if (e.data.blind) { how = 1; finish(); } else if (e.data.read !== undefined) { tries = 0; finish(e.data.read); } else URL.revokeObjectURL(url);
+      };
+      w.onerror = e => { e.preventDefault(); if (me === w) fail(); };
+    }
+    return {
+      busy: () => !!job, slow: () => !how,
+      read(cv, done) {
+        const b = place(cv), j = job = { done, at: performance.now(), cost: 0, late: setTimeout(fail, 5000) };
+        if (!b) return finish(null);
+        try {
+          if (!how) return finish(read(cv));
+          if (!w) open();
+          const spend = f => { const t = performance.now(); f(); j.cost += performance.now() - t; };
+          if (how > 1) { let cut; spend(() => { cut = createImageBitmap(cv, b.x0, b.y0, b.n, b.n); }); cut.then(im => { if (job === j && w) spend(() => w.postMessage({ box: b, im }, [im])); else im.close(); }).catch(() => { how = 1; if (job === j) finish(); }); }
+          else spend(() => { const d = pixels(cv, b.x0, b.y0, b.n).buffer; w.postMessage({ box: b, d }, [d]); });
+        } catch (e) { fail(); }
+      },
+      close() { if (job) clearTimeout(job.late); job = null; shut(); }
+    };
+  }
+  return { read, work, scanner };
 })();

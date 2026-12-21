@@ -47,6 +47,9 @@ window.fakeMap = async (extra = {}, rev = 2) => {
   return new File(["PGM1", new Uint32Array([head.length]), head, gz], "x.pgmap");
 };
 window.runTests = async () => {
+  // การดึงพิกเซลจากจอเกมในเธรดของเกมทำให้ FPS ตก (v2.11.5) แผงต้องตัดภาพส่งไปอ่านในเธรดแยกเท่านั้น
+  const CP = CanvasRenderingContext2D.prototype, draw0 = CP.drawImage; let touched = 0;
+  CP.drawImage = function (c, ...a) { if (c.className === "original-hud") touched++; return draw0.call(this, c, ...a); };
   const q = s => document.querySelector(s), out = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const t = s => q("#pangya-lite").shadowRoot.querySelector(s).textContent;
   const ui = () => t(".x") ? t(".x") : [t(".k"), t(".pw"), t(".d"), t(".l"), t(".w")].join("|"), row = k => q("#pangya-lite").shadowRoot.querySelector(`[data-f="${k}"]`), num = k => +row(k).querySelector("output").textContent;
@@ -220,6 +223,7 @@ window.runTests = async () => {
   let asked = [], reply = () => ({ status: 404 });
   window.GM = { xmlHttpRequest: o => { asked.push(o.url); setTimeout(() => o.onload(reply(o.url))); } };
   let w = await open("a"); is("ลบแล้วไม่โหลดกลับเอง", asked.length, 0);
+  is("ไม่ดึงพิกเซลจากจอในเธรดของเกม", touched, 0); CP.drawImage = draw0;
   if (w.querySelector('[data-a="web"]').style.display === "none") { delete window.GM; localStorage.removeItem("pangya-lite"); return (window.results = out); } // โค้ดบุ๊กมาร์กไม่มีส่วนโหลดจากเว็บ
   w.querySelector('[data-a="web"]').click(); await until(() => /ไม่ได้/.test(w.querySelector(".g").textContent)); is("โหลดไม่ได้ บอกให้รู้", w.querySelector(".g").textContent, /โหลดแผนที่จากเว็บไม่ได้/);
   is("ลองใหม่ก่อนแจ้ง", asked.length, 3); asked = []; await fakeMap();

@@ -13,8 +13,13 @@ const PGReader = (() => {
 
   // มุมที่เล็งห่างจากธง (องศา, + = ซ้าย) · เกมใช้ลูกศร ◀ ▶ เหมือนกันทุกภาษา
   let half = 0.005; // เกมปัดเศษมุมเล็งไว้ ค่าจริงคลาดจากที่เขียนได้ไม่เกินนี้ (ตั้งในเกมให้แสดง 1 หรือ 2 ตำแหน่ง)
-  function aim() {
-    const box = q(".aim-readout"), b = box && shown(box) && box.querySelector("strong");
+  // ถามขนาดหรือการแสดงผลจากหน้าเว็บ ทำให้เบราว์เซอร์ต้องจัดหน้าใหม่ทันที: วงเป้าที่ขยับทุกเฟรมจึงใช้ค่าที่ถามไว้ไม่เกิน FRESH ms
+  const FRESH = 250;
+  let seeAt = 0, seeIn = null, see = false, frame = { at: -FRESH };
+  function aim(quick) {
+    const box = q(".aim-readout"), now = performance.now();
+    if (box && !(quick && box === seeIn && now - seeAt < FRESH)) { see = shown(box); seeIn = box; seeAt = now; }
+    const b = box && see && box.querySelector("strong");
     if (!b) return null;
     const t = b.textContent || "", m = /(\d+(?:[.,]\d+)?)\s*°/.exec(t);
     if (!m) return /\d/.test(t) ? null : 0;
@@ -51,7 +56,9 @@ const PGReader = (() => {
   // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม (พิกัดของหน้าต่าง): กรอบจอเกม ปลายหมุดธง กากบาทกับเส้นเล็งของมุมสูง และป้ายสีเขียวบนแนวเล็ง · ไม่เห็นธง = null
   function sight() {
     const on = e => !!e && !e.hidden && e.style.display !== "none", num = (e, a) => { const t = e.getAttribute(a); return t ? +t : NaN; };
-    const c = field(), f = c && c.getBoundingClientRect(), pin = q(".pin-mark"), label = q(".pin-distance"), b = label && label.getBoundingClientRect(), a = q(".wind .arrow"), club = q("pb-socket.club");
+    const now = performance.now(), pin = q(".pin-mark"), a = q(".wind .arrow"), club = q("pb-socket.club");
+    if (now - frame.at >= FRESH || !(on(pin) && pin.getAttribute("transform"))) { const c = field(), l = q(".pin-distance"); frame = { at: now, f: c && c.getBoundingClientRect(), b: l && l.getBoundingClientRect() }; }
+    const { f, b } = frame;
     if (!f || !(f.width > 0) || !b || !(b.width > 0)) return null;
     const spot = e => { const m = on(e) && /^translate\((-?[\d.]+(?:e[-+]?\d+)?)[ ,]+(-?[\d.]+(?:e[-+]?\d+)?)\)$/.exec(e.getAttribute("transform") || ""); return m ? { x: f.left + +m[1], y: f.top + +m[2] } : null; };
     const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 };
@@ -63,7 +70,7 @@ const PGReader = (() => {
     return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist, hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
       putt, aerial, moved: cam.v,
       mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
-      aim: aim(), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
+      aim: aim(true), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
   }
   // แรงที่ชี้ได้จริงบนหลอด ใกล้ v (0-1) ที่สุด: เกมคิดแรง = ตำแหน่งเมาส์บนหลอด และเมาส์ขยับทีละพิกเซล (แบบเดียวกับ calipers.py ของโปรแกรมบนคอม)
   // หลอด = { x0: พิกเซลจริงของแรง 0, px: ความยาวเป็นพิกเซลจริง } หรือ null
@@ -116,7 +123,7 @@ const PGReader = (() => {
   }
   function watch() {
     // เมาส์ฟังหลังเกม (ต้องเห็นแรงที่เกมเพิ่งเขียน) · ปุ่มฟังก่อนเกม (เกมอาจหยุดการส่งต่อ)
-    const on = [["pointermove", measure, false], ["keydown", press, true], ["keyup", press, true], ["blur", press, true]];
+    const on = [["pointermove", measure, false], ["keydown", press, true], ["keyup", press, true], ["blur", press, true], ["resize", () => { frame.at = -FRESH; }, true]];
     for (const [n, f, capture] of on) addEventListener(n, f, { passive: true, capture });
     return () => { for (const [n, f, capture] of on) removeEventListener(n, f, { capture }); };
   }

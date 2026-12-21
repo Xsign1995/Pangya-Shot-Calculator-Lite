@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.5
+// @version      2.11.6
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -1143,126 +1143,6 @@ close() { clearInterval(guard); if (worker) worker.terminate(); else if (post) p
 }
 return { find, spins, better, serve, runner };
 })();
-const PGSource = "(" + PGLite + ")()";
-if (typeof document === "undefined") {
-const run = PGStyle.serve(m => postMessage(m), 40, 0);
-self.onmessage = e => run(e.data);
-postMessage({});
-return;
-}
-const PGReader = (() => {
-const q = s => document.querySelector(s);
-const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
-const shown = e => { for (; e && e !== document.body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === "none") return false; return !!e; };
-const pick = (s, re) => { const m = re.exec(s); return m ? +m[1] : null; };
-const attrNum = (s, a, lim) => {
-const e = q(s), t = e && e.getAttribute(a), v = t === null || t === "" ? NaN : +t;
-return Number.isFinite(v) && Math.abs(v) <= lim ? v : null;
-};
-const SHOTS = { tomahawk: 1, spike: 2, cobra: 3 };
-let half = 0.005;
-function aim() {
-const box = q(".aim-readout"), b = box && shown(box) && box.querySelector("strong");
-if (!b) return null;
-const t = b.textContent || "", m = /(\d+(?:[.,]\d+)?)\s*°/.exec(t);
-if (!m) return /\d/.test(t) ? null : 0;
-const left = t.includes("◀"), right = t.includes("▶"); half = 0.5 / 10 ** (m[1].split(/[.,]/)[1] || "").length;
-return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
-}
-const field = () => q(".course-overlay-box") || q(".original-hud");
-function facing() {
-const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = field(), w = c && c.getBoundingClientRect();
-return !!b && b.width > 0 && !!w && w.width > 0 && Math.abs(b.left + b.width / 2 - w.left - w.width / 2) < 4;
-}
-function read() {
-const hud = q(".shot-hud"), pin = q(".pin-mark"), arrow = q(".wind .arrow");
-const label = (q("pb-socket.club") || hud || document.body).getAttribute("label") || "";
-const putt = /^PT(?:\s+(\d+)y)?/.exec(label);
-const spin = attrNum("pb-gauge", "spin", 1), curve = attrNum("pb-gauge", "curve", 1), special = q(".tc-special"), on = special && special.querySelector(".chosen[data-special]");
-const deg = arrow ? pick(arrow.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null;
-return {
-game: !!hud,
-turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
-dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
-course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
-ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
-rng: attrNum("pb-bar", "max", 500) || null,
-club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
-spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
-ps: attrNum("pb-gauge", "ps", 2),
-shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
-};
-}
-function sight() {
-const on = e => !!e && !e.hidden && e.style.display !== "none", num = (e, a) => { const t = e.getAttribute(a); return t ? +t : NaN; };
-const c = field(), f = c && c.getBoundingClientRect(), pin = q(".pin-mark"), label = q(".pin-distance"), b = label && label.getBoundingClientRect(), a = q(".wind .arrow"), club = q("pb-socket.club");
-if (!f || !(f.width > 0) || !b || !(b.width > 0)) return null;
-const spot = e => { const m = on(e) && /^translate\((-?[\d.]+(?:e[-+]?\d+)?)[ ,]+(-?[\d.]+(?:e[-+]?\d+)?)\)$/.exec(e.getAttribute("transform") || ""); return m ? { x: f.left + +m[1], y: f.top + +m[2] } : null; };
-const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 };
-const x = spot(q(".x-mark")), r = x && yards(".x-label"), l = q(".aim-line"), line = on(l) ? { x1: f.left + num(l, "x1"), y1: f.top + num(l, "y1"), x2: f.left + num(l, "x2"), y2: f.top + num(l, "y2") } : null;
-const g = q(".landing-mark:not(.air-note)"), gy = on(g) ? parseFloat(g.style.top) : NaN, gr = gy === gy ? yards(".landing-mark:not(.air-note) .landing-label") : null;
-const dist = pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), aerial = !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3;
-slide();
-if (cam.key !== dist + "" + putt || aerial) { cam.key = dist + "" + putt; cam.v = 0; cam.putt = putt; cam.max = document.documentElement.classList.contains("touch") ? 0 : putt ? dist || 0 : 50 / 3.2; }
-return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist, hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
-putt, aerial, moved: cam.v,
-mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
-aim: aim(), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
-}
-function bar() {
-const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-if (!b || b.width < 100 || b.height < 100) return null;
-const s = Math.min(b.height / 480, b.width / 700), W = b.width / s;
-const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
-const key = [b.left, b.width, b.height, d].join(), m = seen && seen.key === key ? seen : recall(key);
-const u = m && m.n > 7 && !m.part ? 1 : d;
-return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: x0 * u, px: L * u, u };
-}
-const STORE = "pangya-lite-bar";
-let seen = null;
-function recall(key) {
-let m = null;
-try { m = JSON.parse(localStorage.getItem(STORE)); } catch (e) {  }
-const ok = m && m.key === key && Number.isFinite(m.x0) && m.px > 50;
-return seen = { key, a: null, b: null, n: 0, part: false, x0: ok ? m.x0 : null, px: ok ? m.px : null };
-}
-function measure(e) {
-const g = e.pointerType === "touch" ? null : q("pb-bar"), max = g && +g.getAttribute("max"), t = g && g.getAttribute("target"), v = t && max > 0 ? t / max : 0, x = e.clientX;
-if (!(v > 0.02 && v < 0.999)) return;
-const was = bar(), m = seen;
-if (!was || !m) return;
-const at = p => m.a[0] + (p - m.a[1]) * (m.b[0] - m.a[0]) / (m.b[1] - m.a[1]);
-if (!m.a || m.b[0] > m.a[0] && !(Math.abs(at(v) - x) < 0.1)) { m.a = m.b = [x, v]; m.n = 0; }
-m.n++; if (x % 1) m.part = true;
-if (x < m.a[0]) m.a = [x, v];
-if (x > m.b[0]) m.b = [x, v];
-const w = m.b[0] - m.a[0], len = w && w / (m.b[1] - m.a[1]), old = was.px / was.u;
-if (m.n < 3 || !(len > 50 && len < 5000)) return;
-const px = w >= 40 ? len : Math.abs(len / old - 1) < 0.01 ? old : 0, x0 = x - v * px;
-if (!px || m.x0 !== null && Math.abs(x0 - m.x0) < 0.02 && Math.abs(px - m.px) < 0.05) return;
-m.x0 = x0; m.px = px;
-try { localStorage.setItem(STORE, JSON.stringify({ key: m.key, x0, px })); } catch (_) {  }
-}
-const cam = { key: "", held: new Set(), at: 0, v: 0, putt: false, max: 0 };
-function slide() {
-const now = performance.now(), d = [...cam.held], dir = d.some(k => !/^Arrow/.test(k)) ? 0 : +cam.held.has("ArrowUp") - +cam.held.has("ArrowDown");
-cam.v = Math.min(cam.max, Math.max(0, cam.v + dir * (cam.putt ? 25 : 30) / 3.2 * (now - cam.at) / 1000)); cam.at = now;
-}
-function press(e) {
-if (e.type === "blur") { slide(); cam.held.clear(); }
-else if (/^(Arrow(Up|Down)|(Shift|Control|Alt|Meta)(Left|Right))$/.test(e.code) && !e.repeat) { slide(); cam.held[e.type === "keydown" ? "add" : "delete"](e.code); }
-}
-function watch() {
-const on = [["pointermove", measure, false], ["keydown", press, true], ["keyup", press, true], ["blur", press, true]];
-for (const [n, f, capture] of on) addEventListener(n, f, { passive: true, capture });
-return () => { for (const [n, f, capture] of on) removeEventListener(n, f, { capture }); };
-}
-function step(v) {
-const b = v > 0 && v < 1 && bar();
-return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
-}
-return { read, sight, bar, step, watch };
-})();
 const PGLie = (() => {
 const S = 1.8, R = 0.17, TOP = 0.051, HALF = 0.0064, ROWS = 48, CELL = 2 * TOP / ROWS, SIDE = 1.08, COLS = 2 * Math.round(SIDE * R / CELL), GW = 12, GH = 16, THIN = 0.5;
 const FOC = 28 / Math.tan(Math.asin(0.157 / S));
@@ -1274,16 +1154,19 @@ return { c, v: c === "%" ? [[t, ar]] : [[t, ar * THIN], [cut, ar * THIN * 0.86]]
 });
 let ctx = null;
 const green = (d, p) => { const v = d[p + 1] - d[p]; return v > 50 && d[p + 1] > 100 && (d[p + 2] - d[p]) * 255 > v * 110 && (d[p + 2] - d[p]) * 255 < v * 190 ? v / 255 : 0; };
-function grab(cv) {
+function place(cv) {
 const w = cv.clientWidth, h = cv.clientHeight;
 if (!w || !h || !cv.width) return null;
 const s = Math.min(h / 480, w / 700), k = cv.width / w * s, n = Math.ceil(k * 68), x = 58 * k, y = (h / s - 58) * k, x0 = Math.round(x - n / 2), y0 = Math.round(y - n / 2);
 if (n < 60 || n > 1200) return null;
-if (!ctx) ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+return { x0, y0, n, f: FOC * k, cx: x - x0, cy: y - y0 };
+}
+function pixels(im, x0, y0, n) {
+if (!ctx) ctx = (typeof document === "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas")).getContext("2d", { willReadFrequently: true });
 if (ctx.canvas.width !== n) ctx.canvas.width = ctx.canvas.height = n;
 ctx.clearRect(0, 0, n, n);
-ctx.drawImage(cv, x0, y0, n, n, 0, 0, n, n);
-return { d: ctx.getImageData(0, 0, n, n).data, n, f: FOC * k, cx: x - x0, cy: y - y0 };
+ctx.drawImage(im, x0, y0, n, n, 0, 0, n, n);
+return ctx.getImageData(0, 0, n, n).data;
 }
 function lift(g, i, j) {
 const a = (i + 0.5 - g.cx) / g.f, b = (g.cy - j - 0.5) / g.f, q = a * a + b * b + 1, e = S * S - q * (S * S - R * R);
@@ -1412,9 +1295,7 @@ if (clear && u.m[0][1] !== "0") return +u.m[0][1];
 }
 return null;
 }
-function read(cv) {
-const g = grab(cv);
-if (!g) return null;
+function parse(g) {
 const ps = [];
 for (let j = 0; j < g.n; j++) for (let i = 0; i < g.n; i++) { const w = green(g.d, (j * g.n + i) * 4), p = w && lift(g, i, j); if (p) ps.push([...p, w]); }
 if (ps.length < g.n) return null;
@@ -1423,7 +1304,170 @@ if (!P) return null;
 const m = Math.hypot(1, P.a, P.b), N = [P.a / m, 1 / m, P.b / m], st = strip(g, N);
 return { side: N[0], fwd: N[2], pct: number(st) };
 }
-return { read };
+function read(cv) { const b = place(cv); return b && parse({ ...b, d: pixels(cv, b.x0, b.y0, b.n) }); }
+function work(m, send) {
+let r = null;
+if (m.im && typeof OffscreenCanvas === "undefined") return send({ blind: true });
+try { r = parse({ ...m.box, d: m.im ? pixels(m.im, 0, 0, m.box.n) : new Uint8ClampedArray(m.d) }); } catch (e) { if (m.im) return send({ blind: true }); }
+if (m.im) m.im.close();
+send({ read: r });
+}
+function scanner(source) {
+let w = null, job = null, tries = 0, how = typeof Worker !== "function" ? 0 : typeof createImageBitmap === "function" ? 2 : 1;
+const finish = r => { const j = job; job = null; if (j) { clearTimeout(j.late); j.done(r, performance.now() - j.at, j.cost); } };
+const shut = () => { if (w) w.terminate(); w = null; };
+const fail = () => { shut(); if (++tries > 1) how = 0; finish(); };
+function open() {
+const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" })), me = w = new Worker(url);
+w.onmessage = e => {
+if (me !== w) return;
+if (e.data.blind) { how = 1; finish(); } else if (e.data.read !== undefined) { tries = 0; finish(e.data.read); } else URL.revokeObjectURL(url);
+};
+w.onerror = e => { e.preventDefault(); if (me === w) fail(); };
+}
+return {
+busy: () => !!job, slow: () => !how,
+read(cv, done) {
+const b = place(cv), j = job = { done, at: performance.now(), cost: 0, late: setTimeout(fail, 5000) };
+if (!b) return finish(null);
+try {
+if (!how) return finish(read(cv));
+if (!w) open();
+const spend = f => { const t = performance.now(); f(); j.cost += performance.now() - t; };
+if (how > 1) { let cut; spend(() => { cut = createImageBitmap(cv, b.x0, b.y0, b.n, b.n); }); cut.then(im => { if (job === j && w) spend(() => w.postMessage({ box: b, im }, [im])); else im.close(); }).catch(() => { how = 1; if (job === j) finish(); }); }
+else spend(() => { const d = pixels(cv, b.x0, b.y0, b.n).buffer; w.postMessage({ box: b, d }, [d]); });
+} catch (e) { fail(); }
+},
+close() { if (job) clearTimeout(job.late); job = null; shut(); }
+};
+}
+return { read, work, scanner };
+})();
+const PGSource = "(" + PGLite + ")()";
+if (typeof document === "undefined") {
+const say = m => postMessage(m), run = PGStyle.serve(say, 40, 0);
+self.onmessage = e => e.data.box ? PGLie.work(e.data, say) : run(e.data);
+postMessage({});
+return;
+}
+const PGReader = (() => {
+const q = s => document.querySelector(s);
+const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
+const shown = e => { for (; e && e !== document.body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === "none") return false; return !!e; };
+const pick = (s, re) => { const m = re.exec(s); return m ? +m[1] : null; };
+const attrNum = (s, a, lim) => {
+const e = q(s), t = e && e.getAttribute(a), v = t === null || t === "" ? NaN : +t;
+return Number.isFinite(v) && Math.abs(v) <= lim ? v : null;
+};
+const SHOTS = { tomahawk: 1, spike: 2, cobra: 3 };
+let half = 0.005;
+const FRESH = 250;
+let seeAt = 0, seeIn = null, see = false, frame = { at: -FRESH };
+function aim(quick) {
+const box = q(".aim-readout"), now = performance.now();
+if (box && !(quick && box === seeIn && now - seeAt < FRESH)) { see = shown(box); seeIn = box; seeAt = now; }
+const b = box && see && box.querySelector("strong");
+if (!b) return null;
+const t = b.textContent || "", m = /(\d+(?:[.,]\d+)?)\s*°/.exec(t);
+if (!m) return /\d/.test(t) ? null : 0;
+const left = t.includes("◀"), right = t.includes("▶"); half = 0.5 / 10 ** (m[1].split(/[.,]/)[1] || "").length;
+return left === right ? null : +m[1].replace(",", ".") * (left ? 1 : -1);
+}
+const field = () => q(".course-overlay-box") || q(".original-hud");
+function facing() {
+const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = field(), w = c && c.getBoundingClientRect();
+return !!b && b.width > 0 && !!w && w.width > 0 && Math.abs(b.left + b.width / 2 - w.left - w.width / 2) < 4;
+}
+function read() {
+const hud = q(".shot-hud"), pin = q(".pin-mark"), arrow = q(".wind .arrow");
+const label = (q("pb-socket.club") || hud || document.body).getAttribute("label") || "";
+const putt = /^PT(?:\s+(\d+)y)?/.exec(label);
+const spin = attrNum("pb-gauge", "spin", 1), curve = attrNum("pb-gauge", "curve", 1), special = q(".tc-special"), on = special && special.querySelector(".chosen[data-special]");
+const deg = arrow ? pick(arrow.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null;
+return {
+game: !!hud,
+turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
+dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
+course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
+ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
+rng: attrNum("pb-bar", "max", 500) || null,
+club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
+spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
+ps: attrNum("pb-gauge", "ps", 2),
+shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
+};
+}
+function sight() {
+const on = e => !!e && !e.hidden && e.style.display !== "none", num = (e, a) => { const t = e.getAttribute(a); return t ? +t : NaN; };
+const now = performance.now(), pin = q(".pin-mark"), a = q(".wind .arrow"), club = q("pb-socket.club");
+if (now - frame.at >= FRESH || !(on(pin) && pin.getAttribute("transform"))) { const c = field(), l = q(".pin-distance"); frame = { at: now, f: c && c.getBoundingClientRect(), b: l && l.getBoundingClientRect() }; }
+const { f, b } = frame;
+if (!f || !(f.width > 0) || !b || !(b.width > 0)) return null;
+const spot = e => { const m = on(e) && /^translate\((-?[\d.]+(?:e[-+]?\d+)?)[ ,]+(-?[\d.]+(?:e[-+]?\d+)?)\)$/.exec(e.getAttribute("transform") || ""); return m ? { x: f.left + +m[1], y: f.top + +m[2] } : null; };
+const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 };
+const x = spot(q(".x-mark")), r = x && yards(".x-label"), l = q(".aim-line"), line = on(l) ? { x1: f.left + num(l, "x1"), y1: f.top + num(l, "y1"), x2: f.left + num(l, "x2"), y2: f.top + num(l, "y2") } : null;
+const g = q(".landing-mark:not(.air-note)"), gy = on(g) ? parseFloat(g.style.top) : NaN, gr = gy === gy ? yards(".landing-mark:not(.air-note) .landing-label") : null;
+const dist = pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), aerial = !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3;
+slide();
+if (cam.key !== dist + "" + putt || aerial) { cam.key = dist + "" + putt; cam.v = 0; cam.putt = putt; cam.max = document.documentElement.classList.contains("touch") ? 0 : putt ? dist || 0 : 50 / 3.2; }
+return { x: f.left, y: f.top, w: f.width, h: f.height, pinX: tip.x, pinY: tip.y, dist, hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
+putt, aerial, moved: cam.v,
+mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
+aim: aim(true), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
+}
+function bar() {
+const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+if (!b || b.width < 100 || b.height < 100) return null;
+const s = Math.min(b.height / 480, b.width / 700), W = b.width / s;
+const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
+const key = [b.left, b.width, b.height, d].join(), m = seen && seen.key === key ? seen : recall(key);
+const u = m && m.n > 7 && !m.part ? 1 : d;
+return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: x0 * u, px: L * u, u };
+}
+const STORE = "pangya-lite-bar";
+let seen = null;
+function recall(key) {
+let m = null;
+try { m = JSON.parse(localStorage.getItem(STORE)); } catch (e) {  }
+const ok = m && m.key === key && Number.isFinite(m.x0) && m.px > 50;
+return seen = { key, a: null, b: null, n: 0, part: false, x0: ok ? m.x0 : null, px: ok ? m.px : null };
+}
+function measure(e) {
+const g = e.pointerType === "touch" ? null : q("pb-bar"), max = g && +g.getAttribute("max"), t = g && g.getAttribute("target"), v = t && max > 0 ? t / max : 0, x = e.clientX;
+if (!(v > 0.02 && v < 0.999)) return;
+const was = bar(), m = seen;
+if (!was || !m) return;
+const at = p => m.a[0] + (p - m.a[1]) * (m.b[0] - m.a[0]) / (m.b[1] - m.a[1]);
+if (!m.a || m.b[0] > m.a[0] && !(Math.abs(at(v) - x) < 0.1)) { m.a = m.b = [x, v]; m.n = 0; }
+m.n++; if (x % 1) m.part = true;
+if (x < m.a[0]) m.a = [x, v];
+if (x > m.b[0]) m.b = [x, v];
+const w = m.b[0] - m.a[0], len = w && w / (m.b[1] - m.a[1]), old = was.px / was.u;
+if (m.n < 3 || !(len > 50 && len < 5000)) return;
+const px = w >= 40 ? len : Math.abs(len / old - 1) < 0.01 ? old : 0, x0 = x - v * px;
+if (!px || m.x0 !== null && Math.abs(x0 - m.x0) < 0.02 && Math.abs(px - m.px) < 0.05) return;
+m.x0 = x0; m.px = px;
+try { localStorage.setItem(STORE, JSON.stringify({ key: m.key, x0, px })); } catch (_) {  }
+}
+const cam = { key: "", held: new Set(), at: 0, v: 0, putt: false, max: 0 };
+function slide() {
+const now = performance.now(), d = [...cam.held], dir = d.some(k => !/^Arrow/.test(k)) ? 0 : +cam.held.has("ArrowUp") - +cam.held.has("ArrowDown");
+cam.v = Math.min(cam.max, Math.max(0, cam.v + dir * (cam.putt ? 25 : 30) / 3.2 * (now - cam.at) / 1000)); cam.at = now;
+}
+function press(e) {
+if (e.type === "blur") { slide(); cam.held.clear(); }
+else if (/^(Arrow(Up|Down)|(Shift|Control|Alt|Meta)(Left|Right))$/.test(e.code) && !e.repeat) { slide(); cam.held[e.type === "keydown" ? "add" : "delete"](e.code); }
+}
+function watch() {
+const on = [["pointermove", measure, false], ["keydown", press, true], ["keyup", press, true], ["blur", press, true], ["resize", () => { frame.at = -FRESH; }, true]];
+for (const [n, f, capture] of on) addEventListener(n, f, { passive: true, capture });
+return () => { for (const [n, f, capture] of on) removeEventListener(n, f, { capture }); };
+}
+function step(v) {
+const b = v > 0 && v < 1 && bar();
+return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
+}
+return { read, sight, bar, step, watch };
 })();
 const PGCourse = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06, BRK = 0.00875;
@@ -1777,20 +1821,28 @@ const slope = () => { const m = under(), d = dial(); return m && m.side !== null
 const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m ? { v: m.pct, map: true } : null; };
 const hint = () => { const v = lie && !own.ground && !pct() ? Object.keys(lie.votes) : []; return v.length === 1 ? +v[0] : null; };
 const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? man.ground; };
+const fwd = () => { const s = slope(); return !s ? 0 : s.map ? s.fwd : Math.round(s.fwd / BRK * 10) / 10 * BRK; };
 const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
 const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
+const scan = PGLie.scanner(PGSource), LIE_SLOW = 14000, lieStop = () => scan.slow() ? LIE_SLOW : LIE_STOP;
 function watchLie(now) {
-if (!lie || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > LIE_STOP || lie.miss > 40 || now < lie.next) return;
-const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
+if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
+const off = aimOff(), still = off === lie.off, L = lie;
 lie.off = off;
-if (still) lie.next = now + Math.min(500, 12 * (performance.now() - now));
 if (!still) return;
+if (!G.dial) { lie.miss++; lie.next = now + 500; return; }
+scan.read(G.dial, (r, ms, cost) => { if (lie === L) heard(r, off, ms, cost); });
+}
+function heard(r, off, ms, cost) {
+const now = performance.now(), slow = scan.slow();
+lie.next = now + (slow ? Math.min(1000, 12 * ms) : Math.max(lie.side.length > 8 ? 300 : 0, Math.min(500, 12 * ms), 40 * cost));
+if (r === undefined) return;
 if (!r) { lie.miss++; return; }
 const a = -off * Math.PI / 180;
 lie.side.push(r.side * Math.cos(a) + r.fwd * Math.sin(a)); lie.fwd.push(r.fwd * Math.cos(a) - r.side * Math.sin(a));
 if (lie.side.length > 15) { lie.side.shift(); lie.fwd.shift(); }
 if (r.pct === null) return;
-lie.next = now + 3 * (performance.now() - now);
+lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost));
 lie.votes[r.pct] = (lie.votes[r.pct] || 0) + 1;
 const [x, y] = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]);
 if (x[1] < 3 || y && x[1] <= 2 * y[1]) return;
@@ -1798,12 +1850,12 @@ lie.pct = +x[0];
 const low = lie.pct % 5;
 if (low || !putt()) setWet(low > 1 && low < 4, true);
 }
-const trying = () => !!G.dial && !!lie && lie.side.length > 0 && lie.miss <= 40 && performance.now() - lie.at < LIE_STOP;
+const trying = () => !!G.dial && !!lie && lie.side.length > 0 && lie.miss <= 40 && performance.now() - lie.at < lieStop();
 const gaveUp = () => !G.dial || lie.miss > 8 && !lie.side.length || performance.now() - lie.at > LIE_WAIT;
 function inputs() {
 const club = E.CLUBS.findIndex(c => c.name === G.club);
 const I = { club, shot: val("shot"), ps: val("ps"), pwr: man.pwr, ex: { ring: man.ring, mascot: 0, card: 0, psCard: 0 }, distance: G.dist, height: G.hgt,
-ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : (slope() || { fwd: 0 }).fwd };
+ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : fwd() };
 const C = under() && course.state, f = C && C.hole.flow(C.ball, C.phi, G.ws);
 if (f) Object.assign(I, { zone: f, at: [C.name, C.ball, C.phi] });
 if (G.rng !== null && club >= 0 && !own.rng) { I.ex.ring = 0; I.ex.ring = G.rng - E.rangeOf(I); }
@@ -2172,6 +2224,6 @@ if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95)
 requestAnimationFrame(follow);
 })();
 const unwatch = PGReader.watch();
-const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
 })();

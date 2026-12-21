@@ -75,22 +75,32 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ยังอ่านไม่ครบ 3 ครั้ง: ใช้เลขที่เคยเห็นไปก่อน ถ้าเห็นเลขเดียว
   const hint = () => { const v = lie && !own.ground && !pct() ? Object.keys(lie.votes) : []; return v.length === 1 ? +v[0] : null; };
   const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? man.ground; };
+  const fwd = () => { const s = slope(); return !s ? 0 : s.map ? s.fwd : Math.round(s.fwd / BRK * 10) / 10 * BRK; }; // ปัดเท่า Break: หน้าปัดแกว่งนิดเดียวไม่ต้องคิดช็อตใหม่
   const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
   const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
+  // อ่านในเธรดแยก เกมจึงไม่สะดุด · เปิดเธรดไม่ได้ (scan.slow) = อ่านในหน้าเกม ต้องอ่านห่าง ๆ และเลิกเร็ว
+  const scan = PGLie.scanner(PGSource), LIE_SLOW = 14000, lieStop = () => scan.slow() ? LIE_SLOW : LIE_STOP;
   function watchLie(now) {
-    // อ่านภาพจากจอเกมทำให้เกมสะดุด: หยุดทันทีที่ได้ค่าครบ มีเพดานเวลา และเว้นช่วงตามเวลาที่เครื่องนี้ใช้
-    if (!lie || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > LIE_STOP || lie.miss > 40 || now < lie.next) return;
-    const off = aimOff(), still = off === lie.off, r = still && G.dial ? PGLie.read(G.dial) : null;
+    // หยุดทันทีที่ได้ค่าครบ มีเพดานเวลา และเว้นช่วงตามเวลาที่เครื่องนี้ใช้
+    if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && lieMap.side !== null && wetAt === holeName()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
+    const off = aimOff(), still = off === lie.off, L = lie;
     lie.off = off;
-    if (still) lie.next = now + Math.min(500, 12 * (performance.now() - now));
     if (!still) return;
+    if (!G.dial) { lie.miss++; lie.next = now + 500; return; }
+    scan.read(G.dial, (r, ms, cost) => { if (lie === L) heard(r, off, ms, cost); });
+  }
+  // ms = เวลาจนได้ผล, cost = เวลาที่เธรดของเกมเสียไป: เว้นอย่างน้อย 40 เท่า เกมจึงเสียเวลาไม่เกิน 2.5% ไม่ว่าเครื่องช้าแค่ไหน
+  function heard(r, off, ms, cost) {
+    const now = performance.now(), slow = scan.slow();
+    lie.next = now + (slow ? Math.min(1000, 12 * ms) : Math.max(lie.side.length > 8 ? 300 : 0, Math.min(500, 12 * ms), 40 * cost));
+    if (r === undefined) return;
     if (!r) { lie.miss++; return; }
     // หน้าปัดเอียงตามทิศที่เล็ง แปลงกลับเป็นเทียบแนวไปธง (off + = ซ้าย)
     const a = -off * Math.PI / 180;
     lie.side.push(r.side * Math.cos(a) + r.fwd * Math.sin(a)); lie.fwd.push(r.fwd * Math.cos(a) - r.side * Math.sin(a));
     if (lie.side.length > 15) { lie.side.shift(); lie.fwd.shift(); }
     if (r.pct === null) return;
-    lie.next = now + 3 * (performance.now() - now); // ตัวเลขหันมาทางเราแล้ว เห็นชัดไม่ถึงครึ่งวินาที รีบอ่านซ้ำ
+    lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost)); // ตัวเลขหันมาทางเราแล้ว เห็นชัดไม่ถึงครึ่งวินาที รีบอ่านซ้ำ
     lie.votes[r.pct] = (lie.votes[r.pct] || 0) + 1;
     const [x, y] = Object.entries(lie.votes).sort((p, q) => q[1] - p[1]);
     if (x[1] < 3 || y && x[1] <= 2 * y[1]) return;
@@ -99,12 +109,12 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (low || !putt()) setWet(low > 1 && low < 4, true);
   }
   // หยุดรอ แล้วบอกคำตอบด้วยค่าที่มีไปก่อน: ไม่มีหน้าปัด หรือรอนานเกินไปแล้ว · ยังอ่านต่อจนถึง LIE_STOP แล้วแก้ตัวเลขให้เอง
-  const trying = () => !!G.dial && !!lie && lie.side.length > 0 && lie.miss <= 40 && performance.now() - lie.at < LIE_STOP;
+  const trying = () => !!G.dial && !!lie && lie.side.length > 0 && lie.miss <= 40 && performance.now() - lie.at < lieStop();
   const gaveUp = () => !G.dial || lie.miss > 8 && !lie.side.length || performance.now() - lie.at > LIE_WAIT;
   function inputs() {
     const club = E.CLUBS.findIndex(c => c.name === G.club);
     const I = { club, shot: val("shot"), ps: val("ps"), pwr: man.pwr, ex: { ring: man.ring, mascot: 0, card: 0, psCard: 0 }, distance: G.dist, height: G.hgt,
-      ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : (slope() || { fwd: 0 }).fwd };
+      ground: ground(), wind: G.ws, windDeg: -(wind || 0), spin: val("spin"), curve: -val("curve"), slope: -brk(), slopeFwd: own.brk ? 0 : fwd() };
     const C = under() && course.state, f = C && C.hole.flow(C.ball, C.phi, G.ws);
     if (f) Object.assign(I, { zone: f, at: [C.name, C.ball, C.phi] }); // at = ให้รู้ว่าค่าเปลี่ยน (ฟังก์ชันเทียบกันไม่ได้)
     if (G.rng !== null && club >= 0 && !own.rng) { I.ex.ring = 0; I.ex.ring = G.rng - E.rangeOf(I); }
@@ -497,5 +507,5 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     requestAnimationFrame(follow);
   })();
   const unwatch = PGReader.watch();
-  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
