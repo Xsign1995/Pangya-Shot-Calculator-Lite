@@ -216,7 +216,7 @@ const PGDevice = (() => {
     const src = await source() + `
 const H = {}; let bytes = 0;
 onmessage = async e => { const m = e.data; try {
-  if (m.map) { for (const [i, b] of m.map) { const h = PGMap.parse(b); h.steep(0, 0, 1, 1); H[i] = h; bytes = Math.max(bytes, b.byteLength + 69 * h.nt); } postMessage({ bytes }); }
+  if (m.map) { for (const [i, b] of m.map) { const h = PGMap.parse(b); h.steep(0, 0, 1, 1); H[i] = h; bytes = Math.max(bytes, b.byteLength + 85 * h.nt); } postMessage({ bytes }); }
   else { const t = performance.now(), a = PGExam.solve(m.q, H[m.q.hole]); postMessage({ a, ms: performance.now() - t }); }
 } catch (x) { postMessage({ a: { ok: false, why: String(x.message || x) }, ms: 0, error: String(x.message || x) }); } };`;
     const X = new Function(src.slice(0, src.lastIndexOf("\nconst H = {}")) + "\nreturn { PGExam, PGMap };")(), E = X.PGExam, qs = await (await fetch("exam.json?" + Date.now())).json();

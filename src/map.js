@@ -134,7 +134,11 @@ const PGMap = (() => {
       return f && ((x, y, z) => { const w = f(ball[0] + z * c - x * s, ball[1] + y, ball[2] - z * s - x * c); return w && [-w[0] * s - w[2] * c, w[1], w[0] * c - w[2] * s]; });
     };
     // เขตของหลุม: outline = เขตเล่น, ib = เขต OB ย่อย · น้ำ = กล่องน้ำ ทะเล และแม่น้ำ (พื้นต่ำกว่าระดับน้ำ)
+    const frame = new Map(); // กรอบของแต่ละเขต: อยู่นอกกรอบไม่ต้องไล่เช็คทุกด้าน
     const inside = (p, x, z) => {
+      let f = frame.get(p);
+      if (!f) { const X = p.map(v => v[0]), Z = p.map(v => v[2]); frame.set(p, f = [Math.min(...X) - 1, Math.max(...X) + 1, Math.min(...Z) - 1, Math.max(...Z) + 1]); }
+      if (x < f[0] || x > f[1] || z < f[2] || z > f[3]) return false;
       let r = false;
       for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][2] > z !== p[j][2] > z && x < (p[j][0] - p[i][0]) * (z - p[i][2]) / (p[j][2] - p[i][2]) + p[i][0]) r = !r;
       return r;
@@ -147,10 +151,10 @@ const PGMap = (() => {
     m.out = (x, z) => play.length > 0 && !play.some(p => inside(p, x, z)) || ob.some(p => inside(p, x, z));
     // ชนิดพื้นชั้นบนสุดที่ไม่สูงกว่า below
     m.ground = (x, z, below = 1 / 0) => {
-      const s = m.at(x, z).find(a => a.y <= below);
+      const s = m.under(x, z, below, -1e-5); // เผื่อขอบเท่ากับ m.at
       if (!s) return "outOfBounds";
       if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
-      return m.out(x, z) ? "outOfBounds" : s.kind[0];
+      return m.out(x, z) ? "outOfBounds" : m.kinds[m.kind[s.t]][0];
     };
     // ชั้นบนสุดที่จุดนั้น: ความสูง · น้ำ OB หรือไม่มีพื้น = null
     m.safe = (x, z) => {
@@ -159,21 +163,25 @@ const PGMap = (() => {
       return g.y;
     };
     // ชนพื้นแบบเกม (กติกาเดียวกับ terrain.py ของโปรแกรม PC) · ระนาบหันขึ้นเสมอ ด้านเดิมหันลง = ชนได้จากข้างใต้ด้วย
-    let pl = null, two = null, wall = null;
+    let pl = null, two = null, wall = null, near = null; // near = กรอบแนวราบที่ลูกจะชนสามเหลี่ยมนี้ได้ [x ต่ำสุด, สูงสุด, z ต่ำสุด, สูงสุด]
     const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
     function planes() {
-      pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
+      near = new Float32Array(4 * N); pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
       for (let i = 0, k = 0; i < N; i++, k += 9) {
         const ux = t[k + 3] - t[k], uy = t[k + 4] - t[k + 1], uz = t[k + 5] - t[k + 2], vx = t[k + 6] - t[k], vy = t[k + 7] - t[k + 1], vz = t[k + 8] - t[k + 2];
         const a = uy * vz - uz * vy, b = uz * vx - ux * vz, c = ux * vy - uy * vx, L = Math.sqrt(a * a + b * b + c * c), q = L > 1e-12 ? (b < 0 ? -1 : 1) / L : 0;
         two[i] = b < 0 ? 1 : 0;
+        // sweep เผื่อขอบ 0.05 · ที่มุมแหลมจึงยื่นออกไปได้ถึง 0.05 / sin(ครึ่งมุม)
+        const sharp = (o, p, q) => { let d = 0, P = 0, Q = 0; for (let j = 0; j < 3; j++) { const e = t[k + p + j] - t[k + o + j], f = t[k + q + j] - t[k + o + j]; d += e * f; P += e * e; Q += f * f; } const s = Math.sqrt((1 - d / Math.sqrt(P * Q)) / 2); return s > 1e-6 ? 0.0501 / s : 1e9; };
+        const e = 0.01 + Math.max(sharp(0, 3, 6), sharp(3, 6, 0), sharp(6, 0, 3));
+        for (let a = 0; a < 3; a += 2) { near[i * 4 + a] = Math.min(t[k + a], t[k + a + 3], t[k + a + 6]) - e; near[i * 4 + a + 1] = Math.max(t[k + a], t[k + a + 3], t[k + a + 6]) + e; }
         pl.set([a * q, b * q, c * q, -(a * q * t[k] + b * q * t[k + 1] + c * q * t[k + 2])], i * 4);
       }
       for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) if (pl[list[j] * 4 + 1] < 0.5 || two[list[j]]) wall[c] = 1;
     }
     m.up = i => { if (!pl) planes(); return [pl[i * 4], pl[i * 4 + 1], pl[i * 4 + 2]]; };
     // สามเหลี่ยมชั้นสูงสุดที่ไม่สูงกว่า below: { t, y } หรือ null
-    m.under = (x, z, below) => {
+    m.under = (x, z, below, eps = -1e-6) => {
       const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell);
       let best = -1, by = 0;
       if (b < 0 || c < 0 || b >= nx || c >= nz) return null;
@@ -181,7 +189,7 @@ const PGMap = (() => {
         const i = list[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
         if (Math.abs(d) < 1e-9) continue;
         const u = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, v = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, w = 1 - u - v;
-        if (Math.min(u, v, w) < -1e-6) continue;
+        if (u < eps || v < eps || w < eps) continue;
         const y = u * t[k + 1] + v * t[k + 4] + w * t[k + 7];
         if (y <= below && (best < 0 || y > by)) { best = i; by = y; }
       }
@@ -198,11 +206,13 @@ const PGMap = (() => {
     m.sweep = (a, b, rad) => {
       if (!pl) planes();
       const mg = 0.0501 + 2 * rad, mc = 0.05 + rad, y0 = Math.min(a[1], b[1]) - mg, y1 = Math.max(a[1], b[1]) + mg;
+      const x0 = Math.min(a[0], b[0]) - rad, x1 = Math.max(a[0], b[0]) + rad, z0 = Math.min(a[2], b[2]) - rad, z1 = Math.max(a[2], b[2]) + rad;
       let best = null;
       for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= col(Math.max(a[2], b[2]) + mc, lo[1], nz); c++)
         for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= col(Math.max(a[0], b[0]) + mc, lo[0], nx); e++)
           for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
             const i = list[j], k = i * 9, p = i * 4;
+            if (x1 < near[p] || x0 > near[p + 1] || z1 < near[p + 2] || z0 > near[p + 3]) continue;
             if (Math.min(t[k + 1], t[k + 4], t[k + 7]) > y1 || Math.max(t[k + 1], t[k + 4], t[k + 7]) < y0) continue;
             const X = pl[p], Y = pl[p + 1], Z = pl[p + 2], S = X * a[0] + Y * a[1] + Z * a[2] + pl[p + 3], C = X * b[0] + Y * b[1] + Z * b[2] + pl[p + 3];
             const w = Y >= 0.5 ? 0 : rad * (1 - Y), T = rad * (1 + Y), down = S >= -1e-4;

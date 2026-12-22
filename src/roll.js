@@ -7,7 +7,7 @@ const PGRoll = (() => {
   const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
   const WALL = 0.5, PLUG = Math.cos(0.3490658476948738), FOLLOW = Math.sin(1.0471975511965976), TAN60 = Math.tan(1.0471975511965976);
   const LATE = 1500, MAX = 3000;
-  const lost = k => /^(water|outOfBounds|hazard|none)$/.test(k), hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none", hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const len = (a, b, c) => Math.sqrt(a * a + b * b + c * c), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // ชนผนังระหว่างก้าวไป n: ไถลเลียบผนังส่วนที่เหลือของก้าว · คืน [ตำแหน่ง, ผนังที่ไถลไปชนต่อ]
   function fold(H, h, n) {
@@ -182,6 +182,7 @@ const PGRoll = (() => {
       const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
       if (r) return r;
     }
+    let kept = null, kx = 0, ky = 0, kz = 0; // พื้นใต้ลูกที่หาไว้แล้วตอนจบก้าวก่อน ลูกยังอยู่จุดเดิมไม่ต้องหาซ้ำ
     while (steps < MAX) {
       if (cup) { // ช่วงที่ลูกเรี่ยพื้นผ่านใกล้หลุมแค่ไหน
         if (rolling || y <= cup[1] + 1) {
@@ -198,8 +199,10 @@ const PGRoll = (() => {
         if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
       }
       if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
-      let g = H.under(x, z, y + R);
+      let g = kept && kx === x && ky === y && kz === z ? kept : H.under(x, z, y + R);
+      kept = null;
       if (!g) return done("none", "none");
+      const y1 = y;
       if (g.y > y) y = g.y;
       if (y <= g.y + 0.01) {
         if (lost(kind(g.t)) && (rolling || vy <= 0)) return done("hazard", kind(g.t));
@@ -250,7 +253,7 @@ const PGRoll = (() => {
           continue;
         }
       }
-      g = H.under(x, z, y + R);
+      if (y !== y1) g = H.under(x, z, y + R);
       if (!g) return done("none", "none");
       const [nx, ny, nz] = H.up(g.t), vn = clamp(ny, -1, 1), fr = rollc(g.t) * G * vn, sp = len(vx, vy, vz);
       if (cup && sp < fr * DT && hyp(x - cup[0], z - cup[2]) < CUP) return done("hole");
@@ -289,11 +292,12 @@ const PGRoll = (() => {
       }
       const px = x, py = y, pz = z;
       [x, y, z] = wall ? wall.point : se;
-      const pe = hyp(x - px, z - pz), t3 = H.under(x, z, Math.max(y, py) + pe * TAN60 + R);
+      const pe = hyp(x - px, z - pz), top = Math.max(y, py) + pe * TAN60 + R, t3 = H.under(x, z, top);
       if (t3 && y <= t3.y + 0.5 * R) {
         const dy = t3.y - py, L3 = len(x - px, dy, z - pz);
         if (pe > 1e-9 && L3 > 0 && Math.abs(dy) / L3 < FOLLOW) vy = hyp(vx, vz) / pe * dy;
         y = t3.y;
+        if (top >= y + R) { kept = t3; kx = x; ky = y; kz = z; } // หาจากสูงกว่าแล้วได้ชั้นนี้ หาจาก y + R ก็ได้ชั้นเดียวกัน
       } else { rolling = false; u = 0; } // กลิ้งตกขอบ: ลอยต่อ
     }
     return done("stop");

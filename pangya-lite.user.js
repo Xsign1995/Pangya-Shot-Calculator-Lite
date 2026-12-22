@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.9
+// @version      2.11.10
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -444,7 +444,11 @@ m.flow = (ball, phi, speed) => {
 const f = m.gust(speed), c = Math.cos(phi * Math.PI / 180), s = Math.sin(phi * Math.PI / 180);
 return f && ((x, y, z) => { const w = f(ball[0] + z * c - x * s, ball[1] + y, ball[2] - z * s - x * c); return w && [-w[0] * s - w[2] * c, w[1], w[0] * c - w[2] * s]; });
 };
+const frame = new Map();
 const inside = (p, x, z) => {
+let f = frame.get(p);
+if (!f) { const X = p.map(v => v[0]), Z = p.map(v => v[2]); frame.set(p, f = [Math.min(...X) - 1, Math.max(...X) + 1, Math.min(...Z) - 1, Math.max(...Z) + 1]); }
+if (x < f[0] || x > f[1] || z < f[2] || z > f[3]) return false;
 let r = false;
 for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][2] > z !== p[j][2] > z && x < (p[j][0] - p[i][0]) * (z - p[i][2]) / (p[j][2] - p[i][2]) + p[i][0]) r = !r;
 return r;
@@ -455,30 +459,33 @@ for (const p of named(/^riverex/)) for (let i = 0; i + 3 < p.length; i += 2) wet
 for (const [x0, z0, x1, z1, y] of m.boxes || []) wet.push([[[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], y]);
 m.out = (x, z) => play.length > 0 && !play.some(p => inside(p, x, z)) || ob.some(p => inside(p, x, z));
 m.ground = (x, z, below = 1 / 0) => {
-const s = m.at(x, z).find(a => a.y <= below);
+const s = m.under(x, z, below, -1e-5);
 if (!s) return "outOfBounds";
 if (wet.some(([p, y]) => s.y < y && inside(p, x, z))) return "water";
-return m.out(x, z) ? "outOfBounds" : s.kind[0];
+return m.out(x, z) ? "outOfBounds" : m.kinds[m.kind[s.t]][0];
 };
 m.safe = (x, z) => {
 const g = m.under(x, z, 1 / 0);
 if (!g || /^(water|outOfBounds|hazard|none)$/.test(m.kinds[m.kind[g.t]][0]) || wet.some(([p, y]) => g.y < y && inside(p, x, z)) || m.out(x, z)) return null;
 return g.y;
 };
-let pl = null, two = null, wall = null;
+let pl = null, two = null, wall = null, near = null;
 const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
 function planes() {
-pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
+near = new Float32Array(4 * N); pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
 for (let i = 0, k = 0; i < N; i++, k += 9) {
 const ux = t[k + 3] - t[k], uy = t[k + 4] - t[k + 1], uz = t[k + 5] - t[k + 2], vx = t[k + 6] - t[k], vy = t[k + 7] - t[k + 1], vz = t[k + 8] - t[k + 2];
 const a = uy * vz - uz * vy, b = uz * vx - ux * vz, c = ux * vy - uy * vx, L = Math.sqrt(a * a + b * b + c * c), q = L > 1e-12 ? (b < 0 ? -1 : 1) / L : 0;
 two[i] = b < 0 ? 1 : 0;
+const sharp = (o, p, q) => { let d = 0, P = 0, Q = 0; for (let j = 0; j < 3; j++) { const e = t[k + p + j] - t[k + o + j], f = t[k + q + j] - t[k + o + j]; d += e * f; P += e * e; Q += f * f; } const s = Math.sqrt((1 - d / Math.sqrt(P * Q)) / 2); return s > 1e-6 ? 0.0501 / s : 1e9; };
+const e = 0.01 + Math.max(sharp(0, 3, 6), sharp(3, 6, 0), sharp(6, 0, 3));
+for (let a = 0; a < 3; a += 2) { near[i * 4 + a] = Math.min(t[k + a], t[k + a + 3], t[k + a + 6]) - e; near[i * 4 + a + 1] = Math.max(t[k + a], t[k + a + 3], t[k + a + 6]) + e; }
 pl.set([a * q, b * q, c * q, -(a * q * t[k] + b * q * t[k + 1] + c * q * t[k + 2])], i * 4);
 }
 for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) if (pl[list[j] * 4 + 1] < 0.5 || two[list[j]]) wall[c] = 1;
 }
 m.up = i => { if (!pl) planes(); return [pl[i * 4], pl[i * 4 + 1], pl[i * 4 + 2]]; };
-m.under = (x, z, below) => {
+m.under = (x, z, below, eps = -1e-6) => {
 const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell);
 let best = -1, by = 0;
 if (b < 0 || c < 0 || b >= nx || c >= nz) return null;
@@ -486,7 +493,7 @@ for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
 const i = list[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
 if (Math.abs(d) < 1e-9) continue;
 const u = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, v = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, w = 1 - u - v;
-if (Math.min(u, v, w) < -1e-6) continue;
+if (u < eps || v < eps || w < eps) continue;
 const y = u * t[k + 1] + v * t[k + 4] + w * t[k + 7];
 if (y <= below && (best < 0 || y > by)) { best = i; by = y; }
 }
@@ -501,11 +508,13 @@ return false;
 m.sweep = (a, b, rad) => {
 if (!pl) planes();
 const mg = 0.0501 + 2 * rad, mc = 0.05 + rad, y0 = Math.min(a[1], b[1]) - mg, y1 = Math.max(a[1], b[1]) + mg;
+const x0 = Math.min(a[0], b[0]) - rad, x1 = Math.max(a[0], b[0]) + rad, z0 = Math.min(a[2], b[2]) - rad, z1 = Math.max(a[2], b[2]) + rad;
 let best = null;
 for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= col(Math.max(a[2], b[2]) + mc, lo[1], nz); c++)
 for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= col(Math.max(a[0], b[0]) + mc, lo[0], nx); e++)
 for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
 const i = list[j], k = i * 9, p = i * 4;
+if (x1 < near[p] || x0 > near[p + 1] || z1 < near[p + 2] || z0 > near[p + 3]) continue;
 if (Math.min(t[k + 1], t[k + 4], t[k + 7]) > y1 || Math.max(t[k + 1], t[k + 4], t[k + 7]) < y0) continue;
 const X = pl[p], Y = pl[p + 1], Z = pl[p + 2], S = X * a[0] + Y * a[1] + Z * a[2] + pl[p + 3], C = X * b[0] + Y * b[1] + Z * b[2] + pl[p + 3];
 const w = Y >= 0.5 ? 0 : rad * (1 - Y), T = rad * (1 + Y), down = S >= -1e-4;
@@ -541,7 +550,7 @@ const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
 const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
 const WALL = 0.5, PLUG = Math.cos(0.3490658476948738), FOLLOW = Math.sin(1.0471975511965976), TAN60 = Math.tan(1.0471975511965976);
 const LATE = 1500, MAX = 3000;
-const lost = k => /^(water|outOfBounds|hazard|none)$/.test(k), hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none", hyp = Math.hypot, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a, b, c) => Math.sqrt(a * a + b * b + c * c), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function fold(H, h, n) {
 const eps = 1e-6, r = h.normal, i = h.point, wn = (e, t) => { const k = dot(e, t) - eps; return e.map((v, j) => v - t[j] * k); };
@@ -705,6 +714,7 @@ y = Math.max(y, g0.y);
 const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
 if (r) return r;
 }
+let kept = null, kx = 0, ky = 0, kz = 0;
 while (steps < MAX) {
 if (cup) {
 if (rolling || y <= cup[1] + 1) {
@@ -721,8 +731,10 @@ const g = H.under(x, z, y + R);
 if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
 }
 if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
-let g = H.under(x, z, y + R);
+let g = kept && kx === x && ky === y && kz === z ? kept : H.under(x, z, y + R);
+kept = null;
 if (!g) return done("none", "none");
+const y1 = y;
 if (g.y > y) y = g.y;
 if (y <= g.y + 0.01) {
 if (lost(kind(g.t)) && (rolling || vy <= 0)) return done("hazard", kind(g.t));
@@ -773,7 +785,7 @@ if (next && into(next.normal)) { const r = touch(next.tri, next.normal); if (r) 
 continue;
 }
 }
-g = H.under(x, z, y + R);
+if (y !== y1) g = H.under(x, z, y + R);
 if (!g) return done("none", "none");
 const [nx, ny, nz] = H.up(g.t), vn = clamp(ny, -1, 1), fr = rollc(g.t) * G * vn, sp = len(vx, vy, vz);
 if (cup && sp < fr * DT && hyp(x - cup[0], z - cup[2]) < CUP) return done("hole");
@@ -812,11 +824,12 @@ continue;
 }
 const px = x, py = y, pz = z;
 [x, y, z] = wall ? wall.point : se;
-const pe = hyp(x - px, z - pz), t3 = H.under(x, z, Math.max(y, py) + pe * TAN60 + R);
+const pe = hyp(x - px, z - pz), top = Math.max(y, py) + pe * TAN60 + R, t3 = H.under(x, z, top);
 if (t3 && y <= t3.y + 0.5 * R) {
 const dy = t3.y - py, L3 = len(x - px, dy, z - pz);
 if (pe > 1e-9 && L3 > 0 && Math.abs(dy) / L3 < FOLLOW) vy = hyp(vx, vz) / pe * dy;
 y = t3.y;
+if (top >= y + R) { kept = t3; kx = x; ky = y; kz = z; }
 } else { rolling = false; u = 0; }
 }
 return done("stop");
