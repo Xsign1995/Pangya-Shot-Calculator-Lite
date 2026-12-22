@@ -9,7 +9,7 @@ h1{font-size:18px;margin:0 0 6px}p{margin:0 0 10px}button{font:inherit;font-weig
 body.run #box{left:auto;right:8px;bottom:8px;padding:6px 12px;font-size:14px}body.run h1,body.run button,body.run #out,body.run fieldset{display:none}body.run p{margin:0}
 </style></head><body>
 <div id="box"><h1>เทสแผงบนเครื่องนี้</h1><p id="msg" role="status">เลือกชุดที่จะเทส แล้ว<b>กดเริ่มเทสเต็มจอ</b> (ถ้าจอไม่หมุนเป็นแนวนอนเอง ให้หมุนก่อนกด) ระหว่างเทสอย่าสลับแอป ล็อกจอ หมุนจอ หรือแตะหน้าจอ</p>
-<fieldset><label><input type="checkbox" id="dev" checked>วัดเครื่อง (½ นาที)</label><label><input type="checkbox" id="exam" checked>ข้อสอบคำนวณ 60 ข้อ (1–4 นาที)</label><label><input type="checkbox" id="panel" checked>ความลื่นและแผง (6–8 นาที)</label></fieldset>
+<fieldset><label><input type="checkbox" id="dev" checked>วัดเครื่อง (½ นาที)</label><label><input type="checkbox" id="exam" checked>ข้อสอบคำนวณ 60 ข้อ (1–4 นาที)</label><label><input type="checkbox" id="panel" checked>ความลื่นและแผง (6–8 นาที)</label><label><input type="checkbox" id="vs">เทียบรุ่นเก่า-ใหม่ (1–3 นาที)</label></fieldset>
 <textarea id="out" readonly hidden aria-label="ผลเทส"></textarea>
 <button id="full">เริ่มเทสเต็มจอ</button><button id="go">เริ่มแบบไม่เต็มจอ</button><button id="share" hidden>แชร์ไฟล์ .txt</button><button id="save" hidden>บันทึกไฟล์ .txt</button><button id="copy" hidden>คัดลอกผล</button></div>
 <script src="device.js"></script>
@@ -39,7 +39,7 @@ async function runFull() {
 }
 const quit = () => { try { screen.orientation.unlock(); } catch (e) { /* ไม่ได้ล็อก */ } if (isBig()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); };
 async function run() {
-  const on = i => $(i).checked; if (!on("dev") && !on("exam") && !on("panel")) { quit(); say("เลือกอย่างน้อยหนึ่งชุดก่อน"); return; }
+  const on = i => $(i).checked; if (!on("dev") && !on("exam") && !on("panel") && !on("vs")) { quit(); say("เลือกอย่างน้อยหนึ่งชุดก่อน"); return; }
   document.body.className = "run"; left = 0; let lock = null;
   try { lock = await navigator.wakeLock.request("screen"); } catch (e) { /* บางเครื่องไม่มี */ }
   const L = [], more = [], use = [], ram = t => { if (PGDevice.heap()) use.push(`${t} ${PGDevice.mb(PGDevice.heap())}`); }, t0 = Date.now(), size = innerWidth + "x" + innerHeight, full = isBig();
@@ -49,6 +49,7 @@ async function run() {
     ram("เริ่ม");
     if (on("dev")) { await PGDevice.machine(L, say); L.push(""); }
     if (on("exam")) { try { await PGDevice.exam(L, more, say); } catch (e) { L.push("ข้อสอบ: ทำไม่สำเร็จ (" + (e.message || e) + ")"); } L.push(""); ram("หลังข้อสอบ"); }
+    if (on("vs")) { try { await PGDevice.versus(L, say); } catch (e) { L.push("เทียบรุ่น: ทำไม่สำเร็จ (" + (e.message || e) + ")"); } L.push(""); }
     if (on("panel")) {
       say("วัดความลื่น…");
       let w = await open(); const first = await frames(6000), idle = await frames(4000), p = w.document.querySelector("#pangya-lite"), shown = !!p;
@@ -87,6 +88,7 @@ $("save").onclick = () => {
   const f = file(), a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000); say(`บันทึก ${f.name} แล้ว ดูในโฟลเดอร์ดาวน์โหลด`);
 };
+if (location.search === "?vs") for (const i of ["dev", "exam", "panel", "vs"]) $(i).checked = i === "vs"; // ลิงก์ที่เลือกไว้ให้แล้ว
 $("go").onclick = run; $("full").onclick = runFull;
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("out").value); say("คัดลอกแล้ว"); }

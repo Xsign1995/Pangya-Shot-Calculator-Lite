@@ -212,13 +212,14 @@ const PGDevice = (() => {
   }
 
   // ---- ข้อสอบ: เธรดแยกแบบเดียวกับที่แผงใช้ · จับเวลาทุกข้อ แล้วทำซ้ำแบบแบ่งหลายเธรด ----
-  async function exam(L, detail, say) {
-    const src = await source() + `
+  const WORK = `
 const H = {}; let bytes = 0;
 onmessage = async e => { const m = e.data; try {
   if (m.map) { for (const [i, b] of m.map) { const h = PGMap.parse(b); h.steep(0, 0, 1, 1); H[i] = h; bytes = Math.max(bytes, b.byteLength + 85 * h.nt); } postMessage({ bytes }); }
   else { const t = performance.now(), a = PGExam.solve(m.q, H[m.q.hole]); postMessage({ a, ms: performance.now() - t }); }
 } catch (x) { postMessage({ a: { ok: false, why: String(x.message || x) }, ms: 0, error: String(x.message || x) }); } };`;
+  async function exam(L, detail, say) {
+    const src = await source() + WORK;
     const X = new Function(src.slice(0, src.lastIndexOf("\nconst H = {}")) + "\nreturn { PGExam, PGMap };")(), E = X.PGExam, qs = await (await fetch("exam.json?" + Date.now())).json();
     say("ข้อสอบ: โหลดแผนที่…");
     const map = await Promise.all([...new Set(qs.map(q => q.hole).filter(i => i !== undefined))].map(async i => { const r = await fetch(`../maps/holes/${i}.gz`); if (!r.ok) throw Error("โหลดแผนที่ไม่ได้"); const h = await X.PGMap.load(await r.blob()); return [i, h.buf]; }));
@@ -248,5 +249,27 @@ onmessage = async e => { const m = e.data; try {
       L.push(`  แรมของแผนที่หลุมใหญ่สุดในข้อสอบ: ราว ${mb(bytes)} ต่อเธรด`);
     } finally { w.terminate(); }
   }
-  return { machine, exam, heap, mb, groups, label };
+  // ---- เทียบรุ่น: รุ่นก่อนปรับการค้นหาพื้น (2.11.9) กับรุ่นปัจจุบัน สลับกันทีละข้อในรอบเดียว ความร้อนและโหมดเครื่องจึงกระทบเท่ากัน ----
+  const OLD = "https://raw.githubusercontent.com/Xsign1995/Pangya-Shot-Calculator-Lite/fc66a71/src/";
+  async function versus(L, say) {
+    say("เทียบรุ่น: โหลดโค้ดและแผนที่…");
+    const now = await source(), text = async u => { const r = await fetch(u); if (!r.ok) throw Error("โหลดไม่ได้: " + u); return r.text(); };
+    const files = ["map.js", "roll.js"], neu = await Promise.all(files.map(f => text("../src/" + f + "?" + Date.now()))), old = await Promise.all(files.map(f => text(OLD + f)));
+    let before = now; neu.forEach((t, i) => { if (!before.includes(t)) throw Error("สลับโค้ดไม่ได้"); before = before.replace(t, () => old[i]); });
+    const X = new Function(now + "\nreturn { PGExam, PGMap };")(), qs = (await (await fetch("exam.json?" + Date.now())).json()).filter(q => q.style !== "dunk");
+    const map = await Promise.all([...new Set(qs.map(q => q.hole))].map(async i => [i, (await X.PGMap.load(await (await fetch(`../maps/holes/${i}.gz`)).blob())).buf]));
+    const W = [before, now].map(c => spawn(c + WORK)), T = { roll: [0, 0], spin: [0, 0] }; let bad = 0;
+    try {
+      for (const w of W) { await ask(w, { map }); await ask(w, { q: qs[0] }); await ask(w, { q: qs[20] }); } // อุ่นเครื่อง ไม่นับ
+      for (const [k, q] of qs.entries()) {
+        say(`เทียบรุ่น ${k + 1}/${qs.length}: ${X.PGExam.title(q)}`); const a = [];
+        for (const i of k % 2 ? [1, 0] : [0, 1]) { const r = await ask(W[i], { q }); T[q.style][i] += r.ms; a[i] = r.a; }
+        if (JSON.stringify(a[0]) !== JSON.stringify(a[1])) bad++;
+      }
+      L.push("เทียบรุ่น 2.11.9 กับรุ่นนี้ (สลับกันทีละข้อ)");
+      for (const k of ["roll", "spin"]) L.push(`  ${X.PGExam.NAME[k]}: ${(T[k][0] / 1000).toFixed(1)} → ${(T[k][1] / 1000).toFixed(1)} วินาที · เร็วขึ้น ${(T[k][0] / T[k][1]).toFixed(2)} เท่า`);
+      L.push(`  คำตอบต่างกัน ${bad} ข้อ`);
+    } finally { W.forEach(w => w.terminate()); }
+  }
+  return { versus, machine, exam, heap, mb, groups, label };
 })();
