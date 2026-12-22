@@ -11,7 +11,7 @@ body.run #box{left:auto;right:8px;bottom:8px;padding:6px 12px;font-size:14px}bod
 <div id="box"><h1>เทสแผงบนเครื่องนี้</h1><p id="msg" role="status">เลือกชุดที่จะเทส แล้ว<b>กดเริ่มเทสเต็มจอ</b> (ถ้าจอไม่หมุนเป็นแนวนอนเอง ให้หมุนก่อนกด) ระหว่างเทสอย่าสลับแอป ล็อกจอ หมุนจอ หรือแตะหน้าจอ</p>
 <fieldset><label><input type="checkbox" id="dev" checked>วัดเครื่อง (½ นาที)</label><label><input type="checkbox" id="exam" checked>ข้อสอบคำนวณ 60 ข้อ (1–4 นาที)</label><label><input type="checkbox" id="panel" checked>ความลื่นและแผง (6–8 นาที)</label></fieldset>
 <textarea id="out" readonly hidden aria-label="ผลเทส"></textarea>
-<button id="full">เริ่มเทสเต็มจอ</button><button id="go">เริ่มแบบไม่เต็มจอ</button><button id="copy" hidden>คัดลอกผล</button></div>
+<button id="full">เริ่มเทสเต็มจอ</button><button id="go">เริ่มแบบไม่เต็มจอ</button><button id="share" hidden>แชร์ไฟล์ .txt</button><button id="save" hidden>บันทึกไฟล์ .txt</button><button id="copy" hidden>คัดลอกผล</button></div>
 <script src="device.js"></script>
 <script>
 const $ = i => document.getElementById(i), wait = ms => new Promise(r => setTimeout(r, ms)), say = t => { $("msg").textContent = t; };
@@ -76,8 +76,17 @@ async function run() {
   if (innerHeight > innerWidth) L.push("หมายเหตุ: เทสจอแนวตั้ง หน้าปัดเล็ก บางข้อไม่ผ่านเป็นปกติ ลองใหม่ในแนวนอน");
   if (more.length) L.push("", "ข้อสอบรายข้อ", ...more);
   if (lock) lock.release();
-  quit(); document.body.className = ""; $("out").value = L.join("\n"); $("out").hidden = $("copy").hidden = false; say("เสร็จแล้ว กดคัดลอกผล แล้วนำไปวางในแชต");
+  quit(); document.body.className = ""; $("out").value = L.join("\n"); stamp = new Date(t0 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", "-").replace(":", ""); $("out").hidden = $("copy").hidden = $("save").hidden = false; $("share").hidden = !canShare(); say("เสร็จแล้ว ส่งผลเป็นไฟล์ .txt หรือคัดลอกข้อความก็ได้");
 }
+// ไฟล์ .txt: ขึ้นต้นด้วย BOM ให้โปรแกรมเปิดไฟล์รู้ว่าเป็น UTF-8 ภาษาไทยจึงไม่เพี้ยน
+let stamp = "";
+const file = () => new File(["\ufeff" + $("out").value], `pangya-test-${stamp}.txt`, { type: "text/plain" });
+const canShare = () => { try { return !!navigator.share && navigator.canShare({ files: [file()] }); } catch (e) { return false; } };
+$("share").onclick = async () => { try { await navigator.share({ files: [file()] }); say("ส่งไฟล์ให้แอปที่เลือกแล้ว"); } catch (e) { if (e.name !== "AbortError") say("แชร์ไม่ได้ ใช้ปุ่มบันทึกไฟล์ .txt แทน"); } };
+$("save").onclick = () => {
+  const f = file(), a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); say(`บันทึก ${f.name} แล้ว ดูในโฟลเดอร์ดาวน์โหลด`);
+};
 $("go").onclick = run; $("full").onclick = runFull;
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("out").value); say("คัดลอกแล้ว"); }
