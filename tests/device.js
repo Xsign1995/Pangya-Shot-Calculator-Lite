@@ -64,14 +64,13 @@ const PGDevice = (() => {
   }
 
   // ---- CPU ----
-  // จัดกลุ่มความเร็วจากมากไปน้อย: ช้าลงเกิน 15% จากคอร์ก่อนหน้า = คอร์อีกแบบ
+  // จัดกลุ่มความเร็วจากมากไปน้อย: ช้าลงเกิน 15% จากคอร์ก่อนหน้า = คอร์อีกแบบ · ช้ากว่าครึ่งของคอร์แรงสุด = คอร์ประหยัดไฟ (รวมเป็นแบบเดียว)
   function groups(r) {
-    const out = [];
-    for (const v of [...r].sort((a, b) => b - a)) { const g = out[out.length - 1]; if (g && v > g[g.length - 1] * 0.85) g.push(v); else out.push([v]); }
+    const s = [...r].sort((a, b) => b - a), low = v => v < s[0] * 0.5, out = [];
+    for (const v of s) { const g = out[out.length - 1], u = g && g[g.length - 1]; if (g && (v > u * 0.85 || low(u))) g.push(v); else out.push([v]); }
     return out.map(g => ({ n: g.length, v: mid(g) }));
   }
-  const NAMES = [["แบบเดียว"], ["คอร์แรง", "คอร์ประหยัดไฟ"], ["คอร์แรงสุด", "คอร์กลาง", "คอร์ประหยัดไฟ"]];
-  const label = (G, i) => (NAMES[G.length - 1] || [])[i] || "คอร์แบบที่ " + (i + 1);
+  const label = (G, i) => G.length === 1 ? "แบบเดียว" : !i ? "คอร์แรงสุด" : G[i].v < G[0].v * 0.5 ? "คอร์ประหยัดไฟ" : "คอร์แรงรอง" + (i > 1 ? " " + i : "");
   async function cpu(B, L, say) {
     const N = Math.min(16, navigator.hardwareConcurrency || 4), src = "const k = (" + kernel + ")(); onmessage = e => { const w = e.data.at - Date.now(); setTimeout(() => postMessage(k.rate(e.data.B, e.data.ms)), Math.max(0, w)); };";
     const W = Array.from({ length: N }, () => spawn(src)), all = (k, ms) => { const at = Date.now() + 150; return Promise.all(W.slice(0, k).map(w => ask(w, { B, ms, at }, 30000))); };

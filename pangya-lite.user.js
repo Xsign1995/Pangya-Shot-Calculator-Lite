@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.8
+// @version      2.11.9
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -1904,7 +1904,7 @@ scan.read(G.dial, (r, ms, cost) => { if (lie === L) heard(r, off, ms, cost); });
 }
 function heard(r, off, ms, cost) {
 const now = performance.now(), slow = scan.slow();
-lie.next = now + (slow ? Math.min(1000, 12 * ms) : Math.max(lie.side.length > 8 ? 300 : 0, Math.min(500, 12 * ms), 40 * cost));
+lie.next = now + (slow ? Math.min(1000, 12 * ms) : Math.max(lie.side.length > 8 ? 150 : 0, Math.min(200, 12 * ms), 40 * cost));
 if (r === undefined) return;
 if (!r) { lie.miss++; return; }
 const a = -off * Math.PI / 180;

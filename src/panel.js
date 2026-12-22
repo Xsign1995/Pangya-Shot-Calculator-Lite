@@ -97,7 +97,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ms = เวลาจนได้ผล, cost = เวลาที่เธรดของเกมเสียไป: เว้นอย่างน้อย 40 เท่า เกมจึงเสียเวลาไม่เกิน 2.5% ไม่ว่าเครื่องช้าแค่ไหน
   function heard(r, off, ms, cost) {
     const now = performance.now(), slow = scan.slow();
-    lie.next = now + (slow ? Math.min(1000, 12 * ms) : Math.max(lie.side.length > 8 ? 300 : 0, Math.min(500, 12 * ms), 40 * cost));
+    lie.next = now + (slow ? Math.min(1000, 12 * ms) : Math.max(lie.side.length > 8 ? 150 : 0, Math.min(200, 12 * ms), 40 * cost)); // เว้นถี่กว่าช่วงที่ตัวเลขหันมา (ไม่ถึงครึ่งวินาที) ไม่งั้นเครื่องที่อ่านช้าจะพลาดทั้งรอบ
     if (r === undefined) return;
     if (!r) { lie.miss++; return; }
     // หน้าปัดเอียงตามทิศที่เล็ง แปลงกลับเป็นเทียบแนวไปธง (off + = ซ้าย)
