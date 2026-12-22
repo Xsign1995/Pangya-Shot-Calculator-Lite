@@ -8,9 +8,9 @@ h1{font-size:18px;margin:0 0 6px}p{margin:0 0 10px}button{font:inherit;font-weig
 #out{width:100%;height:32vh;box-sizing:border-box;font:13px/1.5 monospace;border:1px solid #bcd;border-radius:8px}
 body.run #box{left:auto;right:8px;bottom:8px;padding:6px 12px;font-size:14px}body.run h1,body.run button,body.run #out{display:none}body.run p{margin:0}
 </style></head><body>
-<div id="box"><h1>เทสแผงบนเครื่องนี้</h1><p id="msg" role="status"><b>หมุนจอเป็นแนวนอนเหมือนตอนเล่นเกมก่อนกดเริ่ม</b> ใช้เวลาราว 6–8 นาที ระหว่างเทสอย่าสลับแอป ล็อกจอ หมุนจอ หรือแตะหน้าจอ หน้านี้เป็นเกมจำลอง ไม่เกี่ยวกับบัญชีเกม</p>
+<div id="box"><h1>เทสแผงบนเครื่องนี้</h1><p id="msg" role="status"><b>กดเริ่มเทสเต็มจอ</b> จอจะหมุนเป็นแนวนอนเหมือนตอนเล่นเกม (ถ้าไม่หมุนเอง ให้หมุนก่อนกด) ใช้เวลาราว 6–8 นาที ระหว่างเทสอย่าสลับแอป ล็อกจอ หมุนจอ หรือแตะหน้าจอ หน้านี้เป็นเกมจำลอง ไม่เกี่ยวกับบัญชีเกม</p>
 <textarea id="out" readonly hidden aria-label="ผลเทส"></textarea>
-<button id="go">เริ่มเทส</button><button id="copy" hidden>คัดลอกผล</button></div>
+<button id="full">เริ่มเทสเต็มจอ</button><button id="go">เริ่มแบบไม่เต็มจอ</button><button id="copy" hidden>คัดลอกผล</button></div>
 <script>
 const $ = i => document.getElementById(i), wait = ms => new Promise(r => setTimeout(r, ms)), say = t => { $("msg").textContent = t; };
 let left = 0; // ครั้งที่หน้าถูกซ่อน: เบราว์เซอร์หน่วงเวลา ผลจะเชื่อไม่ได้
@@ -26,13 +26,23 @@ const frames = ms => new Promise(done => {
   requestAnimationFrame(function f(t) { if (last) d.push(t - last); last = t; if (performance.now() - t0 < ms) requestAnimationFrame(f); else done(d); });
 });
 const sum = d => { const s = d.reduce((a, b) => a + b, 0); return `${(1000 * d.length / s).toFixed(0)} FPS · เฟรมช้าสุด ${Math.max(...d).toFixed(0)} ms · เกิน 50 ms ${d.filter(x => x > 50).length} ครั้ง`; };
+// เต็มจอเหมือนปุ่มในเกม: ต้องเรียกตอนกดปุ่มทันที · iPhone ไม่มีคำสั่งนี้
+const root = document.documentElement, big = root.requestFullscreen || root.webkitRequestFullscreen, isBig = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+if (!big) $("full").hidden = true;
+async function runFull() {
+  try { await big.call(root, { navigationUI: "hide" }); } catch (e) { say("เบราว์เซอร์นี้ไม่ให้เปิดเต็มจอ ใช้ปุ่มเริ่มแบบไม่เต็มจอแทน"); return; }
+  try { await screen.orientation.lock("landscape"); } catch (e) { /* แท็บเล็ตและบางเบราว์เซอร์ล็อกไม่ได้ */ }
+  let was = ""; for (let i = 0; i < 20; i++) { await wait(200); const s = innerWidth + "x" + innerHeight; if (s === was && i > 3) break; was = s; } // รอจอขยายและหมุนเสร็จ
+  await run();
+}
+const quit = () => { try { screen.orientation.unlock(); } catch (e) { /* ไม่ได้ล็อก */ } if (isBig()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); };
 async function run() {
   document.body.className = "run"; left = 0; let lock = null;
   try { lock = await navigator.wakeLock.request("screen"); } catch (e) { /* บางเครื่องไม่มี */ }
-  const L = [], t0 = Date.now(), size = innerWidth + "x" + innerHeight;
+  const L = [], t0 = Date.now(), size = innerWidth + "x" + innerHeight, full = isBig();
   try {
     const code = await (await fetch("../pangya-lite.user.js?" + t0)).text();
-    L.push("Pangya Shot Calculator Lite " + ((/@version\s+(\S+)/.exec(code) || [])[1] || "?"), new Date().toLocaleString("th-TH"), navigator.userAgent, `จอ ${size} @${devicePixelRatio}x · CPU ${navigator.hardwareConcurrency || "?"} คอร์`, "");
+    L.push("Pangya Shot Calculator Lite " + ((/@version\s+(\S+)/.exec(code) || [])[1] || "?"), new Date().toLocaleString("th-TH"), navigator.userAgent, `จอ ${size} @${devicePixelRatio}x${full ? " เต็มจอ" : ""} · CPU ${navigator.hardwareConcurrency || "?"} คอร์`, "");
     say("วัดความลื่น…");
     let w = await open(); const first = await frames(6000), idle = await frames(4000), p = w.document.querySelector("#pangya-lite"), shown = !!p;
     if (p) p.remove(); await wait(500); const none = await frames(4000);
@@ -51,13 +61,14 @@ async function run() {
     for (const x of bad) L.push(`✗ ${x.name}: ${JSON.stringify(x.got)}`);
     for (const e of new Set(errs)) L.push("error: " + e);
   } catch (e) { L.push("เทสไม่สำเร็จ: " + (e.message || e)); }
+  if (full && !isBig()) L.push("หมายเหตุ: ออกจากเต็มจอระหว่างเทส ผลอาจคลาด");
   if (left) L.push(`หมายเหตุ: ออกจากหน้านี้ระหว่างเทส ${left} ครั้ง ผลอาจคลาด`);
   if (size !== innerWidth + "x" + innerHeight) L.push("หมายเหตุ: ขนาดจอเปลี่ยนระหว่างเทส ผลอาจคลาด");
   if (innerHeight > innerWidth) L.push("หมายเหตุ: เทสจอแนวตั้ง หน้าปัดเล็ก บางข้อไม่ผ่านเป็นปกติ ลองใหม่ในแนวนอน");
   if (lock) lock.release();
-  document.body.className = ""; $("out").value = L.join("\n"); $("out").hidden = $("copy").hidden = false; $("go").textContent = "เทสอีกครั้ง"; say("เสร็จแล้ว กดคัดลอกผล แล้วนำไปวางในแชต");
+  quit(); document.body.className = ""; $("out").value = L.join("\n"); $("out").hidden = $("copy").hidden = false; say("เสร็จแล้ว กดคัดลอกผล แล้วนำไปวางในแชต");
 }
-$("go").onclick = run;
+$("go").onclick = run; $("full").onclick = runFull;
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("out").value); say("คัดลอกแล้ว"); }
   catch (e) { $("out").focus(); $("out").select(); say(document.execCommand("copy") ? "คัดลอกแล้ว" : "คัดลอกเองไม่ได้ ให้กดค้างที่ข้อความแล้วเลือกคัดลอก"); }

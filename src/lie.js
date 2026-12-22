@@ -187,7 +187,7 @@ const PGLie = (() => {
     };
     // กวาดหยาบก่อน แล้วดูละเอียดทุกแถวรอบจุดที่ดีที่สุด
     let best = null;
-    const step = Math.max(1, h >> 1), test = (y, c) => { const t = look(y, PAINT[c]); if (t.big > 60 && t.s > 0.5 && t.s < 1.4 && t.fit > 0.6 && (!best || t.fit > best.fit)) best = { ...t, c }; };
+    const step = Math.max(1, h >> 1), test = (y, c) => { const t = look(y, PAINT[c]); t.score = t.fit - 0.2 * Math.abs(t.s - 1); if (t.big > 60 && t.s > 0.5 && t.s < 1.4 && t.fit > 0.6 && (!best || t.score > best.score)) best = { ...t, c }; }; // แถวที่เหลื่อมจากขอบ สีเข้ากันพอ ๆ กับขอบจริงแต่จางกว่า จึงต้องดูความเข้มด้วย
     for (let y = y0; y < y1; y += step) for (let c = 0; c < 3; c++) test(y, c);
     if (!best) return null;
     for (let y = Math.max(y0, best.y - step), to = Math.min(y1 - 1, best.y + step), c = best.c; y <= to; y++) test(y, c);

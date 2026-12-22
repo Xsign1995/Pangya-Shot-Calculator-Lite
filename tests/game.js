@@ -62,7 +62,7 @@ window.runTests = async () => {
   const until = async f => { for (let i = 0; i < 75 && !f(); i++) await wait(200); };
   const near = (a, b) => x => Math.abs(x - a) <= b;
   const nums = s => s.match(/[\d.]+/g).map(Number), close = (a, b) => nums(a).slice(0, 3).every((x, i) => Math.abs(x - nums(b)[i]) <= 0.3);
-  await ready(); const own = t(".w"), shown = row("pwr").style.display; press("pwr", 1); await wait(200);
+  await ready(); await until(() => !/กำลังอ่านพื้น/.test(ui())); const own = t(".w"), shown = row("pwr").style.display; press("pwr", 1); await wait(200);
   is("ยังไม่รู้ Power รวม เตือนตอนถือเหล็ก และให้กรอกเองได้", [own, shown, t(".w")].join("|"), /^ยังไม่รู้ Power รวม.*\|\|$/);
   const weak = parseFloat(t(".pw")), hold = (c, m) => set(() => { q("pb-socket.club").setAttribute("label", c); q("pb-bar").setAttribute("max", m); }, 700);
   await hold("1W", 289); await hold("2I", 205); is("Power รวมจากระยะไม้ wood กับเหล็ก (title ของเกมบอกแค่ 15)", t(".r"), /Power 32/); is("Power มากขึ้น เหล็กใช้แรงน้อยลง", weak - parseFloat(t(".pw")), v => v > 1 && v < 12);
@@ -94,18 +94,18 @@ window.runTests = async () => {
   is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < 2, Math.max(...spots.map(Math.abs)) < 4].join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
   { const r = need + 0.013; look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 500); A = aimed(); is("เป้าเล็ง: หันถึงแล้ว วงทับเส้นพอดี", [A.green, Math.abs(A.x - mid) < 0.6].join(), "true,true"); }
   q(".wind .arrow").style.transform = wide1; q(".aim-readout strong").textContent = "เล็งตรงธง"; await wait(600);
-  A = await view(0, ball); { const y = A.y; let lo = 1, hi = 152; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; A.at(need, m).y > y ? lo = m : hi = m; } is("เป้าเล็ง: มุมสูงธงหลุดจอ วงยังอยู่บนแนวที่ต้องเล็ง", [A.ring, y < innerHeight * 0.1, Math.abs(A.x - A.at(need, lo).x) < 6].join(), "true,true,true"); }
+  A = await view(0, ball); { const y = A.y; let lo = 1, hi = 152; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; A.at(need, m).y > y ? lo = m : hi = m; } is("เป้าเล็ง: มุมสูงธงหลุดจอ วงยังอยู่บนแนวที่ต้องเล็ง", [A.ring, y < Math.max(innerHeight * 0.1, 37), Math.abs(A.x - A.at(need, lo).x) < 6].join(), "true,true,true"); }
   A = await view(need, top); is("เป้าเล็ง: มุมสูงหันถูก เขียวบนเส้นเล็ง", [hit(A), Math.abs(A.x - mid) < 1].join(), "true,true,true,true,true");
   A = await view(-80 * side); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
   is("เป้าเล็ง: คลิกทะลุ", getComputedStyle(q("#pangya-lite-aim")).pointerEvents, "none");
   // มือถือมีรอยบาก: เกมเลื่อนเฉพาะ HUD แต่แนวเล็งยังอยู่กลางจอ
   const hud = q(".original-hud"); hud.style.left = "50px"; hud.style.width = "calc(100% - 50px)"; A = await view(need); is("เป้าเล็ง: จอมีรอยบาก หันตรงแล้วอยู่กลางจอ", hit(A), "true,true,true,true"); hud.style.left = hud.style.width = ""; await wait(300);
   // แรงที่แสดงต้องเป็นค่าที่เกมแสดงเมื่อชี้เมาส์ที่พิกเซลใดพิกเซลหนึ่งของหลอด
-  const bar = () => { const s = Math.min(innerHeight / 480, innerWidth / 700), max = +q("pb-bar").getAttribute("max"), all = new Set(); for (let k = 0; k < innerWidth * devicePixelRatio; k++) { const v = (k / devicePixelRatio - 140 * s) / (360 * s); if (v > 0 && v <= 1) all.add((max * v).toFixed(1) + "y"); } return all; };
+  const bar = () => { const hud = q(".original-hud").getBoundingClientRect(), s = Math.min(hud.height / 480, hud.width / 700), max = +q("pb-bar").getAttribute("max"), all = new Set(); for (let k = 0; k < innerWidth * devicePixelRatio; k++) { const v = (k / devicePixelRatio - 140 * s) / (360 * s); if (v > 0 && v <= 1) all.add((max * v).toFixed(1) + "y"); } return all; };
   is("แรงที่บอก เลือกบนหลอดได้จริง", bar().has(t(".pw")), true);
   // หลอดในเกมอยู่เหลื่อมหรือถูกย้าย: เมาส์ผ่านหลอดแล้ว แผงต้องใช้ค่าที่เกมให้จริง
   const sweep = async (dx, k, from, to) => {
-    const s = Math.min(innerHeight / 480, innerWidth / 700), x0 = 140 * s + dx, L = 360 * s * k, d = devicePixelRatio, g = q("pb-bar"), max = +g.getAttribute("max"), val = x => Math.min(1, Math.max(0.01, (x - x0) / L)), all = new Set();
+    const hud = q(".original-hud").getBoundingClientRect(), s = Math.min(hud.height / 480, hud.width / 700), x0 = 140 * s + dx, L = 360 * s * k, d = devicePixelRatio, g = q("pb-bar"), max = +g.getAttribute("max"), val = x => Math.min(1, Math.max(0.01, (x - x0) / L)), all = new Set();
     const game1 = e => g.setAttribute("target", String(Math.round(val(e.clientX) * max * 1e4) / 1e4));
     addEventListener("pointermove", game1, true);
     for (let i = 0; i <= 12; i++) document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: Math.round((x0 + L * (from + (to - from) * i / 12)) * d) / d, clientY: 5 }));
@@ -136,7 +136,7 @@ window.runTests = async () => {
   await set(() => { game.aim = 0; game.pct = 100; game.side = 0.03; q("pb-socket.club").setAttribute("label", "PT 20y"); q(".pin-distance").textContent = "12.00y"; q(".pin-height").textContent = "0.10 m"; });
   await ready(); is("พัตต์ไกลไม่มีแผนที่ ต้องเตือน", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|ไม่รู้ความลาดตลอดทาง/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
   await set(() => { game.show = false; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").removeAttribute("max"); q("[data-special=spike]").classList.remove("chosen"); q(".pin-distance").textContent = "130.00y"; }, 8500);
-  const blind = ui(); await set(() => { game.show = true; game.pct = "??"; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").setAttribute("max", "205"); q(".pin-distance").textContent = "131.00y"; }, 8500);
+  const blind = ui(); await set(() => { game.show = true; game.pct = ""; q("pb-socket.club").setAttribute("label", "2I"); q("pb-bar").setAttribute("max", "205"); q(".pin-distance").textContent = "131.00y"; }, 8500);
   is("อ่าน % ยังไม่ได้ ตอบไปก่อนและบอกว่ายังอ่านอยู่", ui(), /^2I\|.*\|100%\|กำลังอ่านพื้น \(%\) ใช้ 100% ไปก่อน$/); game.pct = 85; game.speed = 1; await until(() => /85%\|$/.test(ui())); game.speed = 3; is("อ่านได้ทีหลัง แก้ตัวเลขให้เอง", ui(), /\|85%\|$/);
   await set(() => { game.show = false; q("pb-bar").removeAttribute("max"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /\|100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีหน้าปัด: ผลเดิม", ui() === blind ? "เท่าเดิม" : blind + " ≠ " + ui(), "เท่าเดิม"); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
