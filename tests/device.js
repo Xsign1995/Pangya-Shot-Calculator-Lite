@@ -70,8 +70,11 @@ const PGDevice = (() => {
     for (const v of s) { const g = out[out.length - 1], u = g && g[g.length - 1]; if (g && (v > u * 0.9 || low(u))) g.push(v); else out.push([v]); }
     return out.map(g => ({ n: g.length, v: mid(g) }));
   }
-  // Prime core มีเมื่อยังมีคอร์แรงแบบอื่นรองลงมา · iPhone มีแค่ Performance กับ Efficiency
-  const label = (G, i) => { const big = G.filter(g => g.v >= G[0].v * 0.5).length; return G.length === 1 ? "คอร์แบบเดียว" : i >= big ? "Efficiency core" : big === 1 ? "Performance core" : !i ? "Prime core" : "Performance core" + (big > 2 ? " กลุ่มที่ " + i : ""); };
+  // Prime core ของชิปมือถือมีแค่ 1–2 คอร์ · กลุ่มเร็วสุดใหญ่กว่านั้น (เช่น พีซี) = Performance core ที่ความเร็วต่างกัน · iPhone มีแค่ Performance กับ Efficiency
+  const label = (G, i) => {
+    const big = G.filter(g => g.v >= G[0].v * 0.5).length, prime = big > 1 && G[0].n <= 2, many = big - (prime ? 1 : 0) > 1;
+    return G.length === 1 ? "คอร์แบบเดียว" : i >= big ? "Efficiency core" : prime && !i ? "Prime core" : "Performance core" + (many ? " กลุ่มที่ " + (i + (prime ? 0 : 1)) : "");
+  };
   async function cpu(B, L, say) {
     const N = Math.min(16, navigator.hardwareConcurrency || 4), src = "const k = (" + kernel + ")(); onmessage = e => { const w = e.data.at - Date.now(); setTimeout(() => postMessage(k.rate(e.data.B, e.data.ms)), Math.max(0, w)); };";
     const W = Array.from({ length: N }, () => spawn(src)), all = (k, ms) => { const at = Date.now() + 150; return Promise.all(W.slice(0, k).map(w => ask(w, { B, ms, at }, 30000))); };
