@@ -64,13 +64,14 @@ const PGDevice = (() => {
   }
 
   // ---- CPU ----
-  // จัดกลุ่มความเร็วจากมากไปน้อย: ช้าลงเกิน 15% จากคอร์ก่อนหน้า = คอร์อีกแบบ · ช้ากว่าครึ่งของคอร์แรงสุด = คอร์ประหยัดไฟ (รวมเป็นแบบเดียว)
+  // จัดกลุ่มความเร็วจากมากไปน้อย: ช้าลงเกิน 10% จากคอร์ก่อนหน้า = คอร์อีกแบบ · ช้ากว่าครึ่งของคอร์แรงสุด = Efficiency core (รวมเป็นแบบเดียว)
   function groups(r) {
     const s = [...r].sort((a, b) => b - a), low = v => v < s[0] * 0.5, out = [];
-    for (const v of s) { const g = out[out.length - 1], u = g && g[g.length - 1]; if (g && (v > u * 0.85 || low(u))) g.push(v); else out.push([v]); }
+    for (const v of s) { const g = out[out.length - 1], u = g && g[g.length - 1]; if (g && (v > u * 0.9 || low(u))) g.push(v); else out.push([v]); }
     return out.map(g => ({ n: g.length, v: mid(g) }));
   }
-  const label = (G, i) => G.length === 1 ? "แบบเดียว" : !i ? "คอร์แรงสุด" : G[i].v < G[0].v * 0.5 ? "คอร์ประหยัดไฟ" : "คอร์แรงรอง" + (i > 1 ? " " + i : "");
+  // Prime core มีเมื่อยังมีคอร์แรงแบบอื่นรองลงมา · iPhone มีแค่ Performance กับ Efficiency
+  const label = (G, i) => { const big = G.filter(g => g.v >= G[0].v * 0.5).length; return G.length === 1 ? "คอร์แบบเดียว" : i >= big ? "Efficiency core" : big === 1 ? "Performance core" : !i ? "Prime core" : "Performance core" + (big > 2 ? " กลุ่มที่ " + i : ""); };
   async function cpu(B, L, say) {
     const N = Math.min(16, navigator.hardwareConcurrency || 4), src = "const k = (" + kernel + ")(); onmessage = e => { const w = e.data.at - Date.now(); setTimeout(() => postMessage(k.rate(e.data.B, e.data.ms)), Math.max(0, w)); };";
     const W = Array.from({ length: N }, () => spawn(src)), all = (k, ms) => { const at = Date.now() + 150; return Promise.all(W.slice(0, k).map(w => ask(w, { B, ms, at }, 30000))); };
@@ -83,7 +84,7 @@ const PGDevice = (() => {
       L.push(`CPU: ${navigator.hardwareConcurrency || "?"} คอร์ · แยกได้ ${G.length} แบบ (เดาจากความเร็วตอนใช้ทุกคอร์พร้อมกัน)`);
       G.forEach((g, i) => L.push(`  ${label(G, i)} ${g.n} คอร์ · ${n0(g.v)} ช็อต/วินาที${i ? ` (${Math.round(100 * g.v / G[0].v)}% ของแบบแรก)` : ""}`));
       L.push("  ความเร็วรายคอร์: " + each.map(n0).join(", "));
-      const which = v => { let b = 0; G.forEach((g, i) => { if (Math.abs(Math.log(v / g.v)) < Math.abs(Math.log(v / G[b].v))) b = i; }); return G.length > 1 ? " → น่าจะอยู่บน" + label(G, v >= G[0].v ? 0 : b) : ""; };
+      const which = v => { let b = 0; G.forEach((g, i) => { if (Math.abs(Math.log(v / g.v)) < Math.abs(Math.log(v / G[b].v))) b = i; }); return G.length > 1 ? " → น่าจะอยู่บน " + label(G, v >= G[0].v ? 0 : b) : ""; };
       L.push(`  เธรดหน้าเว็บ (ที่แผงวาดหน้าจอ): ${n0(main)} ช็อต/วินาที${which(main)}`, `  เธรดแยก (ที่แผงคิดปล่อยไหล/สปินช็อต): ${n0(solo)} ช็อต/วินาที${which(solo)}`);
       if (G.length === 1) L.push("  ทุกคอร์เร็วใกล้กัน จึงแยกแบบไม่ได้ หรือเครื่องมีคอร์แบบเดียว");
       const T = [];
