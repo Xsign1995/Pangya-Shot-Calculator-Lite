@@ -76,7 +76,8 @@ window.runTests = async () => {
   // เป้าเล็ง: เทียบกับตำแหน่งจริงของทิศที่ต้องเล็งจากกล้องจำลอง
   const aimed = () => { const m = q("#pangya-lite-aim").shadowRoot, g = m.querySelector(".m"), b = [.../translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(g.style.transform) || []]; return { on: g.style.display !== "none", ring: m.querySelector(".ring").style.display !== "none", x: +b[1], y: +b[2], green: g.style.color === "rgb(61, 220, 132)" }; };
   const need = /ซ้าย/.test(t(".d")) ? -parseFloat(t(".d").slice(5)) : parseFloat(t(".d").slice(4)), mid = innerWidth / 2, side = Math.sign(need);
-  const view = async (right, high) => { const at = look(right, high); await turn(-right, right ? Math.abs(right).toFixed(2) + (right > 0 ? "° ขวา ▶" : "° ◀ ซ้าย") : "เล็งตรงธง"); return { ...aimed(), want: at(need), at }; };
+  // กล้องจำลองกระโดดไปทันที แต่แผงคิดว่ากล้องค่อย ๆ ตามแบบเกม จึงรอให้นิ่ง (0.6 วินาที) ก่อนวัด
+  const view = async (right, high) => { const at = look(right, high); await turn(-right, right ? Math.abs(right).toFixed(2) + (right > 0 ? "° ขวา ▶" : "° ◀ ซ้าย") : "เล็งตรงธง"); await wait(high ? 900 : 300); return { ...aimed(), want: at(need), at }; };
   const hit = (A, d = 2) => [A.on, A.ring, A.green, Math.hypot(A.x - A.want.x, A.y - A.want.y) < d].join();
   let A = await view(0); is("เป้าเล็ง: ยังไม่หัน อยู่บนทิศที่ต้องเล็ง สีเหลือง", hit(A), "true,true,false,true");
   A = await view(-3 * side); is("เป้าเล็ง: หันผิดฝั่ง ยังอยู่บนทิศเดิม", hit(A), "true,true,false,true");
@@ -89,12 +90,21 @@ window.runTests = async () => {
   // ซูมใกล้ ทิศลมเป็นเศษองศา มุมเล็งบนจอปัดเหลือ 2 ตำแหน่ง: หันไปมา วงต้องอยู่ที่เดิมเทียบกับธง ไม่ขยับหนี และทับเส้นเมื่อหันถึง
   const tight = { along: 152, height: 4 }, wide1 = q(".wind .arrow").style.transform, spots = [];
   await view(0, { along: 102, height: 347 }); // พื้นเรียบตามเดิม: ให้แผงวัดความสูงใหม่ก่อนซูมเข้า
-  for (const d of [0.263, 0.137, -0.263, 0.0437, 0.336, -0.0712]) { const r = need + d, at = look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 500); A = aimed(); spots.push(A.x - at(need).x); }
+  for (const d of [0.263, 0.137, -0.263, 0.0437, 0.336, -0.0712]) { const r = need + d, at = look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); spots.push(A.x - at(need).x); }
   spots.shift(); // เทสต์เปลี่ยนลมกลางช็อต แผงต้องเห็นมุมแรกก่อนจึงรู้ลมใหม่
   is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < 2, Math.max(...spots.map(Math.abs)) < 4].join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
-  { const r = need + 0.013; look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 500); A = aimed(); is("เป้าเล็ง: หันถึงแล้ว วงทับเส้นพอดี", [A.green, Math.abs(A.x - mid) < 0.6].join(), "true,true"); }
+  { const r = need + 0.013; look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); is("เป้าเล็ง: หันถึงแล้ว วงทับเส้นพอดี", [A.green, Math.abs(A.x - mid) < 0.6].join(), "true,true"); }
   q(".wind .arrow").style.transform = wide1; q(".aim-readout strong").textContent = "เล็งตรงธง"; await wait(600);
   A = await view(0, ball); { const y = A.y; let lo = 1, hi = 152; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; A.at(need, m).y > y ? lo = m : hi = m; } is("เป้าเล็ง: มุมสูงธงหลุดจอ วงยังอยู่บนแนวที่ต้องเล็ง", [A.ring, y < Math.max(innerHeight * 0.1, 37), Math.abs(A.x - A.at(need, lo).x) < 6].join(), "true,true,true"); }
+  // กำลังหันในมุมสูง: ตัวเลขมุมเปลี่ยนทันทีแต่กล้องของเกมค่อย ๆ ตาม (สปริง 0.15 วินาที) วงต้องตามกล้อง ในเฟรมเดียวกับที่เกมวาด ไม่ล้ำไปก่อนแล้วเด้งกลับ
+  { await view(0, top); let yaw = 0, speed = 0, was = performance.now(); const from = was, off = [];
+    while (performance.now() - from < 1600) {
+      await new Promise(r => requestAnimationFrame(r)); const now = performance.now(), dt = (now - was) / 1000, r = need * Math.min(1, (now - from) / 500); was = now;
+      const n = 2 / 0.15, x = n * dt, i = 1 / (1 + x + 0.48 * x * x + 0.235 * x ** 3), a = yaw - r, o = (speed + n * a) * dt; speed = (speed - n * o) * i; yaw = r + (a + o) * i;
+      const at = look(yaw, top); q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60 - r}deg)`;
+      await Promise.resolve(); const s = aimed(); off.push(s.ring ? Math.hypot(s.x - at(need).x, s.y - at(need).y) : 99);
+    }
+    is("เป้าเล็ง: กำลังหัน วงอยู่กับที่ ไม่เด้ง", off.length > 25 && Math.max(...off) < 3 || off.length + " เฟรม คลาด " + Math.max(...off).toFixed(1), true); await wait(400); }
   A = await view(need, top); is("เป้าเล็ง: มุมสูงหันถูก เขียวบนเส้นเล็ง", [hit(A), Math.abs(A.x - mid) < 1].join(), "true,true,true,true,true");
   A = await view(-80 * side); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
   is("เป้าเล็ง: คลิกทะลุ", getComputedStyle(q("#pangya-lite-aim")).pointerEvents, "none");
@@ -117,6 +127,16 @@ window.runTests = async () => {
   is("แรงที่บอก ตรงหลอดที่เหลื่อมหรือย้าย", moved.join(), "true,true,true,true");
   q("pb-bar").removeAttribute("target"); localStorage.removeItem("pangya-lite-bar");
   q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click(); await wait(300); is("เป้าเล็ง: ซ่อนได้", aimed().on, false); q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click();
+  // ขีดบอกแรงบนหลอด: ตรงแรงที่แผงบอก ตามหลอดที่ผู้เล่นย้าย ไม่บังการกด
+  const stroke = () => { const p = q("#pangya-lite-aim").shadowRoot.querySelector(".p"), b = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(p.style.transform) || []; return { on: p.style.display !== "none", x: +b[1], y: +b[2], h: p.querySelector("i").offsetHeight, text: p.querySelector("b").textContent }; };
+  await wait(300); const H0 = q(".original-hud").getBoundingClientRect(), s0 = Math.min(H0.height / 480, H0.width / 700), rate = () => parseFloat(t(".pw")) / +q("pb-bar").getAttribute("max"), onBar = (m, x0, L, y) => [m.on, Math.abs(m.x - x0 - L * rate()) < 1, Math.abs(m.y - y) < 0.2, m.text === (rate() * 100).toFixed(1) + "%"].join();
+  is("ขีดบอกแรง: อยู่บนหลอดตรงแรงที่บอก", onBar(stroke(), 140 * s0, 360 * s0, H0.height - 62 * s0), "true,true,true,true");
+  is("ขีดบอกแรง: ไม่บังการกด", [getComputedStyle(q("#pangya-lite-aim")).pointerEvents, (document.elementFromPoint(stroke().x, stroke().y + 3) || {}).id === "pangya-lite-aim"].join(), "none,false");
+  localStorage.setItem("pangyaweb.layout.v1", JSON.stringify({ v: 1, devices: { "mouse.desktop.landscape": { active: 0, presets: [{ elements: { "hud.bar": { at: { anchor: "tl", dx: 100, dy: 50 }, scale: 1.25 } } }] } } })); await wait(700);
+  is("ขีดบอกแรง: ตามหลอดที่ย้ายและขยาย", onBar(stroke(), 100 + 50 * 1.25 * s0, 450 * s0, 50 + 36 * 1.25 * s0), "true,true,true,true");
+  localStorage.removeItem("pangyaweb.layout.v1"); await wait(500);
+  const barBtn = () => q("#pangya-lite").shadowRoot.querySelector('[data-a="bar"]'); barBtn().click(); await wait(300); is("ขีดบอกแรง: ซ่อนได้ เป้าเล็งยังอยู่", [stroke().on, barBtn().textContent, JSON.parse(localStorage.getItem("pangya-lite")).noBar].join(), "false,แสดงขีดบอกแรง,true"); barBtn().click(); await wait(300); is("ขีดบอกแรง: แสดงใหม่", stroke().on, true);
+  { const far = q(".pin-distance").textContent; q(".pin-distance").textContent = "900.00y"; await wait(1200); is("ขีดบอกแรง: ตีไม่ถึงไม่แสดง", stroke().on, false); q(".pin-distance").textContent = far; for (let i = 0; i < 100 && !stroke().on; i++) await wait(100); is("ขีดบอกแรง: กลับมาถึงแสดงใหม่", stroke().on, true); }
   look(); await turn(10, "10.00° ◀ ซ้าย");
   press("ground", -1); await wait(50); is("ปรับพื้นทับได้", ui(), /\|94%\|/);
   await set(() => { q(".pin-mark").style.display = "none"; }); is("ไม่เห็นธง = ไม่มีตัวเลข", ui(), "รอตาของคุณ"); is("ไม่เห็นธง = ไม่มีเป้า", aimed().on, false);

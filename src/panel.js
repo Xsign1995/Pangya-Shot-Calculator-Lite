@@ -10,7 +10,7 @@
   // style: 0 = Dunk ตกที่ธง, 1 = ปล่อยไหล, 2 = สปินช็อต · ก่อน 2.11 มีแค่ปุ่มเผื่อกลิ้ง (auto)
   let style = STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0;
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -31,7 +31,7 @@
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
 </style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M9 1C6.5 5.5 2 9.5 2 14a7 7 0 0 0 14 0C16 9.5 11.5 5.5 9 1z"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
@@ -367,12 +367,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
     return L.short ? [`${name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
   }
-  let aimAt = null;
+  let aimAt = null, barAt = null;
   const n1 = v => String(Math.round(v * 10) / 10);
   function draw() {
     const S = result(), R = S.R;
     aimAt = R && R.pct <= 1 ? R.deg : null; // ตีไม่ถึง = ไม่มีเป้า
     const side = R && Math.abs(R.deg) >= 0.005, pw = R && PGReader.step(R.pct); // แรงที่เลือกบนหลอดได้จริง
+    barAt = R && R.pct <= 1 ? pw : null;
     const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
     const view = {
       ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
@@ -400,7 +401,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
     [view.q, view.qb] = rollLine(S); view.st = putt() ? "" : STYLE[style];
-    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.wet = wet;
+    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.wet = wet;
     const s = JSON.stringify(view);
     if (s === drawn) return;
     drawn = s;
@@ -414,6 +415,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $(".st").textContent = view.st;
     $(".rn").classList.toggle("on", view.wet); $(".rn").setAttribute("aria-pressed", view.wet);
     $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
+    $('[data-a="bar"]').textContent = view.bar ? "ซ่อนขีดบอกแรง" : "แสดงขีดบอกแรง";
     $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
     $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
     for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
@@ -483,6 +485,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (b.dataset.a === "close") host.remove();
     else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
     else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); draw(); } // เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
+    else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
     else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
     else if (b.dataset.a === "map") $("input").click();
@@ -500,22 +503,35 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   savedMap();
   addEventListener("resize", onSize);
   const mark = PGAim.mount(ID + "-aim"), scale = {};
+  // dt = เวลาจากครั้งก่อน (วินาที) ใช้ตามกล้องที่เกมหน่วงไว้ · beat = กล้องนิ่งอยู่แล้วเพิ่งขยับ ให้นับไม่เกินราวเฟรมเดียว
+  let seen = 0, beat = 17;
   const point = () => {
+    const now = performance.now(), dt = (now - seen) / 1000; seen = now;
     const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
-    if (v) v.fine = false;
+    if (v) { v.fine = false; v.dt = dt; v.beat = Math.max(34, 2 * beat) / 1000; }
     if (off !== null && v.arrow !== null && known) { // มุมที่เกมเขียนปัดเศษไว้ ตอนซูมใกล้ 0.01 องศากว้างเป็นสิบพิกเซล จึงใช้ลูกศรลมที่ละเอียดกว่า
       const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }
     }
     const C = v && under() ? course.state : null;
     return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale, C ? { hole: C.hole, ball: C.ball, phi: C.phi } : undefined) : null);
   };
-  // ตามกล้องราว 30 ครั้งต่อวินาทีตอนหัน และ 10 ครั้งตอนกล้องนิ่ง
-  let next = 0, moved = 0;
+  // เกมขยับป้ายธง ลูกศรลม หรือเส้นเล็งเมื่อไร วางวงใหม่ทันทีในเฟรมเดียวกัน วงจึงไม่ตามหลังภาพ · กล้องนิ่ง = ไม่ต้องคิด นอกจากเช็คราว 10 ครั้งต่อวินาที
+  let watched = [];
+  const eye = new MutationObserver(point), look = () => {
+    const now = [".pin-mark", ".wind .arrow", ".aim-line", ".x-mark"].map(s => document.querySelector(s)).filter(Boolean);
+    if (now.length === watched.length && now.every((e, i) => e === watched[i])) return;
+    eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"] });
+  };
+  look();
+  let last = 0;
   (function follow(t = performance.now()) {
-    if (!host.isConnected) { mark.remove(); return; }
-    if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
+    if (!host.isConnected) { eye.disconnect(); mark.remove(); return; }
+    if (t > last) beat = Math.min(100, t - last); last = t;
+    if (performance.now() - seen >= 95) point();
     requestAnimationFrame(follow);
   })();
+  // ขีดบอกแรงบนหลอด: ตามผลคำนวณล่าสุด หลอดย้ายหรือจอเปลี่ยนขนาดก็ตามไป
+  const stroke = () => { const s = barAt === null || cfg.noBar || !G.turn ? null : PGReader.spot(barAt); mark.power(s, s && (barAt * 100).toFixed(1) + "%"); };
   const unwatch = PGReader.watch();
-  const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  const timer = setInterval(() => { if (host.isConnected) { look(); tick(); stroke(); } else { eye.disconnect(); mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

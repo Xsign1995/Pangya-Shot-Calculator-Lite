@@ -74,16 +74,47 @@ const PGReader = (() => {
       mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
       aim: aim(true), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
   }
+  // หลอดแรงบนจอ: { x0, px, y0, y1 } พิกเซลของหน้าเว็บ · ตำแหน่งตั้งต้นของเกม แล้วย้าย/ยืดตามที่ผู้เล่นจัดหน้าจอไว้ (เกมจำไว้ใน localStorage อ่านอย่างเดียว)
+  // จอสัมผัส เกมยืดหลอดให้หนา 1.7 เท่าเองแม้ไม่ได้จัด · สูตรเดียวกับหน้าจัดหน้าจอของเกม
+  const lim = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
+  let gaugeKey = "", gaugeWas = null;
+  function gauge() {
+    const c = q(".original-hud"), b = c && c.getBoundingClientRect();
+    if (!b || b.width < 100 || b.height < 100) return null;
+    const touch = document.documentElement.classList.contains("touch"), club = q("pb-socket.club"), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), iw = window.innerWidth, ih = window.innerHeight;
+    let raw = null; try { raw = localStorage.getItem("pangyaweb.layout.v1"); } catch (e) { /* ใช้ตำแหน่งตั้งต้น */ }
+    const key = [b.left, b.top, b.width, b.height, iw, ih, touch, putt, raw].join();
+    if (key === gaugeKey) return gaugeWas;
+    let set = null;
+    try { const D = JSON.parse(raw).devices[`${touch ? "touch" : "mouse"}.${!touch ? "desktop" : Math.min(iw, ih) < 600 ? "phone" : "tablet"}.${iw >= ih ? "landscape" : "portrait"}`]; set = D.presets[D.active].elements["hud.bar"]; } catch (e) { /* ไม่ได้จัดหน้าจอ */ }
+    set = set || {};
+    const s = Math.min(b.height / 480, b.width / 700), W = b.width / s, H = b.height / s, Y = H - 62; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
+    const L = touch ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360, w = lim(set.w, 0.8, 1.6, 1), h = lim(set.h, 0.8, 3, touch ? 1.7 : 1), thin = Math.min(w, h);
+    let k = lim(set.scale, 0.8, 1.8, 1); if (k * thin < 0.8) k = Math.min(1.8, 0.8 / thin);
+    const mid = putt ? Y - 0.5 : Y + 4.5, top = putt ? Y - 17 : Y - 6, end = Y + 26, tall = (y, f) => y < top ? y + (top - mid) * (f - 1) : y > end ? y + (end - mid) * (f - 1) : mid + (y - mid) * f;
+    // กรอบของหลอดทั้งชุด (จุดกลางกับขนาด) เมื่อยืด f เท่าในแนวตั้ง และ g เท่าในแนวนอน
+    const box = (g, f) => { const x0 = 90, x1 = Math.min(W, 155 + L * g), y0 = Math.max(0, tall(Y - 36, f)), y1 = Math.min(H, tall(Y + 47, f)); return { x: b.left + (x0 + x1) / 2 * s, y: b.top + (y0 + y1) / 2 * s, w: (x1 - x0) * s, h: (y1 - y0) * s }; };
+    let X = x => b.left + x * s, V = y => b.top + tall(y, h) * s;
+    if (set.at || k !== 1 || w !== 1 || h !== 1) {
+      const p = q(".hl-safe-probe"), r = p && p.getBoundingClientRect(), P = r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: 0, y: 0, w: iw, h: ih };
+      const B = box(1, 1), C = box(w, h), side = { l: 0, c: 0.5, r: 1, t: 0, m: 0.5, b: 1 }, r1 = v => Math.round(v * 10) / 10;
+      const third = (v, a) => a[v < 1 / 3 ? 0 : v > 2 / 3 ? 2 : 1], at = set.at || (() => { const a = third((B.y - P.y) / P.h, "tmb") + third((B.x - P.x) / P.w, "lcr"), u = side[a[1]], v = side[a[0]]; return { anchor: a, dx: r1(B.x + B.w * (u - 0.5) - P.x - P.w * u), dy: r1(B.y + B.h * (v - 0.5) - P.y - P.h * v) }; })();
+      const keep = (v, n, a, m) => n >= m ? a + m / 2 : Math.min(a + m - n / 2, Math.max(a + n / 2, v)), u = side[at.anchor[1]], v = side[at.anchor[0]];
+      const cx = keep(P.x + P.w * u + at.dx + C.w * k * (0.5 - u), C.w * k, P.x, P.w), cy = keep(P.y + P.h * v + at.dy + C.h * k * (0.5 - v), C.h * k, P.y, P.h), X0 = X, V0 = V;
+      X = x => cx + k * (X0(x) - C.x); V = y => cy + k * (V0(y) - C.y);
+    }
+    const x0 = X(140), y = putt ? Y - 30 : Y - 20; // ขอบล่างของเลขหลาที่เกมเขียนเหนือที่ชี้
+    gaugeKey = key;
+    return gaugeWas = { x0, px: X(140 + L * w) - x0, y0: V(putt ? Y - 10 : Y), y1: V(Y + 9), n0: V(y - (touch ? Math.min(28, Math.max(16, 18 / s)) : 16)), n1: V(y), set: JSON.stringify(set) };
+  }
   // แรงที่ชี้ได้จริงบนหลอด ใกล้ v (0-1) ที่สุด: เกมคิดแรง = ตำแหน่งเมาส์บนหลอด และเมาส์ขยับทีละพิกเซล (แบบเดียวกับ calipers.py ของโปรแกรมบนคอม)
   // หลอด = { x0: พิกเซลจริงของแรง 0, px: ความยาวเป็นพิกเซลจริง } หรือ null
   function bar() {
-    const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    if (!b || b.width < 100 || b.height < 100) return null;
-    const s = Math.min(b.height / 480, b.width / 700), W = b.width / s; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
-    const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
-    const key = [b.left, b.width, b.height, d].join(), m = seen && seen.key === key ? seen : recall(key);
+    const g = gauge(), b = g && q(".original-hud").getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    if (!g) return null;
+    const key = [b.left, b.width, b.height, d, ...(g.set === "{}" ? [] : [g.set])].join(), m = seen && seen.key === key ? seen : recall(key);
     const u = m && m.n > 7 && !m.part ? 1 : d; // จอที่ขยาย: บางเบราว์เซอร์ให้ตำแหน่งเมาส์เป็นจำนวนเต็มของหน้าเว็บ ไม่ใช่ของจอ
-    return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: x0 * u, px: L * u, u };
+    return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: g.x0 * u, px: g.px * u, u };
   }
   // ตำแหน่งหลอดที่วัดจริง: เมาส์อยู่ที่ x แล้วเกมให้แรง v (pb-bar[target] มีเฉพาะตอน Calipers ทำงาน) · ตรงแม้หลอดถูกย้ายหรือยืดในหน้าจัดวาง HUD
   // seen = { key: ขนาดจอ, a, b: จุดซ้ายสุดกับขวาสุดที่เห็น [x, v], n: เห็นกี่จุดที่อยู่บนเส้นเดียวกัน, part: เคยเห็นเศษพิกเซล, x0, px } หน่วยเป็นพิกเซลของหน้าเว็บ
@@ -133,5 +164,10 @@ const PGReader = (() => {
     const b = v > 0 && v < 1 && bar();
     return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
   }
-  return { read, sight, bar, step, watch };
+  // จุดบนจอของแรง v (0-1): { x, y0, y1 } = แนวตั้งพาดหลอด, n0-n1 = ช่วงที่เกมเขียนเลขหลาไว้ หรือ null
+  function spot(v) {
+    const b = v > 0 && v <= 1 && bar(), g = b && gauge();
+    return g ? { x: (b.x0 + v * b.px + 0.5) / b.u, y0: g.y0, y1: g.y1, n0: g.n0, n1: g.n1 } : null; // + ครึ่งพิกเซล = กลางพิกเซลที่เมาส์ต้องชี้
+  }
+  return { read, sight, bar, step, spot, watch };
 })();

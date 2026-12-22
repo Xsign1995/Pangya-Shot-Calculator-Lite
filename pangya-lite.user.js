@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.11.10
+// @version      2.12.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -541,7 +541,7 @@ for (let i = 0, n = 0; i < s.length;) { const c = s.charCodeAt(i++); n = n * 85 
 return o.subarray(0, o.length - pad);
 };
 const PGDigits = (() => {
-const b = PGMap.inflate(un85("23gK0(((((({xJ2Pf_SLY9nNJqLB(WKjJ:^4CHi:-Ajxlo0ZFyeBYI~[q2L/H.S|,e>UJ}h/KAXtiNgaXid)*oWck01x~@v9|NNS(e=x0c1tzA3`I)g(Dgyti6wTkYc^ZOunhV7{TVYY;Y,txAUzgJpe=7tPg{}ZgdsVp6dOFnD=~~h3IqWC2><4mWnEt16q:3CtWU<oegy<>Zmey)H(~X7/,eSB8X_o}=>dD|v<BcDcWi3*E/l|NxK{>cSlS.LJK1F2aNsVYsb/.c;v[`y_`.gbBT/b38z*VHlKyL(5Z>(AsottV5}Ayf@zq1Casn7V,wegJ/R~bT,tP7~/*;wLk9L:8/=H_;HXD5zif.z]|;|8D>ra(i049cx6MGEP2b.Rz|>niD`jixj4*r+}+NQ(~P`@A3a8}P7;jPj@V0<k+9mTxqiskO~6g}*yI6oZI6pn*y3-JLcTH.0@bp~e/4T4FNY`7-0pV9U-w0:3(:fRzTV/{uPzkzDmn3RBiG{2:]8OcAndF8+jPU0Fo0DenX{_eq-vY+u3:Mx4i0lp^@[2Mx-XJ0e|]7KQe^d(+Ww,0T>E@RH`W;et@q<l4rAU/r(7KYbbon4^a3VJ[_LlR9nc5a9Odn)aMgiRleaPU26PS|=Iolg7n7(tTPXyDEl/B6SflM{i.VAd0>cF_w89S1b)VgJgO<,ObY4R<MFwz/v`l.;Y4T86WN[Yauiyj~._g5|(.*Vh5x=jr:ubF;*}NM,`KgbJeIbW=AWVWgHtjHj-r{y[VYXg@LAr_wT|^I}9wY(@WH]Cf6aQ](6pLF}9IZ(80V<R(JvfRRo7Ndq}ID7~w13qxe^v>T]3wEC^VXSvq_F;f)zrftX)7_ds.j]i;[0D]^YhtOw5+C<DMfSZ/O-eGyBza*Bd1Bz*Ra3{yrQ19IY_;Qn<lQAN8L5SibHag8bi{.nt7({~g2`D@=ZGBU4innZR0GZ[;WN.{0;7e9Jjr_Z-|=[sc14~+7=eVVh=sgo/WH<,-:pPRZEbN*Uz0krCN|<;uHuks;dxgsAk)~g,V^xPn:I8DLT;AZtZ.PSAee(*RWlhnlU;Ue8CaFSxOWCdYzi~8ZE3cw*RIu|MgzO]3glm+Mn/u1qi4B>Qx8TVlB+K*FfRVrXn,z**DvTtu`|in<7)}xEMDHV2C<FQbS27t/AP3CYeCW`EOryk|_f^c+`{:pMGosylHSc*kc*_xQvcVyhoS7*B56vHl^.T[ve+Yki`xoi-zCC6;PQaF<Jm[Um7v3);4cTo<Ke-05F4Hcfb*ocAxP+-F6zb^YLS+6cwRk|iG{2xB0./PO]`J[5nO6@~XsLgXRv[Ay.|imb5eNpeAz9JKC>}M0D<^8rveP8wmWBikVrSMC[G2An.{~YC]9^tl;E:FT9*_i:Y6~tIps1y*JtKGed*bY>z6]/d;1*`24wnMoE5Z<sm/zTaA|Whk:8jd.M_IeFIrmQ47lEM*`vAg_U2IPvom4u*3s.6Yt]bzQvVz0]Dpx:4vi*)~pO+I.0G@9iV.JgGtysF@3+>8eFA,F|r-Jw<{/1J9*s7n|i_>pwdQJuT-{8>D6JRo^nwu=Nlqu9h-2]ZvL1=6K+4yBj0:4x{A4]F;zlzuvI.Okda8GeIIWeISwf=W;h=xcY@tMj0R3@-8GB*X9z^M4k]{u`0v8TC@o3s||=q~HK]aFl9l2rLc_n)Q*bzwOaTej,BHg{2a7;Tlacd+jU^jQSAt7702360khzBKe0GdAhr3ATOe[`|,oFfiboMgVw,w;pM:qc[n=69[kU+C]]-<WYtxlPH6UBGX~Kktd6M2_[LH5Nz}h^o;T[36Y^u08c*cSslmHds_2QeUV^Hw.KB~ZEWoC;.|l:CZ,{F83G4jC:dND+HwU({jYf2Ga|{9/twpu7)Sg-ZsQs[WXPji.Tw>2N<IX/sJyhQZ}.HFJEwQt*4>y:rnG8sAJfOTSmJf~KjN86>2ruMpx7Ce8)1X-vx9@L_T=)|;4YhT4Za+wH/IzxsLTL|8iGFVb:CO_:3-[5tNBOq,,^fkCksfdU8Ou=)4ZEJ,2qTj9MH@nOi)SYg:<K*O3.fopShyhwL@Y@,p[a[il-*QxNU1WpcbZ+AVTi+w0arPM>}j2Mk6u^7cj<q9Xf30wPgMbLBrJJlO3qy|=EAoGB)<3P6arisKg@S..4Hj_.{2ZMHNj;v`DX0A9~|fr.`_@l]^R2),urk@)1oD=5N7Fg[7y.uhq_Sz0GF:cgTae<[tb)]FReFMo]jvKMxsoyg]:aEpU}wsyU5Jt3/1NY2UCGz5D|qR6U.E@P0_:Evbzow=3:AcU~rf/7Eq[27W[0HT0OYfDT`luX=_`W9^fQ9a^Pc9i{cN(LHn|4`dVuX@wFl-2lLP8@B5*Gm6A[@gk6/QgDb96]`y_{L,(Y[0Ud_FRQP7K0`a>6q<,@(B1Oqo1u/~3f)QE.|JcnYYDH>4cTCLFuyypOWaD}]CRGI;UgvmQg~B0hl;]+`{ovhGXxv@4L/K7Y~*>ENyCFb{,Uz{C[jB=6>5f|FQP1N7*X]z-k2,Q=87:LmRU}eZXnu3.*TA0hWxCJldZjV:76MSnO/b[in,`@T)vs(1^uvpCGi.RyrruO@(I}tya=|+uCu3UaiSIRUh|;sPT:/Np=sW@j_h*]wyEMBpvfA1Klf2sic4b<80@0F1JuB19X()SKiu^CVO31:kNT~P.0`|ZLL~Heijea`c=v(x3rwGa6L[RiNYOk>_;lSy_8c~bO(Hl6Yy9l=ke=Q7_<<SZGP3sBGQ++;L[BYrZQQ*TX:r;o/q]+l8}0YboE`*+ui-b.RFsM.lE9=gUhbaX_*SHx_g_De`@dR2pSYG6pu.3K/Se};[w0[wum9R5Q`qf6@U:kijU:+^;5dV93;FxJ+E);*j`{dm{FYBfgIXPKI79ltHl]iW3glu<=UVKv][iR:GXm879;Lqg{,9j/f`0/HdnoHo6Z*<6E+;Tt{+yhlG@XPO-VKn:_NWe.1:lsWYkClRc`=S@Bc(O-d4h6Ygox^yb=}P_tj~(>zaw8GW=A<4t{Wd<6]Y6`<8P=nt*^Nj0A{tuL*3Yi6>A3VZji~AZ-.|R/{.Dhugsz*vqztQ:cll9qj~UWCBZaFHB`.y,u3]ZL{EU9DNwE`HjN-UqB7^nT8s:*@NWf=KefyY=}I^{HRKOSgha@3A}QXy_f`H}LqBe(H)cl(/a`S:;Roxta-lNDR[y[n.vcC8Yg|=xw~a+xW3`MhL_u[8aOXUi>>bglwIR729Q4(U;:c~2OL>1AV<+XDX+/I,V3l}[q@vH6Yy>_cga+iO<~e@.JlK2ngc0SFxppDh>k2R-c/bJ~977^vzD5//vTRJc1BKJy8dq70hB}3c4]~iD.miu}CKjDwgNcVCdak4yk9m-jEt_Us144|Ndd0o(XPs@OrtJ^sJEcn^b}Eig]t(LJR+]/NoNA=3-7e3X>`5xwTY>,a3>^6kPC2DLhM,+}_HsHf+E]Dg0LK9l[k61C^Uw`Awka:3X2*z,gxnAlgyTzUMH2;,kn={5aqt<*8rIV6gqg4X+e-)<8Ut)((Mp-}QU+;h)yi(awNeSEvaOfO>||>SpgK^g;O_}P+dvXTh.z8HljlhJ81<w4p3Q[oWgO7(8c;UnD)wI0SZwc;iu}-=LJ@_sJI)5^34(b-=}XA)h^jNQrk:qI{Gvr~j5F/}{/f6@]fO)=AM0E1pri0CdVlifWguWu;b}(Om~D7Zji7xOaAXAbx^tRp8,Qn.[nRUnaz@xNPAu{Z`=zp;9*4u@p[,}Ot1ALHs+`*e`CFQ*1;>rOyWcQX<@_.XR0/w@<Crit.X>9BhE.O(sXXu_lVvnlN.1WML+7F+B>*dFLHM}APE@vH4SeR)03(:gZ324|MAX;SH<uCTwS6z4MM2_5lZ>~7jV4_n9Oq:.vq^YcMuj=f;e2QgOFZM)V{c{xFuS45^c-XbuMO[<@;kb~[iorha>R{vwM9B3oMEStz=jM+mr1gcnkm<26z;H`UtSXFyG=cT;+d(*dwzx6-8FIxDq_Q.<D)l9{upmsdKgtiCCqgb8:U:pWli*u`y7I_CvCnZ/X^yLFVVceC[P=Io1;>63wm;_+~_qK9AEpx=p^Hkx_Nk8le;9sGLsE^:tb}+aE`ZBB]pWq>d<siAg5.-^o8k,,q1Ta3:KMx<FIGR_aq@ng^q@]29mv(`MyR),F4uT8g|Gu6|*lG]RL1y(7N8|UokK6R;qY:[RPm4{)<-QNJyt49-khE9utAX`<Je<X@;/,dy.{v0;yow7w`p]y+coamTrR:_lb=DDpnVb;Il|-JNeZ[eZT)NOWncRuRO|U^Mm^L{l(2XxyVKglFlt8YtUqA@@K`,qH25Kyk(wD31_ykdiTWA|2IyiL43hL(~gYj;fObm*-.pWaQfOggkPjDHA_x;IG=zfKp~r3*=4x[hIXLSJ+L3+M~11+@DnGm4E;<shqT@StYDqMf=VdL1)VzeMJBpt;]zrj6WL.1gHx*<s]Z^tD:ssMhjG:E|3:RFyvyST[07<W`g{U_TxaWK;p>lDt6Kh3)tfS[+2I0`boY{Vz{NxU|4_ltK[/`w]J2lYi>DUcCd8)[-q~u0{nBt+^6NrC^Q-]L1|Z7:6xR^Bt.+Kg*S+5.:U7vwcI<[gz`:4+qs8+>`T.H{1q,G;J*jD/tMP{W^w;]zptOpd3L{Qc8,qVg[(M23P=/Zd+;WBaSw8+9[d_)@Y2y@j|4;0FRAk)^PQZqrTg~s@x6Ol(xThnjIzPQwViv:mYQKqJnT.VE2m5w.7.DLwhhdfJHq5]7rYvC)e/KA@7)^ybD/Y[>Yfpt.=sg@:gi,(I5T`y,RwboHbrQl5+Oo5-2<epSYqn/5M1fUx<Y7CUsXTf4Vw1m3JQF|`YG3)c/GN4~D}WDAkn<u/V8JE:tCRTTy__Q{<;tL^[5oe_wMU=TP`Kb[-+ydaL|3/8M>x}xTh,~47Hf)hKgD.oaQ*p4TEWx1=TELvjJ:V-{=)n6Y4M<cxd@7BX|;QTmH`b=BfS*Z<.*><Fy]OrnI+4pOGjvdQi2>.w57|~z=C^:;mi/oik=zL5wi(+M>G*iw6J]q,Ofg](2>->2}b;fetXtsz/~{>f)n@XVLTqxNdR<4IQ<3E[jEeUW]l7nekfD;6lY87gMLDKwZ[BXm(qLeK4:ZRc`dwT{N~sCUC+VgGmu8dn~{gBG_`=]zl6}Ap~VSQ:)S[g;^7b>QJfcRHJRV@E8JF6Ee>usfs^V~SYo+)fgnK(FB`895>sL(0C(=PP<*sR`k^q_xD8UMUXXXJ6O=u9y_4Br`||U7Cv]4{l7:w3wEYiHlOuSoq=v6Jw],*.m3.1F2<Ib.=Fwq}3,{f^IXSy|*Z;`feyOi.EUAA>iJQ/*>c1:5T3ui5q_DzkKR)TxJIugz*KFKR++5DR=:OEjH^L~hPB8zlfne>y2,@lwtT-VB1W0{<yuhuNC4Gbm8{^Dn9sR8`^dFyB`Ir1>4Q<JJ5n7[zs_9b;n5__|o;cqi`o=w70~+896)^<;]<uzY3gk^mEcA-VL<Kg)rYsPUzb0u1AJxvNqq2C./MW784DbM@D>v=M1gG5Z{4W/Dgcd(YWs(E`zwkxk6c][QK837]e/]Al2x)U2trRl3E=u3CF_p=6-P(_:]GMi.E87>UGexK@61B`{v;{d=;1VLDi_Q(nBSjapQ|Jy`{+-w6g<H>>a3lNLVu2.V_8GR<w8[CCOT3T(ZqKmYOD+K1fV~pzz(c)BRo3JCAU)l<n39;Cz[4[koYaj;e(z8je7{zgYns,SupM0Qs8UNqM}Xa80o|EAg=Lf`vg>[~6wY}^-V)=hxYD`Y9bnu-)4_.>eks,h`7sgWlf>aQC6U3Yc7i7w:|@j~(c}PA5nH-|^]ky)YkyqbbbeL61_b}UxRCeeE7O|6)xFW>Lp@NU0[+~~vG{>uc8mweP|}EuskJ`/E(-<cT-X4ro:ita:bIVEV.ly_O15{BWMe2+PspGp2h^C_nU=iLib<JSrsG~OXdCmQ<}f6zOch`Y>/Huj,=7QK3(r@G[.S9fmidh`WQX=<<T73WsLEs4fB5S;<I[{agY{I~p`VCi>gfv;6)^X@:^R)wa0<YVZ+A4jFBGJYiQl~cs+:WKxJo4*U`69Rndrvyo*fBLK,LeM6.di(*]/lQt|d{;^l+DxBe+y`oFA=zvE)FSzf<Q-mHbk{NjCXBX@9J|_Z2k<k>~}7|.f25:`iEB-`T-32}c@HJEJj<B@mPe3yM.Uu9QuI{rhnbYd~hoYo>}OcZ5nrN8rx6lOuC.t*b^Cca{iv0D*P4DJ)KXhFIPaT}jFVL*Pwwx`5Ch2<J6AD^dzkQ_I]D++yt-q+tmtO1ZR7vQ[yA10KHXS~R4=Qy8/2b9SB_[b~YegEsr6lFio4Yc{u^kGqWwaOYPms>3_zC(WZUR0;/EojE/au;:U=Uplx32;maT74Q*7zTmX^W=nG5sa;;74xZTg.G){C+B`_xo~K|=0Zk:Ggrq~0SS{mb^NB;jE[(^x1r{Ae19;qK9PYXDG_O{-eTLAyx]6ZC=Sk}sSLSY9r08,TEq5ycX}RaxSdK:L/T|/i3+jBRvKBjK0_rH-j=.WA9/@utC5MMhPONQ}<;:P.oS^DP26aLsE7kc=Xcvw4F^jmT5_;=Xteo{=3MMOv.utm6qf}-I[U)I@2;O;.:17|w.J,V2Q|b6;HFvDvNsS(D=c[`v0Wp_+=[m{fn+EIX7sN-~`PN<zcWVkLt`o(8WuDkrk`n^fk]|1ROwPe6aZ:p/Q|VGk/[zoY=1D,trsHoNZlTFnp84hF2PH,Bx]0o}Ynw]PG)oCwU[IR:I(9F@][S:(/[v.Vhf|4<cpka}yOz)wmcrne9h.-{q:yv>PRA;Dh0*EZW1@{9gH<YTaZWD6e|CVKx@ia6/I`>i7knj[cF/kXWgbZ_sXY-d{C=JJ3;k:t.LxG:KVw3(N7BOo[:olgyS.7trp..GIr0DT+RgM:,l*7cteMUKV-f;8[@J{91~z>Mnl2I8mJ[E,vRBqGLvzl/+-,^[4q>(KY(5<EI7D89akBdlPBBvM@I8;X`o,j1-P5/(h60gTP1GgUNHi*hn`{^X7E=IPvt]kyAiOhPod3^|C:d06@kJ@Bn_V}o/JPQyZeB|l+1^U`Qh_3{tJ3jI[0X)pR0;6FS734zQ(cR8d/0wQqygz-gG7pRC74exhxNjg/kHiJbeMYqW=H2Ib0<+d6U=pK@kPrD4A^wni7oR3cIe^y<CJB2e6XefTHm4y:xSOz.8<h4O*.a>_NaJ{Cdc|FUa755w1uh=tHrcfz7sY~.IvfT-Owqs|9`pJ>l5@]hhMoq+-K}(>b{Dht/*w]-K_QwEgm>eHoS<Eil.Z32H,{X9bVk1uZ5<G2z28ZJ>)z*<GbiVA8+l6MnpX|*aVlTUi:=XA=G>k:]36juhQ}LVB{FFbjDdkR/>(M<+,SZU)_q,aOcq**|rCNI`D5rYpois_72g@VpJ7HElBZN_9at,ir,tp6BV6,PM)bGP+0a10KzJ+jioCjz:Jl3Ka|OHi:KfIWu.e8q3mKkX2@e0L{yY/Ri-l26T).Xzh*w`Eu;@imK-djX_h^vS*._HVX|pHo;-GWEx2ptDJqB/A0J_5l.RW|KJ11,u0_LWx/*J<Vb^Yul|9pZmA5L<Ps>{Rw1x2D:Q;}t8s_CdNOx~d8{M*~(,Q|S", 0)), r = [0.864,0.377,0.686,0.689,0.798,0.686,0.774,0.692,0.802,0.774,0.757,0.544,0.684,0.702,0.805,0.69,0.693,0.646,0.69,0.702,0.818,0.402,0.67,0.645,0.785,0.685,0.745,0.71,0.764,0.745,0.851,0.402,0.726,0.711,0.821,0.708,0.763,0.705,0.754,0.763,0.812,0.327,0.609,0.615,0.796,0.626,0.644,0.655,0.669,0.652,0.733,0.675,0.722,0.709,0.783,0.719,0.716,0.737,0.741,0.716,0.744,0.47,0.647,0.655,0.795,0.655,0.727,0.684,0.744,0.736,0.794,0.45,0.687,0.696,0.84,0.7,0.735,0.704,0.755,0.735,0.75,0.36,0.626,0.647,0.763,0.652,0.739,0.632,0.698,0.748,0.775,0.444,0.697,0.733,0.795,0.714,0.742,0.692,0.744,0.744,0.991,0.661,0.745,0.784,0.872,0.836,0.847,0.817,0.847,0.847,0.368,0.722];
+const b = PGMap.inflate(un85("23gK0((((((al-<KV/ALY2o-Tdz0L^Y=8`.-.nbV(>M4|7|Lo`KitIA>^O[fRC)Ze:1`bfId:->Gu:EA>94=3o`gAra_.V[iMHXXp.b-vwg|ov7T^143jLkPJQ)hGdfOLU;t-=fuxN=q1y4VBrqJ90].tH{qT((5QP]J++c<F{rW@s*GsrT`)24nTl~@/d)a90o:d>,sI,j31FqB*lub:M.td;)ZHE8dc[-0TGEPEmM18^2jlNMc@-3}z.8~T])pJ[p-TSA<5gXcEuX(+A]=}}hk`4[qcP}lMQ*}=)s,tC>P3d@6o6zk{-(t1|uMIX=]=y@,O2m9FR-5UQ^0n0_k/sWA(m=1xl3zv1Y4Ja}Af2j,`SgE}bEAy9x]3wC/=4]</29]7<){f2SOX9LWu[G8M^lu7W0ji-2K[6V`+A`H}xiwu=8fF{6;hZYz(L5OPWI4UCo){lH1SL<LN^9pm>1wLfhHV5-EjrWx7a/cYBYQLVB-A(V[M|/q0f7N^@|[.[vAZ(Q-4L+zG@=eyQDbI`vMqvfG7|a]A:uEq)uY8FFrGdtI2|,>miZJ>G8D`1@M*r1>[tEYBS_iQQtb+mtC*g4LH|E77JqMlcjZQzWExA,:GPtj5e:Lu@}f=}_+(Eq<:9(ZQLq}syY^k,;0VKJj1KRP(UA}tbjD}L+j(5PFi9o7=x6d@LNYC<Xn~eeP/X~~hy@jkApMJDRvbHiw6Pg@r>>;_8,FgXHd|9[T674.LEO_M:YExBJij)-Z@5g]G7/m0v@PG(=Lj<WYuKqez/e3-J|jTsd@S5@i2GKW3`e^T/<IQD,Acu->2s`GlhHQ~DJD`5rMj/;Dyk)3+RC*>@m1gUc.jZua[HNJDy-cfiv<:IFC=9tq~uopqS(|{-,JwGZl1{>gnrcHP{i5o>};6.YOy(ykp./vE}YLTg>y34OL@@~J;vguoPB^nmQkU|OV:;,)AxPMfcNP{D)n[{f+n>eR)NFr_qMcN-s~i3iHY]A4ky^y)-Fb*:AC-AWTc76iv;M0e;{uOyX1||=Vp|4q.m3VVPNdAKc{=a>+*EUhBlJsom1k7Z4kv(:WeJ=vkLTpyIPvbG[,yAQ9AmV(z+5z+OB)Z8~62=jo~oPY(az*FhOtCgvKxRCB{_zik]CPTonY3ya/Z7>uGU=I`e9=TE[)uYttU1N{19}/wN+4;+:_QD^(5CQQ-F.cT}`=T5ncLM+{LRpEN`:)lpwz)+O6me,1Iz^876_lGwm3u^D9~mp9EYj9W]6;sRK6D_F>JeYwh_fW)HV+kXJMoie8=e:a[Yiwz,P<(51b.7E(X=(6L,nI]P_)pC==,3^k-I<n6I+TX{M)rTQ44|u=m5~+]d:xSSC/x3wm2pRr)[iZ|ZK}9Cb4m6+Fi~8qqCv5(DUCTnL[eympv@f)s<6}dGkIt=QzED[rZV_:.VUQC-4X2@`.i^_M4lx@V^3yv:j19*pisIhaJ9ldlAOn3q>Fb5vuzz1Y)P6J7ijRogjZj5ss@WH6MQF|dwbwr>{cQ5Q5U},<h5(j@^nM(Ng[dHrRr26|Y}x.evbEax|>00ET]FRQwo<mC/1)Joy[Zs(W]9(rwxRi5yl)qH{0B+ihjv}xuE}2@bV]Gm[kjl~RofwHi{388Uu|4q@~zzr|3Y;V^h4)nyyi<m>H{C[Z6|wmU;dIeux3Sa4)LdcxxI:ep=It25[4.16pa|@=cMw/@uA1Qu=RbrB6A21/+=j[pz|(]SkICoL[}dV4{2s4gP2m.iS{SbD*EIL/M]5VVp7FaiG|^s+JW4L5@U*IbdiYGMNn-gMn<C`p_UOkp[(XFHp3W5QkJm1Whg^jgE|Z}F,i:>oHYGnQNIUh3Jkdzvyih=90={@0hBLVJj7Jej@g9zwTua1KY10Q^LT-guaqu*XRPyu]3T=~BF;VDKf>FrD`HRtkLHsA8]:FpE8t~JgKF`BSbj`l^{w@[S*74Lr5ZQkj+RW3a}8<iifgz(6(L[j3k+BMcgiy<g.n}>4=D4H)N]qiWo)jXg/L]d]d_6;@st8X,k3QkJC3qRF^}90N*V5U:0RvpzcSae>c,-}EYV-:qN~fe{,h/KAl+RFN+Yu:Qg0b[X-+Z_0DYm6I32Q~ZBlz2{5HhJybw){WdpIEkbR0RUFB<3^HATIg^5kcIBgEPDn4D1]krSdz]gIn1Q2Rf{b6EVzpJ>lXVAFh/;@OZ,ex*,LGu(Mz(a4ySJmhuUTa1wZ*Zx=ziF2HZ<p:P6c)CB1G9F)XB/GA0I^y7_=I>T6XhqIBx]c_l[a0BzawV{Vzul2^rE]0hsO[fk:V~iw2)Y]W.ub9a(p<DwU0[Sld,viy;G7>^/3)QUm`Fu:2=ol__1g;9}:f<[sHtGB<K2vPri8kgwl*e{37lRpTk=7p0b:Ka;O^-FRHN[4-kYgUk)MvBs,]rKJnlq3f0>ukU[RG_J0ua4`/aw[QLN2fLy[9Ge-AFpndnD-ek1bhl6]H5q.*|FxAVn32sfUYFEN>6l:yZOvC~0B@+5dZI@RGcEPXcEk>7=S*.Jh0>k1g^eH>=96KlkiM<GxaQp7obKIR_T{eEcP}-~`s1q0|S/,ajVyv]Z`RsCcr`rXoSBPSUGG4]XptpShXyd~p<dp+db<SY,O*K~/;H_PFxZ^(m{Cu(k0rsJCM]wIlEaVAOyQS[D`>:>x)7rQs=svp>5gW[gw_mE`B(cdVU{/a6u5qPiX`4oC1+OX4qV6fw8sll]Gwcl}XJt8O4wmARfwD<Sq~wJ^I_s^QqolW+;CfDc.H:4g|2V5YY3tu*^a{[J0X~+_ORl^U8b]l_GD0v{+E+VleuANggez88GFH2DEnMEJbn){yuv;,FP0j;RE=[F_]*Nz[OMQK12yyPb9dRr{VyyDp,.~4qmo2J_.FNAm5BjW^(=pZXn@uQkN_grUa^Y8F<X7-3LZ,8x0Eue,_:t9LT}=8(HhbTFy,aLCyvt_;{.q/s5=ZjdHDu]~rL8fTt9H`e2c`Q0q}2fc[;m.U_b5.ox}Y2xG{P|WS(HLSU./.:k7r6CONVsW^AywS/D}21=g*I*ewz;1l47o-K3M0*R9,P.dU22qg6nV}W+FD/Hu=1Gt956guJwTubf23ytD;(OwMdfF>qvQ[C|bIbe5h1FH8h~e>h9d=DA>S,,.r<mDzw}u<[q+~KPG64c;Kobo>CO{^HueW6_Px@<Qwaka-lND(P4yC.p7jqkF1+yz;[u`>Zr3]odt1vKWu.gyKbxEsFkhHNtAxPW5Uy7A].)@x]obaID~>5HHd4XS0J}Qx`zd(3F}ATchJ0_FP2/m,Iln(@1_VeUH]D~,9)h(^pbq-]K<Inwbdw,vY0/:w-BK3e(h2E;Mrz-Z).R,8/:4>4`jiOiVChBx:x`r7<c;~e_`,N_51;_np{DEz8|/ZkB[ytaQp)KEsY{5zMQm<R;7o`*f*JeZuf1-RlZu@@*;_8z=~FKv[T:1yk:1>7g_tOA,qyGB-1~QrP<(PY0g_jG@<N9Z00^<^WT:O<yHSF1E*q(NDKx/9Zvumy]lmQJG~d_imP>fCj]Jo4l`4T1lFnW:fDht|7_mO{.>d*KOh=Q=`1.Uj({+7=.k.u_fKyP@aMQFrO*G{wG:[FmsT/SD(4c^SZX*/>izFELJ=g;o4qSg*P5r2Bx+AO]{p,Q13.r,{NdeEW8h;2yzB;eQloVTZ)-|Dv<oau9QzOEfU7AX_u*i*S/1(s12{6dn`PF)QxDz<h-aLES}JSn:Kj[4+p1<sur,`q>).Wi9Z6HSu6Y=DwsLFFE[=7xB}JKMogrPv{OCJbfuoo({l0y|SMH;uudUPWknN{=[[rY)k~9{.cG@Nj:~sNJu*N1.m*OSW2gy|hGj[DECYw2+^tM>3RvN].^4NUKu3Z<XOoOKf3B(7TA_WoTjtRSzR4>>HyLq+^fMl]WP;xl=l5B9W<HuJ{UX]c>9^B(>DqI]W6k>4uuo[_eoPmLEyx]ziUuU<Ti+c)-Yil/*h.w0xKVUU)3^2r,EfpW+7Ui]qakVUlxuLHo`8[z9`4FgH;rY2]UZ{=7:-<T[1-8Q5NF7)cx_0G[Jn|dXXosu+r126hnInQSBFsema*kgkQ};@>Dn,1/xuM+J9=[X``/x)FQUX}a,I+l:TVP]~Hu/Bnxq9[fzJ,Nhz~{v(X+[;PpfjWeNx^h9pV|scYZJHrQ0nUVK{+eRJHYTFGdXensX{_SD,|96(cxEJL[wWo<Z+gSkjj>UV4,Uh@@u57FZk9235xONzZT;0p<p]sr9,bBgM8}HgbfDuFmV^vA;q:zR_QQ~7QcGTRHFD:{i5rQBSgp)gBazN{ZTwkh+]LYnMr@n>;q{5,M/Yt__*_|A)]iUWqp(@jg@S{sW0d.gWAagr>ZGtf+So(hMBnRf(dx.n,tPMq8VyPNjMGdK`QE1_*J6R|66j[*}V^SeY/5vVpztCUF3fwwy07;pn8uGA;XIoW@aq/2r4FT>x{YH]`6e=Wl1IO[f<+FW*`r.PN;@53p*[twF;<t7ZzyV<-aCmmwP6|aeI*90]EBO/rCJwnqCJ}dgcKHZ:l_sqsW97o/|dcUqySaTvzU_KBkv}wV;c3HtG[^o`cWC.yd4Wtc,IjTpXju.EBDH1M{ACC=0nICy.dKm3H^:d415]mX6f=MkXA)jt/LZ{8@B0w47*9]u[vwZ0+CKI.6DJgPGQwb`[Ia^~)t;RDqb~m00KXWTzgxONdd4pnRANrOUXdEMb@Qhfa>/(^tqRRj]ruEPq,zY:N9Gu29IyhS=j`YJ65+J3SLtn.2J;[2@l6tKaP-`{C1^eO|j=967vk4B`4cTyj-00Z)y2S5A9@+W.JaZP/z_,AM6`>H7Pv@]6zxoHJiu5{_,R{i|g1@HBb}uHDV~-yUpa(gJwh+:Su_JuGMa3Pa*kY-ahT{F>ls2A2`tyXN;>/}OKz*GLH,/]Lq0LxgzF/yeB97T->fg`:ZEhco[Z6O9aT41GQ<q1XJ=BWxwUUc6w80hgPZZl.7e_gm2{Gk+5=_1;2bYmU1edYd5V]*/A;4U_Z9GjYOqj)mWog8LldU>ReL2JSbk_QW,[)Fc*-Ysy<J/AaNE6SElHjW|0u(lza*jh7E,0mhjxzi(EcHRr7CvEhm;v^,).AFo|^({UGiDK[XD/Ep6Re;dpiTpsi`_FZJ[PsuKvV2mSfho(XBe*uZBpC(9fgZhGWU4k].F>W{SjnEuB,dSM[:@4sl=-bKvF3~_rss,Sz5{mhPt3q{8N7LN6YaGe5N.:g(cDdNu^@tM*bD7ipiHRX(;wq)E@(4l:04nrf;=ztcaWZ+YNV{36ZxN[B7w/_*ZM>cVfCtlsO{`tPJanqsj1,~<^az9J)}o_Za[6rTV<E1Pv^+(2uRJPJ=EKZ2SO<5r/xMsAypFGCbRyNWr*zE9q:>a-Z3:}x,8MbAqDcaOBn8G-bNL/GJQn}zQrk/WmY^vGTkP-t1xuU`wEgeUztmAj{2Q-@FVq0NTD<WGd~7=Pc;|;^lj^j=e-7wNDXwNQ7gjl{bCoF*<WUGtTsF;=COQBkqcISban7Wby+gat7D]nnR2sRs7Tph-t3HQ<6<vX4FgIC.{4W/bGVH7`1O[{8mX3|^aR8l_Rd[bScL)w+wRp1jTQAt:E}hhu0Qh{XnOv-Tu->q2@wQq{Yj=q_UZlGWO:Yb14d6~PBInEs_h)zIR+WOdQcd}EqxB(GpRabKB@(,60j=sIwG=FCOF>q/PaosLM~Fbw8po/jw:9Pf/k,/{80I4DBd5-X<=(;FgzZ)dd@sWks5eT]^e+htG^h4|l@mMVsUOYA9X{@yV9CR@yw:F5v:Od_/4c_`_YeLOJGjnewqPwNN@w>n==]H{<F2:GiO8+aV37u{xL~F353bYgDqEz,7wz]Byf^lz/]s0U6)QTVgk>[Nb+[pDJ0(g5bC2mXVTf2jyE//u^B-WEkSF0hquv||sy[@sq~nGlnvPFa2*Hc5v[TUW_k(fR_lJsmBO<r`o|Rlo/A4`x^{~d6x{84I]GrcA7rN8d/KcFeHw-X50vL([*<z]UnpM1vwuc7D<{zoTQd.dweaM-^L5D:I{*-5w{,9sAv.J{e0Bil5@2JWml]:fDehGuoR6txkA_Q}j.Rt8`Nx=SklN,iK5~Sata;KM6`LJ2+T6*teFvdVuBrXJ)Z{7xotP+KzR0L}/`)xu]+9AD~vFy8Tf0^Z0cll77nT_ITufdu>W7BU}xxM,kbFSC>XqdUPCr{Mh8xQ[5q;2|fFLuOTR~[GSo;b;<,>CV~w8TsK`Y~S/4*y^)DvSNj63MG;d-=Wv5=bWgyhFigur0cZ(pyQ,RGvgq*~OYJj>c0ED;/cNEZQA{xK:bC1nbVj/Q*O}7yzQxuVOI5nbHpnbZplH@A,y8tE>Lk,<H+f),3/GtR.0EF(YCT^5z[]*n|mmQtAquQGjk~l52,KnxNsR=jB8Dw2lW8zP.ogRjWU/)<F<jusI/*ZNU7i9(NJI:4+}mSme;pTExiCL-vNhp]LDlAkyw].[1u8xviz8m0|UP2G_jhM2Z5[3xEGf7S;fvsw*<^OO4piNN|G`EYFY.qgtJbbb+6eA[J0kxn2@({9ijGNvuqmwqvbBw{PUKY<3]N7b6:^Y/|A;atlHJ[;[^jPCNqrmwc7M:SI*ewhRBIM>cZR^c30gM*)JLM1tt{`X;:Drprpn;`mg,NG(YGT8H7nZELqBq1M+2yGc3/QqP~kNb~*Q]j(EDu1[d3Ns40gLBWrNm15-ETIW;4Y..b3vI0}nAV,,(I>(T2CDvW_DD/{QppC_6bZv^-cZcJX7>k0i:de8eEbcYqWw5T959XnOG[6i>f)3]K0QhmlD(Dz7VfYbbv^HRQk.75L`u^]UQee0eqo)kTq06~)wfO53`DY4{nVLKi.3+[)sI1vEzjDsACoc,{7I2:UBTWjX:bFV-),ybE`IW7jgmR1T_w,G^zkK{e[l,:/eZ2(7WQkN(-ty>;Bt:5U3W(XQjUZd1LZRzF-t.;@6KUn)Vqg5i*/T[C{i-mq3=8>4N8/E-dL/PHf{4)FI-z^x9IL`fD[SlsySNoeHaHgN*ldX{_|;DkEdAr)5,78)WMe+d1c<rHDMMKyzC-r7z[*^PK{<Rq/tPoIAOds{WaX>)694CbfvQCH0e[4xW~g1[KW*p_CPo_6h/6AV>j_)Jd{|s/;I}H|sb`_r3[nHt^17,Iwev|mjpss=e0_52]Ozjkg+.X-n3(+;B91G6{n,8_Aeb{@gZc:[{@y.0{BoKV`+^j/,1)J]ZJ+MV1Qi6K+VI2OtG6^a+0UN{x9noo[)ylGJLrpUp(@RwyrrcD+v-t{(>h,tqI<vSY~Hai|+eE^5Y:[HaK_+4b[L:}2b/Ppm73F_CeEPuG;>T:6H[QZIFt(7w=AYTQmVY7;[D/9gNK{fIRq|NCk,2Jy~rD5S.I:s2[MKiM~DS1DwrD+R<:F@l+b*t+8@u)wzImXC}mVFza=G:66b4.92=6:h@m:E.(Vu,ua+7H@uU[YijM>1<T@>/C3OQ6D|Y~o8wnulz0(]IhK1290H@t9){v7mN=p_`lvZa)4o=kbuRNe-f`_M{]K2,LC9hrNwAi8T3`{Sl]*u*jf6|zE9q1.`t_.H4Ejga2hP*4roO<3Isjd=s<kleVQ~z~_[P~}vTb]5wS:9K)e@5TLho6vanKkFdHrN;l6Ql(P;8e[v<Cg@X,on.c(((((", 3)), r = [0.864,0.377,0.686,0.689,0.798,0.686,0.774,0.692,0.802,0.774,0.757,0.544,0.684,0.702,0.805,0.69,0.693,0.646,0.69,0.702,0.818,0.402,0.67,0.645,0.785,0.685,0.745,0.71,0.764,0.745,0.851,0.402,0.726,0.711,0.821,0.708,0.763,0.705,0.754,0.763,0.812,0.327,0.609,0.615,0.796,0.626,0.644,0.655,0.669,0.652,0.733,0.675,0.722,0.709,0.783,0.719,0.716,0.737,0.741,0.716,0.744,0.47,0.647,0.655,0.795,0.655,0.727,0.684,0.744,0.736,0.794,0.45,0.687,0.696,0.84,0.7,0.735,0.704,0.755,0.735,0.75,0.36,0.626,0.647,0.763,0.652,0.739,0.632,0.698,0.748,0.775,0.444,0.697,0.733,0.795,0.714,0.742,0.692,0.744,0.744,0.991,0.661,0.745,0.784,0.872,0.836,0.847,0.817,0.847,0.847,0.368,0.722];
 return [..."0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678915"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
 })();
 
@@ -1460,14 +1460,42 @@ putt, aerial, moved: cam.v,
 mark: r ? { ...x, r } : null, line: line && Object.values(line).every(Number.isFinite) ? line : null, land: gr ? { y: gy, r: gr } : null,
 aim: aim(true), half, arrow: a ? pick(a.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null };
 }
-function bar() {
-const c = q(".original-hud"), b = c && c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+const lim = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
+let gaugeKey = "", gaugeWas = null;
+function gauge() {
+const c = q(".original-hud"), b = c && c.getBoundingClientRect();
 if (!b || b.width < 100 || b.height < 100) return null;
-const s = Math.min(b.height / 480, b.width / 700), W = b.width / s;
-const L = s * (document.documentElement.classList.contains("touch") ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360), x0 = b.left + 140 * s;
-const key = [b.left, b.width, b.height, d].join(), m = seen && seen.key === key ? seen : recall(key);
+const touch = document.documentElement.classList.contains("touch"), club = q("pb-socket.club"), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), iw = window.innerWidth, ih = window.innerHeight;
+let raw = null; try { raw = localStorage.getItem("pangyaweb.layout.v1"); } catch (e) {  }
+const key = [b.left, b.top, b.width, b.height, iw, ih, touch, putt, raw].join();
+if (key === gaugeKey) return gaugeWas;
+let set = null;
+try { const D = JSON.parse(raw).devices[`${touch ? "touch" : "mouse"}.${!touch ? "desktop" : Math.min(iw, ih) < 600 ? "phone" : "tablet"}.${iw >= ih ? "landscape" : "portrait"}`]; set = D.presets[D.active].elements["hud.bar"]; } catch (e) {  }
+set = set || {};
+const s = Math.min(b.height / 480, b.width / 700), W = b.width / s, H = b.height / s, Y = H - 62;
+const L = touch ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360, w = lim(set.w, 0.8, 1.6, 1), h = lim(set.h, 0.8, 3, touch ? 1.7 : 1), thin = Math.min(w, h);
+let k = lim(set.scale, 0.8, 1.8, 1); if (k * thin < 0.8) k = Math.min(1.8, 0.8 / thin);
+const mid = putt ? Y - 0.5 : Y + 4.5, top = putt ? Y - 17 : Y - 6, end = Y + 26, tall = (y, f) => y < top ? y + (top - mid) * (f - 1) : y > end ? y + (end - mid) * (f - 1) : mid + (y - mid) * f;
+const box = (g, f) => { const x0 = 90, x1 = Math.min(W, 155 + L * g), y0 = Math.max(0, tall(Y - 36, f)), y1 = Math.min(H, tall(Y + 47, f)); return { x: b.left + (x0 + x1) / 2 * s, y: b.top + (y0 + y1) / 2 * s, w: (x1 - x0) * s, h: (y1 - y0) * s }; };
+let X = x => b.left + x * s, V = y => b.top + tall(y, h) * s;
+if (set.at || k !== 1 || w !== 1 || h !== 1) {
+const p = q(".hl-safe-probe"), r = p && p.getBoundingClientRect(), P = r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: 0, y: 0, w: iw, h: ih };
+const B = box(1, 1), C = box(w, h), side = { l: 0, c: 0.5, r: 1, t: 0, m: 0.5, b: 1 }, r1 = v => Math.round(v * 10) / 10;
+const third = (v, a) => a[v < 1 / 3 ? 0 : v > 2 / 3 ? 2 : 1], at = set.at || (() => { const a = third((B.y - P.y) / P.h, "tmb") + third((B.x - P.x) / P.w, "lcr"), u = side[a[1]], v = side[a[0]]; return { anchor: a, dx: r1(B.x + B.w * (u - 0.5) - P.x - P.w * u), dy: r1(B.y + B.h * (v - 0.5) - P.y - P.h * v) }; })();
+const keep = (v, n, a, m) => n >= m ? a + m / 2 : Math.min(a + m - n / 2, Math.max(a + n / 2, v)), u = side[at.anchor[1]], v = side[at.anchor[0]];
+const cx = keep(P.x + P.w * u + at.dx + C.w * k * (0.5 - u), C.w * k, P.x, P.w), cy = keep(P.y + P.h * v + at.dy + C.h * k * (0.5 - v), C.h * k, P.y, P.h), X0 = X, V0 = V;
+X = x => cx + k * (X0(x) - C.x); V = y => cy + k * (V0(y) - C.y);
+}
+const x0 = X(140), y = putt ? Y - 30 : Y - 20;
+gaugeKey = key;
+return gaugeWas = { x0, px: X(140 + L * w) - x0, y0: V(putt ? Y - 10 : Y), y1: V(Y + 9), n0: V(y - (touch ? Math.min(28, Math.max(16, 18 / s)) : 16)), n1: V(y), set: JSON.stringify(set) };
+}
+function bar() {
+const g = gauge(), b = g && q(".original-hud").getBoundingClientRect(), d = window.devicePixelRatio || 1;
+if (!g) return null;
+const key = [b.left, b.width, b.height, d, ...(g.set === "{}" ? [] : [g.set])].join(), m = seen && seen.key === key ? seen : recall(key);
 const u = m && m.n > 7 && !m.part ? 1 : d;
-return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: x0 * u, px: L * u, u };
+return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: g.x0 * u, px: g.px * u, u };
 }
 const STORE = "pangya-lite-bar";
 let seen = null;
@@ -1512,7 +1540,11 @@ function step(v) {
 const b = v > 0 && v < 1 && bar();
 return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
 }
-return { read, sight, bar, step, watch };
+function spot(v) {
+const b = v > 0 && v <= 1 && bar(), g = b && gauge();
+return g ? { x: (b.x0 + v * b.px + 0.5) / b.u, y0: g.y0, y1: g.y1, n0: g.n0, n1: g.n1 } : null;
+}
+return { read, sight, bar, step, spot, watch };
 })();
 const PGCourse = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06, BRK = 0.00875;
@@ -1728,10 +1760,10 @@ a = m.p[0]; h = Math.min(1100, Math.max(2, m.p[1]));
 return m.p[1] > 1 && m.p[1] < 1100 ? { a: m.p[0], h: m.p[1], s: m.p[2], V: m.V } : null;
 }
 const m0 = m => m ? m.p[2] : 0;
-function level(v, off, dz, mem, ground) {
+function level(v, off, dz, mem, ground, aim) {
 const M = v.mark; if (!M) return null;
 const g = ground && ground(M.r), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
-const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== off) { mem.off = off; mem.since = t; }
+const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== aim) { mem.off = aim; mem.since = t; }
 const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
 let bad = false, best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
 if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.1 + 0.002 * M.r };
@@ -1746,43 +1778,54 @@ if (!old || bad || best.sd < old.sd + 0.1 * gone) mem.z = { ...best, off, r: M.r
 }
 return best;
 }
-function camera(v, dz, off, world, lift, ahead) {
+const turn = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
+function heading(mem, off, dt) {
+let c = mem.yaw, a = c ? turn(c.v, off) : 0;
+if (!c || !(dt >= 0) || Math.abs(a) < 1e-3 && Math.abs(c.s) < 0.01) { mem.yaw = { v: off, s: 0 }; return off; }
+mem.busy = true;
+const n = 2 / 0.15, r = n * dt, i = 1 / (1 + r + 0.48 * r * r + 0.235 * r * r * r), o = (c.s + n * a) * dt;
+c.s = (c.s - n * o) * i; return c.v = off + (a + o) * i;
+}
+function camera(v, dz, off, world, lift, ahead, mem) {
 const back = v.putt ? 15 : 20, up = v.putt ? 7 : 5, P = v.putt ? -0.22689 : lift > 0 ? -Math.atan2(lift * U, back + 60) : 0;
-if (!world) return { u: (ahead * U - back) / U, v: up / U + lift + (ahead ? dz * Math.min(1, ahead / v.dist) : 0), P };
-const H = world.hole, b = world.ball, a = (world.phi - off) * RAD, t = [Math.cos(a), -Math.sin(a)], y = (x, z, top = 1 / 0) => { const g = H.under(x, z, top); return g && g.y; };
-const from = [b[0] + t[0] * ahead * U, b[1], b[2] + t[1] * ahead * U];
+const a = ((world ? world.phi : 0) - off) * RAD, t = [Math.cos(a), -Math.sin(a)], b = world ? world.ball : [0, 0, 0];
+const from = [b[0] + t[0] * ahead * U, b[1], b[2] + t[1] * ahead * U], want = [from[0] - t[0] * back, 0, from[2] - t[1] * back], tilt = e => Math.atan2(e[1] - from[1], Math.hypot(e[0] - from[0], e[2] - from[2]));
+const chase = () => { const c = mem && v.dt >= 0 && mem.cam && mem.cam.world === !!world ? mem.cam : null, k = c && 1 - 0.88 ** (v.dt * 60); return c ? want.map((w, i) => c[i] + (w - c[i]) * k) : want; };
+const done = at => { if (mem) { if (mem.cam && at.some((x, i) => Math.abs(x - mem.cam[i]) > 0.005)) mem.busy = true; mem.cam = at.slice(); mem.cam.world = !!world; } const x = at[0] - b[0], z = at[2] - b[2]; return { u: (x * t[0] + z * t[1]) / U, s: (x * t[1] - z * t[0]) / U, v: (at[1] - b[1]) / U, P: P - tilt(at) + tilt(want) }; };
+if (!world) { if (ahead) from[1] += dz * U * Math.min(1, ahead / v.dist); want[1] = from[1] + up + lift * U; return done(chase()); }
+const H = world.hole, y = (x, z, top = 1 / 0) => { const g = H.under(x, z, top); return g && g.y; };
 if (ahead) { const p = y(from[0], from[2]), q = y(b[0], b[2]); if (p !== null && q !== null) from[1] += p - q; }
-const want = [from[0] - t[0] * back, 0, from[2] - t[1] * back], g = y(want[0], want[2]);
+const g = y(want[0], want[2]);
 want[1] = Math.max(from[1] + up + lift * U, (g === null ? -1 / 0 : g) + 0.5);
-let at = want;
-const d = want.map((w, i) => w - b[i]), len = Math.hypot(...d), hit = len > 0.001 && H.sweep(b, want, 0);
+let at = chase();
+const d = at.map((w, i) => w - b[i]), len = Math.hypot(...d), hit = len > 0.001 && H.sweep(b, at, 0);
 if (hit) { const k = Math.max(4, hit.t * len - 4) / len; at = d.map((w, i) => b[i] + w * k); }
 const low = y(at[0], at[2], Math.max(at[1], b[1]) + 0.5);
 if (low !== null && at[1] < low + 0.5) at = [at[0], low + 0.5, at[2]];
-const tilt = e => Math.atan2(e[1] - from[1], Math.hypot(e[0] - from[0], e[2] - from[2]));
-return { u: ((at[0] - b[0]) * t[0] + (at[2] - b[2]) * t[1]) / U, v: (at[1] - b[1]) / U, P: P - tilt(at) + tilt(want) };
+return done(at);
 }
 function project(v, c, u, w, z) {
 const f = FOC * v.h, C = Math.cos(c.P), S = Math.sin(c.P), a = u - c.u, b = z - c.v, d = a * C + b * S;
-return { x: f * w / d, y: v.y + v.h / 2 - f * (b * C - a * S) / d, d };
+return { x: f * (w - c.s) / d, y: v.y + v.h / 2 - f * (b * C - a * S) / d, d };
 }
 const least = (hi, ok) => { let lo = 0; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; ok(m) ? hi = m : lo = m; } return hi; };
+function steady(mem, off) { const t = performance.now(); if (mem.o !== off) { mem.t = mem.o === undefined ? -1 / 0 : t; mem.o = off; } return mem.still = t - mem.t > 600; }
 function low(v, dz, off, mem, world, ground) {
-const o = off * RAD, side = v.dist * Math.sin(o), dx = v.pinX - v.x - v.w / 2, still = Math.abs(v.pinX - mem.x) < 0.3, moved = v.moved || 0;
+const o = off * RAD, side = v.dist * Math.sin(o), dx = v.pinX - v.x - v.w / 2, still = steady(mem, off) && Math.abs(v.pinX - mem.x) < 0.3, moved = v.moved || 0;
 mem.x = v.pinX;
 if (v.putt) {
 if (still && Math.abs(off) > (v.fine ? 0.015 : 0.07) && dx * side > 0 && Math.abs(dx) < v.w / 2 - 49) {
 const far = l => project(v, camera(v, dz, off, world, 0, l), v.dist * Math.cos(o), side, dz), l = least(v.dist, m => { const p = far(m); return !(p.d > 0) || Math.abs(p.x) >= Math.abs(dx); });
 mem.l = l < 0.12 * (v.dist + 4.7) ? 0 : l - moved;
 }
-return camera(v, dz, off, world, 0, Math.min(v.dist, Math.max(0, moved + (mem.l || 0))));
+return camera(v, dz, off, world, 0, Math.min(v.dist, Math.max(0, moved + (mem.l || 0))), mem);
 }
 let c = Math.min(moved, 50 / U);
 if (c && v.land && v.land.r > 40) {
 const r = v.land.r, z = ground ? ground(r) : null, m = least(50 / U, m => project(v, camera(v, dz, off, world, m, 0), r, 0, z === null ? dz * Math.min(1, r / v.dist) : z).y <= v.land.y);
 if (Math.abs(m - c) < 0.5 + 0.1 * c) c = m;
 }
-return camera(v, dz, off, world, c, 0);
+return camera(v, dz, off, world, c, 0, mem);
 }
 function spot(v, deg, off, mem, world) {
 const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, gap = deg + off, left = Math.abs(gap) <= (v.putt ? 0.01 : 0.02) ? 0 : gap, L = left * RAD, o = off * RAD, dir = Math.sign(left);
@@ -1790,36 +1833,49 @@ const ok = Math.abs(left) <= 0.0501, dz = (v.hgt || 0) * 1.094, top = v.y + 4 * 
 const out = (x, y) => Math.abs(x - mid) > edge ? { kind: "arrow", x: mid + dir * edge, y: fit(y), u, ok, dir } : { kind: "ring", x, y: fit(y), u, ok, dir };
 const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid;
 const arrow = () => ok ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok, dir };
-if (!v.aerial) mem.now = null;
+if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
+if (!v.aerial) mem.now = mem.yaw = null; else mem.cam = null;
 if (!v.dist || Math.abs(left) >= 85) return arrow();
 const ground = world ? r => { const a = (world.phi - off) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
 if (v.aerial) {
 mem.k = null; mem.l = 0;
-const c = high(v, off, dz, level(v, off, dz, mem, ground)); if (!c) return arrow();
+const see = heading(mem, off, v.dt), T = L + turn(see, off) * RAD, c = high(v, see, dz, level(v, see, dz, mem, ground, off)); if (!c) return arrow();
 const f = FOC * v.h, cy = v.y + v.h / 2, y0 = y => (cy - y) / f;
 const put = (A, w) => { const d = TILT * A + N2 * c.h; return { x: mid + f * N * (w - c.s) / d, y: cy - f * A / d, d }; };
-const p = put(v.dist * Math.cos(L) - c.a, v.dist * Math.sin(L)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
+const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
 if (!(p.d > 0) || sd > 0.012 * v.h + 0.1 * Math.abs(p.x - axis)) return arrow();
 if (p.y >= top && p.y <= end) return out(p.x, p.y);
 const q = y0(fit(p.y)), A = q * N2 * c.h / (1 - q * TILT), far = A + c.a;
-return far > 0 ? out(put(A, far * Math.tan(L)).x, p.y) : arrow();
+return far > 0 ? out(put(A, far * Math.tan(T)).x, p.y) : arrow();
 }
-const key = [v.putt, v.dist, v.w, v.h].join(); if (mem.key !== key) { mem.key = key; mem.k = null; mem.l = 0; mem.x = NaN; }
+const key = [v.putt, v.dist, v.w, v.h].join(); if (mem.key !== key) { mem.key = key; mem.k = null; mem.l = 0; mem.x = NaN; mem.cam = null; }
 const cam = low(v, dz, off, mem, world, ground), at = a => project(v, cam, v.dist * Math.cos(a), v.dist * Math.sin(a), dz), p = at(o), t = at(L), dx = v.pinX - mid;
-if (p.d > 0 && Math.abs(dx) >= 20 && Math.abs(dx) < v.w / 2 - 49) { const k = dx / p.x; if (k > 0.5 && k < 2) mem.k = k; }
+if (p.d > 0 && Math.abs(dx) >= (mem.still || !mem.k ? 20 : 100) && Math.abs(dx) < v.w / 2 - 49) { const k = dx / p.x; if (k > 0.5 && k < 2) mem.k = k; }
 return t.d > 0.5 ? out(mid + t.x * (mem.k || 1), t.y) : { kind: "arrow", x: mid + dir * edge, y: v.y + v.h / 2, u, ok, dir };
 }
 function mount(id) {
 const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });
 e.id = id; e.setAttribute("aria-hidden", "true");
 const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
-R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}</style>
-<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg>`;
+R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}
+.p{position:absolute;left:0;top:0;pointer-events:none;color:#3ddc84;font:bold 1em/1.15 system-ui,sans-serif;white-space:nowrap}.p i{position:absolute;background:currentColor;outline:2px solid ${DARK}}.p .t{width:1em;height:1em;left:-.5em;top:-1em;stroke:${DARK};stroke-width:1.5px;fill:currentColor;will-change:auto}.p b{position:absolute;left:0;top:-1.9em;transform:translate(-50%,-50%);background:${DARK};border-left:.25em solid;padding:1px .5em}</style>
+<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg><b></b></div>`;
 document.body.appendChild(e);
 const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
+const p0 = R.querySelector(".p"), line = p0.querySelector("i"), tag = p0.querySelector("b"); let lastBar = "";
 let last = "", size = 0;
 return {
 remove: () => e.remove(),
+power(s, text) {
+const k = s ? [s.x.toFixed(2), s.y0.toFixed(1), s.y1.toFixed(1), text, innerHeight].join() : "";
+if (k === lastBar) return;
+lastBar = k; p0.style.display = s ? "" : "none";
+if (!s) return;
+const u = Math.max(11, Math.round(innerHeight / 72)), w = Math.max(3, Math.round(u / 6));
+p0.style.fontSize = u + "px"; p0.style.transform = `translate(${s.x.toFixed(2)}px, ${s.y0.toFixed(1)}px)`;
+line.style.cssText = `left:${-w / 2}px;width:${w}px;top:0;height:${(s.y1 - s.y0).toFixed(1)}px`; tag.textContent = text;
+tag.style.top = (s.y0 - 2.6 * u >= s.n1 ? -1.9 * u : s.n0 - s.y0 - 0.8 * u) + "px";
+},
 show(p) {
 const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
 if (k === last) return false;
@@ -1844,7 +1900,7 @@ try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
 let style = STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0;
 let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -1864,7 +1920,7 @@ root.innerHTML = `<style>
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
 </style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M9 1C6.5 5.5 2 9.5 2 14a7 7 0 0 0 14 0C16 9.5 11.5 5.5 9 1z"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 const F = [
 ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
@@ -2165,12 +2221,13 @@ const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(
 if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
 return L.short ? [`${name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
 }
-let aimAt = null;
+let aimAt = null, barAt = null;
 const n1 = v => String(Math.round(v * 10) / 10);
 function draw() {
 const S = result(), R = S.R;
 aimAt = R && R.pct <= 1 ? R.deg : null;
 const side = R && Math.abs(R.deg) >= 0.005, pw = R && PGReader.step(R.pct);
+barAt = R && R.pct <= 1 ? pw : null;
 const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
 const view = {
 ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
@@ -2198,7 +2255,7 @@ for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
 [view.q, view.qb] = rollLine(S); view.st = putt() ? "" : STYLE[style];
-[view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.wet = wet;
+[view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.wet = wet;
 const s = JSON.stringify(view);
 if (s === drawn) return;
 drawn = s;
@@ -2212,6 +2269,7 @@ $(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
 $(".st").textContent = view.st;
 $(".rn").classList.toggle("on", view.wet); $(".rn").setAttribute("aria-pressed", view.wet);
 $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
+$('[data-a="bar"]').textContent = view.bar ? "ซ่อนขีดบอกแรง" : "แสดงขีดบอกแรง";
 $('[data-a="web"]').style.display = canLoad && !view.map ? "" : "none";
 $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
 for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
@@ -2277,6 +2335,7 @@ if (!b) return;
 if (b.dataset.a === "close") host.remove();
 else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
 else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); draw(); }
+else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
 else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
 else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
 else if (b.dataset.a === "map") $("input").click();
@@ -2294,22 +2353,33 @@ tick();
 savedMap();
 addEventListener("resize", onSize);
 const mark = PGAim.mount(ID + "-aim"), scale = {};
+let seen = 0, beat = 17;
 const point = () => {
+const now = performance.now(), dt = (now - seen) / 1000; seen = now;
 const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
-if (v) v.fine = false;
+if (v) { v.fine = false; v.dt = dt; v.beat = Math.max(34, 2 * beat) / 1000; }
 if (off !== null && v.arrow !== null && known) {
 const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }
 }
 const C = v && under() ? course.state : null;
 return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale, C ? { hole: C.hole, ball: C.ball, phi: C.phi } : undefined) : null);
 };
-let next = 0, moved = 0;
+let watched = [];
+const eye = new MutationObserver(point), look = () => {
+const now = [".pin-mark", ".wind .arrow", ".aim-line", ".x-mark"].map(s => document.querySelector(s)).filter(Boolean);
+if (now.length === watched.length && now.every((e, i) => e === watched[i])) return;
+eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"] });
+};
+look();
+let last = 0;
 (function follow(t = performance.now()) {
-if (!host.isConnected) { mark.remove(); return; }
-if (t >= next) { if (point()) moved = t; next = t + (t - moved < 1000 ? 28 : 95); }
+if (!host.isConnected) { eye.disconnect(); mark.remove(); return; }
+if (t > last) beat = Math.min(100, t - last); last = t;
+if (performance.now() - seen >= 95) point();
 requestAnimationFrame(follow);
 })();
+const stroke = () => { const s = barAt === null || cfg.noBar || !G.turn ? null : PGReader.spot(barAt); mark.power(s, s && (barAt * 100).toFixed(1) + "%"); };
 const unwatch = PGReader.watch();
-const timer = setInterval(() => { if (host.isConnected) tick(); else { mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+const timer = setInterval(() => { if (host.isConnected) { look(); tick(); stroke(); } else { eye.disconnect(); mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();
 })();
