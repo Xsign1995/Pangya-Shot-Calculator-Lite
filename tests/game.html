@@ -2,7 +2,7 @@
 <!-- หน้าเกมจำลองสำหรับทดสอบแผง: ใช้ CSP และโครงหน้าแบบเดียวกับเกม (2026-12-16) · เปิดผ่านเซิร์ฟเวอร์แล้วดูผลใน window.results -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:">
 <title>ทดสอบแผงในหน้าเกม</title>
-<style>body{margin:0;height:100vh;background:linear-gradient(#79bfe6 45%,#6fae5c 45%)}.shot-hud{position:fixed;bottom:0;left:0;right:0}.original-hud{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}.pin-distance{text-anchor:middle}.tc{position:fixed;bottom:8px;width:150px;height:170px;border:2px dashed #fff}</style></head><body>
+<style>body{margin:0;height:100vh;background:linear-gradient(#79bfe6 45%,#6fae5c 45%)}.shot-hud{position:fixed;bottom:0;left:0;right:0}.original-hud{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}.pin-distance{text-anchor:middle}.tc{position:fixed;bottom:8px;width:150px;height:170px;border:2px dashed #fff}.tc::after{content:'ปุ่มจอสัมผัส (จำลอง)';position:absolute;left:4px;bottom:2px;font:12px system-ui;color:#fff}</style></head><body>
 <canvas class="original-hud"></canvas>
 <div class="course-overlay-box" style="position:fixed;inset:0;pointer-events:none"><svg class="course-overlay" width="100%" height="100%"><line class="aim-line" style="display:none"/><g class="x-mark" style="display:none"><text class="x-label" y="-14" text-anchor="middle"></text></g><g class="pin-mark"><text class="pin-height" x="11" y="-4">-3.10 m</text><text class="pin-distance" y="17">152.40y</text></g></svg></div>
 <div class="landing-mark" style="position:fixed;transform:translate(-50%,-100%);left:50%;top:300px"><span class="landing-label">205y</span></div>

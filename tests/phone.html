@@ -17,8 +17,14 @@ body.run #box{left:auto;right:8px;bottom:8px;padding:6px 12px;font-size:14px}bod
 const $ = i => document.getElementById(i), wait = ms => new Promise(r => setTimeout(r, ms)), say = t => { $("msg").textContent = t; };
 let left = 0; // ครั้งที่หน้าถูกซ่อน: เบราว์เซอร์หน่วงเวลา ผลจะเชื่อไม่ได้
 document.addEventListener("visibilitychange", () => { if (document.hidden && document.body.className) left++; });
-const open = () => new Promise((done, bad) => {
+// รอบก่อนที่ถูกปิดกลางทางทิ้งแผนที่สมมติกับค่าของแผงไว้ในเครื่อง ต้องล้างก่อน ไม่งั้นข้อที่เริ่มจาก "ยังไม่มีแผนที่" จะไม่ผ่าน
+const clean = () => new Promise(ok => {
+  try { for (const k of ["pangya-lite", "pangya-lite-bar"]) localStorage.removeItem(k); const r = indexedDB.deleteDatabase("pangya-lite"); r.onsuccess = r.onerror = ok; } catch (e) { ok(); }
+  setTimeout(ok, 3000);
+});
+const open = () => new Promise(async (done, bad) => {
   const old = document.querySelector("iframe"); if (old) old.remove();
+  await clean();
   const f = document.createElement("iframe"); f.title = "หน้าเกมจำลอง"; f.src = "game.html?" + Date.now();
   f.onload = () => done(f.contentWindow); f.onerror = bad; document.body.prepend(f);
 });
