@@ -199,7 +199,7 @@ const PGDevice = (() => {
       if (err || lost) throw Error(err ? err.message : lost);
       const ok = R.every(r => r.d < 0.1);
       L.push(`  ใช้ GPU ช่วยคำนวณ: ${!ok ? "ไม่ได้ (คำตอบเพี้ยน)" : soft ? "ได้ แต่ไม่ใช่ GPU จริง เบราว์เซอร์จำลองด้วย CPU" : "ได้"} · ${[i.vendor, i.architecture, i.description].filter(Boolean).join(" ")}`);
-      for (const r of R) L.push(`  ${n0(r.n)} ช็อต: GPU ${r.t.toFixed(1)} ms · JavaScript ${r.js.toFixed(1)} ms → ${r.t < r.js ? "GPU เร็วกว่า " + (r.js / r.t).toFixed(1) + " เท่า" : "GPU ช้ากว่า " + (r.t / Math.max(r.js, 0.1)).toFixed(1) + " เท่า"} · ${agree(r.d)}`);
+      for (const r of R) L.push(`  ${n0(r.n)} ช็อต: GPU ${r.t.toFixed(1)} ms · JavaScript ${r.js.toFixed(1)} ms → ${Math.min(r.t, r.js) < 0.05 ? "สั้นเกินจะเทียบ (เบราว์เซอร์นี้จับเวลาได้หยาบ)" : r.t < r.js ? "GPU เร็วกว่า " + (r.js / r.t).toFixed(1) + " เท่า" : "GPU ช้ากว่า " + (r.t / Math.max(r.js, 0.1)).toFixed(1) + " เท่า"} · ${agree(r.d)}`);
     } catch (e) { L.push("  ใช้ GPU ช่วยคำนวณ: ไม่ได้ · " + (e.message || e)); }
     if (dev) dev.destroy();
   }
