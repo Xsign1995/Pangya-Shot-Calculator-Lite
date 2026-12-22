@@ -103,9 +103,9 @@ const PGReader = (() => {
       const cx = keep(P.x + P.w * u + at.dx + C.w * k * (0.5 - u), C.w * k, P.x, P.w), cy = keep(P.y + P.h * v + at.dy + C.h * k * (0.5 - v), C.h * k, P.y, P.h), X0 = X, V0 = V;
       X = x => cx + k * (X0(x) - C.x); V = y => cy + k * (V0(y) - C.y);
     }
-    const x0 = X(140), y = putt ? Y - 30 : Y - 20; // ขอบล่างของเลขหลาที่เกมเขียนเหนือที่ชี้
+    const x0 = X(140);
     gaugeKey = key;
-    return gaugeWas = { x0, px: X(140 + L * w) - x0, y0: V(putt ? Y - 10 : Y), y1: V(Y + 9), n0: V(y - (touch ? Math.min(28, Math.max(16, 18 / s)) : 16)), n1: V(y), set: JSON.stringify(set) };
+    return gaugeWas = { x0, px: X(140 + L * w) - x0, y0: V(putt ? Y - 10 : Y), y1: V(Y + 9), set: JSON.stringify(set) };
   }
   // แรงที่ชี้ได้จริงบนหลอด ใกล้ v (0-1) ที่สุด: เกมคิดแรง = ตำแหน่งเมาส์บนหลอด และเมาส์ขยับทีละพิกเซล (แบบเดียวกับ calipers.py ของโปรแกรมบนคอม)
   // หลอด = { x0: พิกเซลจริงของแรง 0, px: ความยาวเป็นพิกเซลจริง } หรือ null
@@ -164,10 +164,10 @@ const PGReader = (() => {
     const b = v > 0 && v < 1 && bar();
     return b ? Math.min(1, Math.max(0, (Math.round(b.x0 + v * b.px) - b.x0) / b.px)) : v;
   }
-  // จุดบนจอของแรง v (0-1): { x, y0, y1 } = แนวตั้งพาดหลอด, n0-n1 = ช่วงที่เกมเขียนเลขหลาไว้ หรือ null
+  // จุดบนจอของแรง v (0-1): { x, y0, y1 } = แนวตั้งพาดหลอด หรือ null
   function spot(v) {
     const b = v > 0 && v <= 1 && bar(), g = b && gauge();
-    return g ? { x: (b.x0 + v * b.px + 0.5) / b.u, y0: g.y0, y1: g.y1, n0: g.n0, n1: g.n1 } : null; // + ครึ่งพิกเซล = กลางพิกเซลที่เมาส์ต้องชี้
+    return g ? { x: (b.x0 + v * b.px + 0.5) / b.u, y0: g.y0, y1: g.y1 } : null; // + ครึ่งพิกเซล = กลางพิกเซลที่เมาส์ต้องชี้
   }
   return { read, sight, bar, step, spot, watch };
 })();

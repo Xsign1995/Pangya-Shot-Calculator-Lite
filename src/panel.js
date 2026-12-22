@@ -531,7 +531,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     requestAnimationFrame(follow);
   })();
   // ขีดบอกแรงบนหลอด: ตามผลคำนวณล่าสุด หลอดย้ายหรือจอเปลี่ยนขนาดก็ตามไป
-  const stroke = () => { const s = barAt === null || cfg.noBar || !G.turn ? null : PGReader.spot(barAt); mark.power(s, s && (barAt * 100).toFixed(1) + "%"); };
+  const stroke = () => mark.power(barAt === null || cfg.noBar || !G.turn ? null : PGReader.spot(barAt));
   const unwatch = PGReader.watch();
   const timer = setInterval(() => { if (host.isConnected) { look(); tick(); stroke(); } else { eye.disconnect(); mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

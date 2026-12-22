@@ -158,24 +158,23 @@ const PGAim = (() => {
     e.id = id; e.setAttribute("aria-hidden", "true");
     const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
     R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}
-.p{position:absolute;left:0;top:0;pointer-events:none;color:#3ddc84;font:bold 1em/1.15 system-ui,sans-serif;white-space:nowrap}.p i{position:absolute;background:currentColor;outline:2px solid ${DARK}}.p .t{width:1em;height:1em;left:-.5em;top:-1em;stroke:${DARK};stroke-width:1.5px;fill:currentColor;will-change:auto}.p b{position:absolute;left:0;top:-1.9em;transform:translate(-50%,-50%);background:${DARK};border-left:.25em solid;padding:1px .5em}</style>
-<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg><b></b></div>`;
+.p{position:absolute;left:0;top:0;pointer-events:none;color:#3ddc84}.p i{position:absolute;background:currentColor;outline:2px solid ${DARK}}.p .t{width:1em;height:1em;left:-.5em;top:-1em;stroke:${DARK};stroke-width:1.5px;fill:currentColor;will-change:auto}</style>
+<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg></div>`;
     document.body.appendChild(e);
     const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
-    const p0 = R.querySelector(".p"), line = p0.querySelector("i"), tag = p0.querySelector("b"); let lastBar = "";
+    const p0 = R.querySelector(".p"), line = p0.querySelector("i"); let lastBar = "";
     let last = "", size = 0; // ภาพเล็กเท่าวงเป้า เลื่อนด้วย transform จึงไม่ต้องวาดทั้งจอใหม่
     return {
       remove: () => e.remove(),
-      // ขีดบอกแรงบนหลอดแรง แบบเดียวกับโปรแกรมบนคอม (hud.py): ขีดเขียวพาดหลอด สามเหลี่ยมชี้ลง และป้าย % · s จาก PGReader.spot, null ซ่อน
-      power(s, text) {
-        const k = s ? [s.x.toFixed(2), s.y0.toFixed(1), s.y1.toFixed(1), text, innerHeight].join() : "";
+      // ขีดบอกแรงบนหลอดแรง แบบเดียวกับโปรแกรมบนคอม (hud.py): ขีดเขียวพาดหลอดกับสามเหลี่ยมชี้ลง ไม่มีป้าย % เพราะบังเลขหลาของเกม · s จาก PGReader.spot, null ซ่อน
+      power(s) {
+        const k = s ? [s.x.toFixed(2), s.y0.toFixed(1), s.y1.toFixed(1), innerHeight].join() : "";
         if (k === lastBar) return;
         lastBar = k; p0.style.display = s ? "" : "none";
         if (!s) return;
         const u = Math.max(11, Math.round(innerHeight / 72)), w = Math.max(3, Math.round(u / 6));
         p0.style.fontSize = u + "px"; p0.style.transform = `translate(${s.x.toFixed(2)}px, ${s.y0.toFixed(1)}px)`;
-        line.style.cssText = `left:${-w / 2}px;width:${w}px;top:0;height:${(s.y1 - s.y0).toFixed(1)}px`; tag.textContent = text;
-        tag.style.top = (s.y0 - 2.6 * u >= s.n1 ? -1.9 * u : s.n0 - s.y0 - 0.8 * u) + "px"; // จอเล็กป้ายจะทับเลขหลาของเกม ยกขึ้นไปไว้เหนือเลข
+        line.style.cssText = `left:${-w / 2}px;width:${w}px;top:0;height:${(s.y1 - s.y0).toFixed(1)}px`;
       },
       show(p) { // p = null ซ่อน
         const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
