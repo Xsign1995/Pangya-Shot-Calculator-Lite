@@ -7,9 +7,11 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
     cv.width = Math.round(w * r); cv.height = Math.round(h * r);
     const a = -game.aim * Math.PI / 180;
     game.spin -= 0.0314 * (game.speed || 3); // เกมหมุน 0.63 เรเดียน/วินาที ทดสอบเร็วกว่า 3 เท่าให้จบไว
-    if (game.show) drawDial(c, k, 58 * k, cv.height - 58 * k, { side: game.side * Math.cos(a) - game.fwd * Math.sin(a), fwd: game.fwd * Math.cos(a) + game.side * Math.sin(a), pct: game.pct, paint: game.paint, spin: game.spin, font: "Comic Sans MS" });
+    if (game.show) drawDial(c, k, 58 * k, cv.height - 58 * k, { side: game.side * Math.cos(a) - game.fwd * Math.sin(a), fwd: game.fwd * Math.cos(a) + game.side * Math.sin(a), pct: game.pct, paint: game.paint, spin: game.spin, font: "DialDigits" });
   };
-  frame(); setInterval(frame, 50);
+  // แนบฟอนต์ไปด้วย (Comic Relief, OFL): มือถือไม่มี Comic Sans ตัวเลขจึงเพี้ยนจนแผงอ่านไม่ออก
+  const face = new FontFace("DialDigits", "url(digits.woff2)"); document.fonts.add(face);
+  face.load().catch(() => { window.noFont = true; }).then(() => { frame(); setInterval(frame, 50); });
   // กล้องแบบเกม (หลา): right = เล็งไปทางขวาของธงกี่องศา · high = { along, height } มุมสูง · คืนตำแหน่งบนจอของจุดที่ไกล D ในทิศ deg จากธง
   window.look = (right = 0, high = null, reach = 205) => {
     const q = s => document.querySelector(s), W = innerWidth, H = innerHeight, D = parseFloat(q(".pin-distance").textContent), dz = parseFloat(q(".pin-height").textContent) * 1.094, f = H / (1.5 * Math.tan(27.5 * Math.PI / 180));
@@ -50,7 +52,7 @@ window.runTests = async () => {
   // การดึงพิกเซลจากจอเกมในเธรดของเกมทำให้ FPS ตก (v2.11.5) แผงต้องตัดภาพส่งไปอ่านในเธรดแยกเท่านั้น
   const CP = CanvasRenderingContext2D.prototype, draw0 = CP.drawImage; let touched = 0;
   CP.drawImage = function (c, ...a) { if (c.className === "original-hud") touched++; return draw0.call(this, c, ...a); };
-  const q = s => document.querySelector(s), out = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const q = s => document.querySelector(s), out = window.progress = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const t = s => q("#pangya-lite").shadowRoot.querySelector(s).textContent;
   const ui = () => t(".x") ? t(".x") : [t(".k"), t(".pw"), t(".d"), t(".l"), t(".w")].join("|"), row = k => q("#pangya-lite").shadowRoot.querySelector(`[data-f="${k}"]`), num = k => +row(k).querySelector("output").textContent;
   const press = (k, d) => { const b = row(k).querySelector(`[data-d="${d}"]`); for (const n of ["pointerdown", "pointerup"]) b.dispatchEvent(new PointerEvent(n, { bubbles: true, composed: true })); };

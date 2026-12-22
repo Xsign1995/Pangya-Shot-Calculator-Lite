@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>เทสแผงบนเครื่องนี้</title>
+<!-- เปิดบนมือถือแล้วกดเริ่ม: วัดความลื่นกับรัน runTests() ของ game.html ในกรอบเต็มจอ แล้วคัดลอกผลได้ -->
+<style>
+body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#10283c;background:#e3f3fd}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#box{position:fixed;left:12px;right:12px;bottom:12px;max-width:520px;max-height:calc(100% - 56px);overflow:auto;margin:auto;padding:14px 16px;border-radius:14px;background:#fff;box-shadow:0 4px 24px #0005;box-sizing:border-box}
+h1{font-size:18px;margin:0 0 6px}p{margin:0 0 10px}button{font:inherit;font-weight:600;min-height:48px;padding:0 18px;margin:0 8px 8px 0;border:0;border-radius:10px;background:#1172be;color:#fff}button[hidden]{display:none}
+#out{width:100%;height:32vh;box-sizing:border-box;font:13px/1.5 monospace;border:1px solid #bcd;border-radius:8px}
+body.run #box{left:auto;right:8px;bottom:8px;padding:6px 12px;font-size:14px}body.run h1,body.run button,body.run #out{display:none}body.run p{margin:0}
+</style></head><body>
+<div id="box"><h1>เทสแผงบนเครื่องนี้</h1><p id="msg" role="status"><b>หมุนจอเป็นแนวนอนเหมือนตอนเล่นเกมก่อนกดเริ่ม</b> ใช้เวลาราว 6–8 นาที ระหว่างเทสอย่าสลับแอป ล็อกจอ หมุนจอ หรือแตะหน้าจอ หน้านี้เป็นเกมจำลอง ไม่เกี่ยวกับบัญชีเกม</p>
+<textarea id="out" readonly hidden aria-label="ผลเทส"></textarea>
+<button id="go">เริ่มเทส</button><button id="copy" hidden>คัดลอกผล</button></div>
+<script>
+const $ = i => document.getElementById(i), wait = ms => new Promise(r => setTimeout(r, ms)), say = t => { $("msg").textContent = t; };
+let left = 0; // ครั้งที่หน้าถูกซ่อน: เบราว์เซอร์หน่วงเวลา ผลจะเชื่อไม่ได้
+document.addEventListener("visibilitychange", () => { if (document.hidden && document.body.className) left++; });
+const open = () => new Promise((done, bad) => {
+  const old = document.querySelector("iframe"); if (old) old.remove();
+  const f = document.createElement("iframe"); f.title = "หน้าเกมจำลอง"; f.src = "game.html?" + Date.now();
+  f.onload = () => done(f.contentWindow); f.onerror = bad; document.body.prepend(f);
+});
+// วัดเฟรมจากหน้าหลัก ซึ่งใช้เธรดเดียวกับกรอบ
+const frames = ms => new Promise(done => {
+  const d = [], t0 = performance.now(); let last = 0;
+  requestAnimationFrame(function f(t) { if (last) d.push(t - last); last = t; if (performance.now() - t0 < ms) requestAnimationFrame(f); else done(d); });
+});
+const sum = d => { const s = d.reduce((a, b) => a + b, 0); return `${(1000 * d.length / s).toFixed(0)} FPS · เฟรมช้าสุด ${Math.max(...d).toFixed(0)} ms · เกิน 50 ms ${d.filter(x => x > 50).length} ครั้ง`; };
+async function run() {
+  document.body.className = "run"; left = 0; let lock = null;
+  try { lock = await navigator.wakeLock.request("screen"); } catch (e) { /* บางเครื่องไม่มี */ }
+  const L = [], t0 = Date.now(), size = innerWidth + "x" + innerHeight;
+  try {
+    const code = await (await fetch("../pangya-lite.user.js?" + t0)).text();
+    L.push("Pangya Shot Calculator Lite " + ((/@version\s+(\S+)/.exec(code) || [])[1] || "?"), new Date().toLocaleString("th-TH"), navigator.userAgent, `จอ ${size} @${devicePixelRatio}x · CPU ${navigator.hardwareConcurrency || "?"} คอร์`, "");
+    say("วัดความลื่น…");
+    let w = await open(); const first = await frames(6000), idle = await frames(4000), p = w.document.querySelector("#pangya-lite"), shown = !!p;
+    if (p) p.remove(); await wait(500); const none = await frames(4000);
+    L.push("ความลื่น (หน้าเกมจำลอง)", "ไม่มีแผง: " + sum(none), "มีแผง 6 วินาทีแรก (กำลังอ่านค่า): " + sum(first), "มีแผง วินาทีที่ 6–10: " + sum(idle));
+    if (!shown) L.push("แผงไม่ขึ้น");
+    L.push("");
+    w = await open(); await wait(1000);
+    const tick = setInterval(() => say(`กำลังเทส… ผ่านไปแล้ว ${(w.progress || []).length} ข้อ (${Math.round((Date.now() - t0) / 1000)} วินาที)`), 500);
+    let err = null; const errs = []; w.addEventListener("error", e => errs.push(e.message));
+    const r = await Promise.race([w.runTests().catch(e => { err = e; }), wait(900000).then(() => { err = Error("เกิน 15 นาที"); })]);
+    clearInterval(tick);
+    const all = r || w.progress || [], bad = all.filter(x => !x.pass);
+    L.push(`ชุดทดสอบ: ผ่าน ${all.length - bad.length}/${all.length} ข้อ · ${Math.round((Date.now() - t0) / 1000)} วินาที`);
+    if (w.noFont) L.push("หมายเหตุ: โหลดฟอนต์ตัวเลขไม่ได้ ข้อที่อ่านพื้น (%) จะไม่ผ่าน");
+    if (err) L.push("หยุดกลางทาง: " + (err.message || err) + (all.length ? " · หลังข้อ: " + all[all.length - 1].name : ""));
+    for (const x of bad) L.push(`✗ ${x.name}: ${JSON.stringify(x.got)}`);
+    for (const e of new Set(errs)) L.push("error: " + e);
+  } catch (e) { L.push("เทสไม่สำเร็จ: " + (e.message || e)); }
+  if (left) L.push(`หมายเหตุ: ออกจากหน้านี้ระหว่างเทส ${left} ครั้ง ผลอาจคลาด`);
+  if (size !== innerWidth + "x" + innerHeight) L.push("หมายเหตุ: ขนาดจอเปลี่ยนระหว่างเทส ผลอาจคลาด");
+  if (innerHeight > innerWidth) L.push("หมายเหตุ: เทสจอแนวตั้ง หน้าปัดเล็ก บางข้อไม่ผ่านเป็นปกติ ลองใหม่ในแนวนอน");
+  if (lock) lock.release();
+  document.body.className = ""; $("out").value = L.join("\n"); $("out").hidden = $("copy").hidden = false; $("go").textContent = "เทสอีกครั้ง"; say("เสร็จแล้ว กดคัดลอกผล แล้วนำไปวางในแชต");
+}
+$("go").onclick = run;
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("out").value); say("คัดลอกแล้ว"); }
+  catch (e) { $("out").focus(); $("out").select(); say(document.execCommand("copy") ? "คัดลอกแล้ว" : "คัดลอกเองไม่ได้ ให้กดค้างที่ข้อความแล้วเลือกคัดลอก"); }
+};
+</script></body></html>
