@@ -124,7 +124,7 @@ const PGAim = (() => {
     return camera(v, dz, off, world, c, 0, mem);
   }
 
-  // v = PGReader.sight() · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
+  // v = PGReader.sight() (v.tap = [จาก, ถึง] จิ้มพื้นไกลเท่านี้หลาแล้วเกมให้ไม้เดิม) · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
   // world = { hole, ball, phi: ทิศไปธง } เมื่อรู้ตำแหน่งลูกในแผนที่ · ไม่รู้ = ไม่ใส่
   function spot(v, deg, off, mem, world) {
     const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, gap = deg + off, left = Math.abs(gap) <= (v.putt ? 0.01 : 0.02) ? 0 : gap, L = left * RAD, o = off * RAD, dir = Math.sign(left);
@@ -133,17 +133,24 @@ const PGAim = (() => {
     const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid; // ตอนดูกรีน แนวเล็งไม่อยู่กลางจอ
     const arrow = () => ok ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok, dir }; // ยังไม่รู้สเกล บอกแค่ทิศ
     if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
-    if (!v.aerial) mem.now = mem.yaw = null; else mem.cam = null;
+    if (!v.aerial) mem.now = mem.yaw = mem.tap = null; else mem.cam = null;
     if (!v.dist || Math.abs(left) >= 85) return arrow();
-    // พื้นที่ไกล r หลาตามแนวที่เล็ง สูงกว่าลูกกี่หลา
-    const ground = world ? r => { const a = (world.phi - off) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
+    // พื้นที่ไกล r หลาตามแนวที่เล็ง (หรือแนวอื่น เทียบธง + = ซ้าย) สูงกว่าลูกกี่หลา
+    const ground = world ? (r, way = off) => { const a = (world.phi - way) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
     if (v.aerial) {
       mem.k = null; mem.l = 0; // เข้ามุมสูง เกมคืนกล้องที่ยกหรือเลื่อนไว้
       const see = heading(mem, off, v.dt), T = L + turn(see, off) * RAD, c = high(v, see, dz, level(v, see, dz, mem, ground, off)); if (!c) return arrow();
       const f = FOC * v.h, cy = v.y + v.h / 2, y0 = y => (cy - y) / f;
-      const put = (A, w) => { const d = TILT * A + N2 * c.h; return { x: mid + f * N * (w - c.s) / d, y: cy - f * A / d, d }; };
+      const put = (A, w, z = 0) => { const d = TILT * A + N2 * c.h - z; return { x: mid + f * N * (w - c.s) / d, y: cy - f * (A + TILT * z) / d, d }; }; // z = สูงกว่าธงกี่หลา
       const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
       if (!(p.d > 0) || sd > 0.012 * v.h + 0.1 * Math.abs(p.x - axis)) return arrow(); // ยังไม่แน่พอ บอกแค่ทิศ ดีกว่าชี้ผิดที่
+      // จิ้มพื้น เกมหันไปที่จุดนั้นและเปลี่ยนไม้ตามระยะด้วย ทิศที่ต้องเล็งจึงย้าย: วางวงบนทิศเดิมตรงระยะที่จิ้มแล้วได้ไม้เดิม ถ้าจุดนั้นอยู่ในจอ
+      const r = v.tap ? Math.max(v.tap[0] + 3, Math.min(v.tap[1] - 3, v.dist)) : v.dist;
+      const was = mem.tap; mem.tap = false;
+      if (Math.abs(r - v.dist) > 0.5) {
+        const g = ground ? ground(r, -deg) : undefined, k = put(r * Math.cos(T) - c.a, r * Math.sin(T), (g ?? dz * Math.min(1, r / v.dist)) - dz), m = (was ? -2 : 2) * u; // เผื่อขอบจอไว้ วงจะได้ไม่กระโดดไปมาระหว่างสองจุด
+        if ((g === undefined || g !== null && Math.abs(g - dz) < 60) && k.d > 0 && k.y >= top + m && k.y <= end - m && Math.abs(k.x - mid) <= edge) { mem.tap = true; return out(k.x, k.y); } // ต่ำหรือสูงกว่าธงมาก = เหว จิ้มแล้วทิศเพี้ยน
+      }
       if (p.y >= top && p.y <= end) return out(p.x, p.y);
       const q = y0(fit(p.y)), A = q * N2 * c.h / (1 - q * TILT), far = A + c.a; // ธงพ้นจอ: วางบนแนวที่ต้องเล็ง ตรงขอบที่ใกล้ธง
       return far > 0 ? out(put(A, far * Math.tan(T)).x, p.y) : arrow();

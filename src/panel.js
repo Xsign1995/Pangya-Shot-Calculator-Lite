@@ -377,7 +377,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
     const view = {
       ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
-      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: S.warn || "", r: [], f: {}
+      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [swap ? `จิ้มพื้นแล้วเกมเปลี่ยนไม้ ${swap.from} เป็น ${swap.to} เป้าจึงย้าย เปลี่ยนไม้กลับเป็น ${swap.from} เป้าจะกลับที่เดิม` : "", S.warn].filter(Boolean).join(" · "), r: [], f: {}
     };
     if (G.turn) {
       if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
@@ -421,6 +421,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
     for (const k in view.f) { const e = $(`[data-f="${k}"]`); e.style.display = view.f[k] === null ? "none" : ""; e.querySelector("output").textContent = view.f[k] ?? ""; }
   }
+  // มุมสูง: จิ้มพื้นแล้วเกมหันเล็งให้และเปลี่ยนเป็นไม้สั้นที่สุดที่ถึงจุดนั้น (ระยะมาตรฐาน Power 15 ไม่คิดโบนัสและ Power Shot)
+  const STOCK = E.CLUBS.map((c, i) => ({ name: c.name, r: E.rangeOf({ club: i, distance: 999, ps: 0, pwr: 15, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } }) })).sort((a, b) => a.r - b.r);
+  const tapZone = name => { const i = STOCK.findIndex(c => c.name === name); return i < 0 ? null : [i ? STOCK[i - 1].r : 0, i < STOCK.length - 1 ? STOCK[i].r : 1 / 0]; };
+  // ไม้เปลี่ยนพร้อมทิศเล็งในมุมสูง = เปลี่ยนเพราะจิ้ม · ทิศที่ต้องเล็งย้ายตามไม้ จึงบอกผู้เล่นไว้ครู่หนึ่ง
+  let held = null, swap = null;
+  function watchTap(now) {
+    const off = offOf(G), was = held; held = G.turn && G.club && off !== null ? { club: G.club, dist: G.dist, off } : null;
+    if (!held || !was || was.dist !== held.dist || putt()) { swap = null; return; }
+    if (was.club !== held.club) {
+      const v = Math.abs(turned(was.off, off)) > 2 * G.half + 0.001 ? PGReader.sight() : null, from = swap ? swap.from : was.club;
+      swap = v && v.aerial && from !== held.club ? { from, to: held.club, at: now } : null;
+    } else if (swap && now - swap.at > 10000) swap = null;
+  }
   function tick() {
     const now = performance.now();
     G = PGReader.read();
@@ -431,7 +444,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const T = trips[trips.length - 1]; // ข้อความตอนลูกหยุดของทุกคนในห้อง: เก็บไว้หาช็อตของเราตอนถึงตา
     if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
     if (G.spin !== null && Math.round(Math.abs(G.spin)) > (cfg.spin || 0)) { cfg.spin = Math.round(Math.abs(G.spin)); save(); } // ตั้งได้ไกลสุดเท่าที่เคยเห็น ใช้หา Spin แนะนำ
-    if (G.turn) { learnPwr(); windNow(now); watchLie(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
+    if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
     draw();
   }
   function step(k, d) {
@@ -503,12 +516,12 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   savedMap();
   addEventListener("resize", onSize);
   const mark = PGAim.mount(ID + "-aim"), scale = {};
-  // dt = เวลาจากครั้งก่อน (วินาที) ใช้ตามกล้องที่เกมหน่วงไว้ · beat = กล้องนิ่งอยู่แล้วเพิ่งขยับ ให้นับไม่เกินราวเฟรมเดียว
+  // dt = เวลาจากครั้งก่อน (วินาที เกมคิดไม่เกิน 0.1 ต่อเฟรม) ใช้ตามกล้องที่เกมหน่วงไว้ · beat = กล้องนิ่งอยู่แล้วเพิ่งขยับ ให้นับไม่เกินราวเฟรมเดียว
   let seen = 0, beat = 17;
   const point = () => {
     const now = performance.now(), dt = (now - seen) / 1000; seen = now;
     const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
-    if (v) { v.fine = false; v.dt = dt; v.beat = Math.max(34, 2 * beat) / 1000; }
+    if (v) { v.fine = false; v.tap = v.putt ? null : tapZone(G.club); v.dt = Math.min(dt, 0.1); v.beat = Math.max(34, 2 * beat) / 1000; }
     if (off !== null && v.arrow !== null && known) { // มุมที่เกมเขียนปัดเศษไว้ ตอนซูมใกล้ 0.01 องศากว้างเป็นสิบพิกเซล จึงใช้ลูกศรลมที่ละเอียดกว่า
       const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }
     }
@@ -523,11 +536,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"] });
   };
   look();
-  let last = 0;
+  let last = 0, late = 0;
+  // ภาพสะดุดนานแล้วเกมเพิ่งวาดต่อ: รอให้เกมขยับป้ายในเฟรมนี้ก่อน (วงขยับผ่าน eye) ไม่งั้นคิดกล้องจากมุมเก่า
+  const idle = () => { late = 0; if (host.isConnected && performance.now() - seen >= 95) point(); };
   (function follow(t = performance.now()) {
     if (!host.isConnected) { eye.disconnect(); mark.remove(); return; }
     if (t > last) beat = Math.min(100, t - last); last = t;
-    if (performance.now() - seen >= 95) point();
+    if (!late && performance.now() - seen >= 95) late = setTimeout(idle, 0);
     requestAnimationFrame(follow);
   })();
   // ขีดบอกแรงบนหลอด: ตามผลคำนวณล่าสุด หลอดย้ายหรือจอเปลี่ยนขนาดก็ตามไป

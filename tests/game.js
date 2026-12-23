@@ -76,8 +76,10 @@ window.runTests = async () => {
   // เป้าเล็ง: เทียบกับตำแหน่งจริงของทิศที่ต้องเล็งจากกล้องจำลอง
   const aimed = () => { const m = q("#pangya-lite-aim").shadowRoot, g = m.querySelector(".m"), b = [.../translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(g.style.transform) || []]; return { on: g.style.display !== "none", ring: m.querySelector(".ring").style.display !== "none", x: +b[1], y: +b[2], green: g.style.color === "rgb(61, 220, 132)" }; };
   const need = /ซ้าย/.test(t(".d")) ? -parseFloat(t(".d").slice(5)) : parseFloat(t(".d").slice(4)), mid = innerWidth / 2, side = Math.sign(need);
+  // มุมสูง: วงอยู่ตรงระยะที่จิ้มแล้วเกมให้ไม้เดิม (2I = 170-180y จึงเป็น 173) ถ้าจุดนั้นอยู่ในจอ ไม่งั้นอยู่ที่ระยะธง
+  const goal = at => { const p = at(need, 173), k = 6 * Math.max(9, innerHeight / 72); return q(".x-mark").style.display !== "none" && p.y >= k && p.y <= 0.8 * innerHeight - k / 3 ? p : at(need); };
   // กล้องจำลองกระโดดไปทันที แต่แผงคิดว่ากล้องค่อย ๆ ตามแบบเกม จึงรอให้นิ่ง (0.6 วินาที) ก่อนวัด
-  const view = async (right, high) => { const at = look(right, high); await turn(-right, right ? Math.abs(right).toFixed(2) + (right > 0 ? "° ขวา ▶" : "° ◀ ซ้าย") : "เล็งตรงธง"); await wait(high ? 900 : 300); return { ...aimed(), want: at(need), at }; };
+  const view = async (right, high) => { const at = look(right, high); await turn(-right, right ? Math.abs(right).toFixed(2) + (right > 0 ? "° ขวา ▶" : "° ◀ ซ้าย") : "เล็งตรงธง"); await wait(high ? 900 : 300); return { ...aimed(), want: goal(at), at }; };
   const hit = (A, d = 2) => [A.on, A.ring, A.green, Math.hypot(A.x - A.want.x, A.y - A.want.y) < d].join();
   let A = await view(0); is("เป้าเล็ง: ยังไม่หัน อยู่บนทิศที่ต้องเล็ง สีเหลือง", hit(A), "true,true,false,true");
   A = await view(-3 * side); is("เป้าเล็ง: หันผิดฝั่ง ยังอยู่บนทิศเดิม", hit(A), "true,true,false,true");
@@ -99,13 +101,19 @@ window.runTests = async () => {
   // กำลังหันในมุมสูง: ตัวเลขมุมเปลี่ยนทันทีแต่กล้องของเกมค่อย ๆ ตาม (สปริง 0.15 วินาที) วงต้องตามกล้อง ในเฟรมเดียวกับที่เกมวาด ไม่ล้ำไปก่อนแล้วเด้งกลับ
   { await view(0, top); let yaw = 0, speed = 0, was = performance.now(); const from = was, off = [];
     while (performance.now() - from < 1600) {
-      await new Promise(r => requestAnimationFrame(r)); const now = performance.now(), dt = (now - was) / 1000, r = need * Math.min(1, (now - from) / 500); was = now;
+      await new Promise(r => requestAnimationFrame(r)); const now = performance.now(), dt = Math.min(0.1, (now - was) / 1000), r = need * Math.min(1, (now - from) / 500); was = now;
       const n = 2 / 0.15, x = n * dt, i = 1 / (1 + x + 0.48 * x * x + 0.235 * x ** 3), a = yaw - r, o = (speed + n * a) * dt; speed = (speed - n * o) * i; yaw = r + (a + o) * i;
       const at = look(yaw, top); q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60 - r}deg)`;
-      await Promise.resolve(); const s = aimed(); off.push(s.ring ? Math.hypot(s.x - at(need).x, s.y - at(need).y) : 99);
+      await Promise.resolve(); const s = aimed(), w = goal(at); off.push(s.ring ? Math.hypot(s.x - w.x, s.y - w.y) : 99);
     }
     is("เป้าเล็ง: กำลังหัน วงอยู่กับที่ ไม่เด้ง", off.length > 25 && Math.max(...off) < 3 || off.length + " เฟรม คลาด " + Math.max(...off).toFixed(1), true); await wait(400); }
   A = await view(need, top); is("เป้าเล็ง: มุมสูงหันถูก เขียวบนเส้นเล็ง", [hit(A), Math.abs(A.x - mid) < 1].join(), "true,true,true,true,true");
+  // จิ้มพื้นในมุมสูง: เกมหันและเปลี่ยนไม้พร้อมกัน องศาที่ต้องเล็งจึงย้าย แผงต้องบอก · เปลี่ยนไม้เองโดยไม่หัน ไม่ต้องบอก
+  { const wide = { along: 102, height: 347 }, club = c => q("pb-socket.club").setAttribute("label", c), says = () => /จิ้มพื้นแล้วเกมเปลี่ยนไม้ 2I เป็น 3I .*เปลี่ยนไม้กลับเป็น 2I/.test(t(".w"));
+    A = await view(0, wide); is("จิ้มพื้น: วงอยู่ตรงระยะที่จิ้มแล้วได้ไม้เดิม", [hit(A), Math.abs(A.y - A.at(need).y) > 5, says()].join(), "true,true,false,true,true,false");
+    club("3I"); await wait(500); const own = says(); club("2I"); await wait(500);
+    look(3, wide); await set(() => { club("3I"); q(".aim-readout strong").textContent = "3.00° ขวา ▶"; q(".wind .arrow").style.transform = "rotate(57deg)"; }, 600); const tap = says();
+    club("2I"); await wait(500); is("จิ้มพื้น: บอกเมื่อไม้เปลี่ยนเพราะจิ้มเท่านั้น และหายเมื่อเปลี่ยนไม้กลับ", [own, tap, says()].join(), "false,true,false"); }
   A = await view(-80 * side); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
   is("เป้าเล็ง: คลิกทะลุ", getComputedStyle(q("#pangya-lite-aim")).pointerEvents, "none");
   // มือถือมีรอยบาก: เกมเลื่อนเฉพาะ HUD แต่แนวเล็งยังอยู่กลางจอ
