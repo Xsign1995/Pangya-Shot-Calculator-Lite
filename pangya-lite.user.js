@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.13.0
+// @version      2.13.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -979,11 +979,52 @@ const POLISH = [[0], seq(-50, 50, 0.01)];
 const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5, CAL_TRY = 3, CAL_MAX = 10;
 const STEPS = 20000;
 const READY = 4, QUIET = 8;
+const THREADS = [[12, 4], [6, 3], [4, 2]], TOUCH_MAX = 2;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const bad = g => !g || g.end === "hazard" || g.end === "none";
 function* find(H, q, spin) {
-const { I, ball, pin, phi, ss } = q, dist = flat(ball, pin) / Y, side0 = -I.slope * BRK, fwd0 = I.slopeFwd || 0;
+const P = plan(q, spin, () => 1), W = parts(H, q, spin);
+let n = P.next();
+while (!n.done) {
+const out = [];
+for (const [name, ...a] of n.value) { yield; out.push(yield* W[name](...a)); }
+n = P.next(out);
+}
+return n.value;
+}
+function* plan(q, spin, wide) {
+const dist = flat(q.ball, q.pin) / Y, scan = [], cands = [];
 if (!(dist < 2000)) return { spin, why: "ไม่รู้ระยะ" };
+for (let L = dist + (q.ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) scan.push(["scan", L]);
+let over = false, blocked = false, close = false;
+for (const r of yield scan) { over = over || !!r.over; blocked = blocked || !!r.blocked; close = close || !!r.close; cands.push(...r.cands || []); }
+cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+function* pick(jobs, must, enough) {
+let top = null;
+for (let n = 0; n < jobs.length;) {
+if (n >= must && top && enough(top)) break;
+const batch = jobs.slice(n, n < must ? must : n + Math.max(1, wide()));
+for (const r of yield batch) { if (n >= must && top && enough(top)) break; if (r && (!top || r.c < top.c)) top = r; n++; }
+}
+return top;
+}
+let best = yield* pick(cands.slice(0, REFINE_MAX).map(([, L, side]) => ["refine", L, side]), REFINE, b => b.sure);
+if (best && q.cal) {
+const { x0, px } = q.cal, value = k => Math.min(1, Math.max(0, (k - x0) / px)), k0 = Math.min(Math.ceil(x0 + px), Math.round(x0 + px * best.pct)), jobs = [];
+let must = 0;
+for (let n = 0; n <= 2 * CAL_MAX; n++) {
+const k = k0 + (n + 1 >> 1) * (n % 2 ? 1 : -1), v = value(k);
+if (!(v > 0) || v === value(k - 1)) continue;
+jobs.push(["snap", v, ...best.at]);
+if (n <= 2 * CAL_TRY) must = jobs.length;
+}
+best = (yield* pick(jobs, must, t => t.in)) || best;
+}
+if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
+return (yield [["finish", best, over]])[0];
+}
+function parts(H, q, spin) {
+const { I, ball, pin, phi, ss } = q, dist = flat(ball, pin) / Y, side0 = -I.slope * BRK, fwd0 = I.slopeFwd || 0;
 const gust = H.gust(I.wind);
 const at = (L, s, a = phi) => { const c = Math.cos(a * RAD), n = Math.sin(a * RAD); return [ball[0] + (c * L - n * s) * Y, ball[2] - (n * L + c * s) * Y]; };
 const along = p => { const c = Math.cos(phi * RAD), n = Math.sin(phi * RAD), x = (p[0] - ball[0]) / Y, z = (p[2] - ball[2]) / Y; return [c * x - n * z, -n * x - c * z]; };
@@ -1094,32 +1135,26 @@ if (Math.abs(b[1].pct - v) < 2e-6 || !d) { a = b; break; }
 }
 return Math.abs(a[1].pct - v) > 1e-4 ? null : [a[0], { ...a[1], pct: v, yards: a[1].range * v }];
 }
-function* snap(best, { x0, px }) {
-const value = k => Math.min(1, Math.max(0, (k - x0) / px)), k0 = Math.min(Math.ceil(x0 + px), Math.round(x0 + px * best.Q.pct));
-const [L0, side0] = along(best.T), nL = FINE[0].length, i0 = FINE[0].indexOf(0), j0 = FINE[1].indexOf(0);
+const redo = ([way, ...a]) => way === "aim" ? aim(...a) : atPower(...a);
+function* snap(v, L0, side) {
+const nL = FINE[0].length, i0 = FINE[0].indexOf(0), j0 = FINE[1].indexOf(0);
 let top = null;
-for (let n = 0; n <= 2 * CAL_MAX; n++) {
-if (n > 2 * CAL_TRY && top && top.in) break;
-const k = k0 + (n + 1 >> 1) * (n % 2 ? 1 : -1), v = value(k);
-if (!(v > 0) || v === value(k - 1)) continue;
-for (let r = 0, side = side0; r < 2; r++) {
+for (let r = 0; r < 2; r++) {
 yield;
 const got = atPower(v, L0, side);
 if (!got) break;
-const [T, Q] = got, S = yield* sims(T, Q, FINE), mid = S[j0 * nL + i0], cell = bestCell(S, FINE);
-let c = cell[3] + direct(T), s = cell[2], w = 0;
-if (!top || c < top.c) c += fast(mid);
-if ((!top || c < top.c) && clear(T, Q)) top = { c, T, Q, g: mid, in: worth(mid) > 0 };
+const [T, Q] = got, S = yield* sims(T, Q, FINE), mid = S[j0 * nL + i0], cell = bestCell(S, FINE), c = cell[3] + direct(T) + fast(mid);
+let s = cell[2], w = 0;
+if ((!top || c < top.c) && clear(T, Q)) top = { c, how: ["snap", v, L0, side], g: mid, in: worth(mid) > 0 };
 FINE[1].forEach((x, j) => { const u = worth(S[j * nL + i0]); if (u > w || u > 0 && u === w && (Math.abs(x) < Math.abs(s) || Math.abs(x) === Math.abs(s) && x > s)) { w = u; s = x; } });
 if (!s) break;
 side += s;
 }
-}
-return top || best;
+return top;
 }
 function* polish(best) {
-let { T, Q } = best, [L, side] = along([T[0], 0, T[2]]);
-const only = [[0], [0]], step = 0.01;
+const from = redo(best.how), only = [[0], [0]], step = 0.01;
+let [T, Q] = from, [L, side] = along([T[0], 0, T[2]]);
 for (let i = 0; i < 3; i++) {
 const S = yield* sims(T, Q, POLISH);
 let m = null, run = [];
@@ -1138,20 +1173,17 @@ if (!got || !got[1] || !got[1].ok) break;
 }
 Q = onto(PGEngine.fineAim(Q, far(T)));
 const [g] = yield* sims(T, Q, only);
-if (g && g.end === "hole" && Math.abs(mid) <= step * 2) return { ...best, T, Q, g, width: m.length * step / far(T) / RAD };
+if (g && g.end === "hole" && Math.abs(mid) <= step * 2) return { c: best.c, T, Q, g, width: m.length * step / far(T) / RAD };
 }
-T = best.T; Q = onto(PGEngine.fineAim(best.Q, far(T)));
+T = from[0]; Q = onto(PGEngine.fineAim(from[1], far(T)));
 const [g] = yield* sims(T, Q, only);
-return { ...best, T, Q, g: g || best.g, width: 0 };
+return { c: best.c, T, Q, g: g || best.g, width: 0 };
 }
-const cands = [];
-let over = false, blocked = false, close = false;
-for (let L = dist + (ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) {
-yield;
-const [T, Q] = aim(L, 0);
-if (!Q) continue;
-if (!Q.ok || Q.pct > 1) { if (Q.ok || Q.overMax) over = true; else close = true; continue; }
-if (!clear(T, Q)) { blocked = true; continue; }
+function* scan(L) {
+const [T, Q] = aim(L, 0), cands = [];
+if (!Q) return {};
+if (!Q.ok || Q.pct > 1) return Q.ok || Q.overMax ? { over: true } : { close: true };
+if (!clear(T, Q)) return { blocked: true };
 const D = [[0], ss ? SIDES : SIDES.filter((s, i) => i % 2 === 0)], ends = (yield* sims(T, Q, D)).map((g, i) => {
 const s = D[1][i];
 if (g && g.end === "hole") return [0, s];
@@ -1165,28 +1197,24 @@ if (!Q1 || !Q1.ok || Q1.pct > 1) continue;
 const [c, a, s] = bestCell(yield* sims(T1, Q1, GRID), GRID);
 cands.push([c + direct(T1), along(T1)[0] + a, s0 + s]);
 }
+return { cands };
 }
-cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-let best = null;
-for (let n = 0; n < Math.min(REFINE_MAX, cands.length); n++) {
-if (n >= REFINE && best && best.sure) break;
-let [, L, side] = cands[n];
+function* refine(L, side) {
+let top = null;
 for (let k = 0; k < 3; k++) {
 const [T, Q] = aim(L, side);
 if (!Q || !Q.ok || Q.pct > 1) break;
 const S = yield* sims(T, Q, FINE), mid = S[FINE[1].indexOf(0) * FINE[0].length + FINE[0].indexOf(0)];
-const [, a, s, c0] = bestCell(S, FINE);
-let c = c0 + direct(T);
-if (!best || c < best.c) c += fast(mid);
-if ((!best || c < best.c) && clear(T, Q)) best = { c, T, Q, g: mid, sure: worth(mid) > 1 - WEAK * 0.6 };
+const [, a, s, c0] = bestCell(S, FINE), c = c0 + direct(T) + fast(mid);
+if ((!top || c < top.c) && clear(T, Q)) top = { c, how: ["aim", L, side], at: along(T), pct: Q.pct, g: mid, sure: worth(mid) > 1 - WEAK * 0.6 };
 if (!a && !s) break;
 const [x, z] = at(flat(T, ball) / Y + a, s, Q.phi);
 [L, side] = along([x, 0, z]);
 }
+return top;
 }
-if (best && q.cal) best = yield* snap(best, q.cal);
-if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
-best = yield* polish(best);
+function* finish(from, over) {
+const best = yield* polish(from);
 const { T, Q, g, c } = best, hole = g.end === "hole";
 if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin };
 const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
@@ -1197,6 +1225,8 @@ const L = Q.land;
 Z.alt = tell(PGRoll.drop(H, T, to(L.vel), { spin: L.spin, rotS: L.rotS, lift: L.lift, last: L.last, shot: I.shot, wind: to(L.wind), cup: pin, gust }));
 }
 return Z;
+}
+return { scan, refine, snap, finish };
 }
 function spins(q) {
 const m = Math.floor(q.max || 0), h = Math.round(m / 2), out = q.ss && !q.spin ? [] : [q.spin];
@@ -1210,24 +1240,31 @@ for (const r of ok) if (!b || r.score + 0.01 * Math.abs(r.spin) < b.score + 0.01
 return !b || b.spin === q.spin || now && now.R && b.score > now.score - GAIN ? null : b;
 }
 function serve(send, slice, gap) {
-let H = null, it = null, job = null, on = false, count = 0, beat = 0;
-const no = why => ({ done: true, value: { spin: job.spin, why } });
+let H = null, wet = null, jobs = [], it = null, on = false, count = 0, beat = 0;
+function step() {
+const { q, spin, part: [name, ...a] } = jobs[0];
+try {
+if (!it) { if (wet !== q.wet) H.rain(wet = q.wet); count = 0; it = parts(H, q, spin)[name](...a); }
+const n = it.next();
+return n.done ? { r: n.value } : ++count < STEPS ? null : { fail: "คำนวณนานเกินไป" };
+} catch (e) { return { fail: "แผนที่จุดนี้คำนวณไม่ได้" }; }
+}
 function tick() {
 on = false;
-if (!it) return;
 const t = performance.now();
-let n;
-try { do n = it.next(); while (!n.done && ++count < STEPS && performance.now() - t < slice); } catch (e) { n = no("แผนที่จุดนี้คำนวณไม่ได้"); }
-if (!n.done && count >= STEPS) n = no("คำนวณนานเกินไป");
-if (n.done) { it = null; send({ id: job.id, spin: job.spin, r: n.value }); return; }
+while (jobs.length && performance.now() - t < slice) {
+const r = step();
+if (r) { it = null; send({ n: jobs.shift().n, ...r }); }
+}
+if (!jobs.length) return;
 if (Math.abs(t - beat) > 500) { beat = t; send({}); }
 wake();
 }
 const wake = () => { if (!on) { on = true; setTimeout(tick, gap); } };
 return m => {
-if (m.map || m.buf) H = m.map || PGMap.parse(m.buf);
-if (m.stop) it = null;
-if (m.q && H) { H.rain(m.q.wet); job = m; count = 0; it = find(H, m.q, m.spin); wake(); }
+if (m.map || m.buf) { H = m.map || PGMap.parse(m.buf); wet = null; }
+if (m.stop || m.map || m.buf || m.part && jobs.length && jobs[0].id !== m.id) { jobs = []; it = null; }
+if (m.part && H) { jobs.push(m); if (gap) wake(); else if (!on) tick(); }
 };
 }
 function like(a, b, tilt) {
@@ -1235,52 +1272,107 @@ const text = ({ I: { windDeg, slope, slopeFwd, ...I }, ss, wet, cal }) => JSON.s
 return text(a) === text(b) && Math.abs(((A.windDeg - B.windDeg + 540) % 360 + 360) % 360 - 180) < 0.06 && Math.hypot(...a.ball.map((v, i) => v - b.ball[i]), ...a.pin.map((v, i) => v - b.pin[i])) < 0.3
 && Math.abs(A.slope - B.slope) < tilt && Math.abs(A.slopeFwd - B.slopeFwd) < tilt * BRK;
 }
-function runner(source, changed) {
-let post = null, worker = null, hole = null, got = {}, id = 0, doing = null, cur = null, ready = false, again = false, quiet = 0, guard = 0;
+function threads() {
+const n = typeof navigator === "undefined" ? 0 : navigator.hardwareConcurrency || 2, touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+const k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
+return touch ? Math.min(TOUCH_MAX, k) : k;
+}
+function runner(source, changed, size = threads()) {
+let hole = null, got = {}, id = 0, cur = null, count = 0, guard = 0, grown = false, pool = [], runs = new Map();
 const fresh = s => !!got[s] && got[s].id === id;
-const done = m => { if (m.id !== id) return; got[m.spin] = { r: m.r, id }; doing = null; next(); changed(); };
-function slow() { clearInterval(guard); worker = null; post = serve(done, 5, 20); post({ map: hole }); doing = null; next(); }
-function fail() {
-clearInterval(guard);
-if (worker) worker.terminate();
-if (!ready || again) return slow();
-again = true; start();
-if (worker) { post({ buf: hole.buf }); doing = null; next(); }
+const left = () => spins(cur).filter((s, i) => !fresh(s) && (pool.some(p => p.worker) || i === 0 || cur.ss && !cur.spin));
+function drop() { id++; runs.clear(); for (const p of pool) if (p.tasks.size) { p.tasks.clear(); p.post({ stop: true }); } }
+function end(run, r) {
+runs.delete(run.spin); got[run.spin] = { r, id };
+const n = id; setTimeout(() => { if (cur && n === id) changed(); }, 0);
 }
-function start() {
-ready = false; quiet = 0;
-try {
-const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" })), w = worker = new Worker(url);
-w.onmessage = e => { if (w !== worker) return; if (!ready) { ready = true; URL.revokeObjectURL(url); } quiet = 0; if (e.data.id !== undefined) { again = false; done(e.data); } };
-w.onerror = e => { e.preventDefault(); if (w === worker) fail(); };
-post = m => w.postMessage(m);
-guard = setInterval(() => { if (ready && doing === null) quiet = 0; else if (++quiet >= (ready ? QUIET : READY)) fail(); }, 1000);
-} catch (e) { slow(); }
+function feed(run, out) {
+let n = run.plan.next(out);
+while (!n.done && !n.value.length) n = run.plan.next([]);
+if (n.done) end(run, n.value); else Object.assign(run, { todo: n.value.map((part, i) => ({ run, part, i })), out: [], wait: n.value.length });
 }
-const left = () => spins(cur).filter((s, i) => !fresh(s) && (worker || i === 0 || cur.ss && !cur.spin));
+function take(first) {
+for (const s of left()) {
+if (!runs.has(s)) { const run = { spin: s, q: { ...cur, spin: undefined }, plan: plan(cur, s, () => pool.length) }; runs.set(s, run); feed(run); }
+const run = runs.get(s);
+if (!run) continue;
+if (run.todo.length) return run.todo.shift();
+if (first) return null;
+}
+return null;
+}
 function next() {
-if (!cur || doing !== null) return;
-const s = left()[0];
-if (s === undefined) return;
-doing = s; quiet = 0; post({ id, q: { ...cur, spin: undefined }, spin: s });
+if (!cur) return;
+for (const deep of [0, 1]) for (const p of pool) {
+if (!p.ready || p.tasks.size !== deep || deep && !p.worker) continue;
+const t = take(deep);
+if (!t) break;
+p.tasks.set(++count, t); p.quiet = 0;
+p.post({ id, n: count, q: t.run.q, spin: t.run.spin, part: t.part });
+}
+}
+function reply(p, m) {
+const t = p.tasks.get(m.n);
+if (!t) return;
+p.tasks.delete(m.n); p.again = false;
+const { run } = t;
+if (runs.get(run.spin) === run) {
+if (m.fail) end(run, { spin: run.spin, why: m.fail });
+else { run.out[t.i] = m.r; if (!--run.wait) feed(run, run.out); }
+}
+next();
+}
+function lose(p) {
+if (p.worker) p.worker.terminate();
+for (const t of p.tasks.values()) if (runs.get(t.run.spin) === t.run) t.run.todo.unshift(t);
+p.tasks.clear(); p.worker = null;
+if (p.ready && !p.again) { p.again = true; open(p); } else pool = pool.filter(x => x !== p);
+if (!pool.length) {
+clearInterval(guard);
+const page = { ready: true, tasks: new Map() }, run = serve(m => reply(page, m), 5, 20);
+page.post = run; pool = [page]; run({ map: hole });
+}
+next();
+}
+function open(p) {
+p.ready = false; p.quiet = 0;
+try {
+const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" })), w = p.worker = new Worker(url);
+w.onmessage = e => {
+if (w !== p.worker) return;
+p.quiet = 0;
+if (e.data.n !== undefined) return reply(p, e.data);
+if (p.ready) return;
+p.ready = true; URL.revokeObjectURL(url);
+if (!grown) { grown = true; for (let i = 1; i < size; i++) add(); }
+next();
+};
+w.onerror = e => { e.preventDefault(); if (w === p.worker) lose(p); };
+p.post = m => w.postMessage(m);
+p.post({ buf: hole.buf });
+} catch (e) { p.ready = false; lose(p); }
+}
+function add() { const p = { tasks: new Map() }; pool.push(p); open(p); }
+function start() {
+guard = setInterval(() => { for (const p of [...pool]) if (p.ready && !p.tasks.size) p.quiet = 0; else if (++p.quiet >= (p.ready ? QUIET : READY)) lose(p); }, 1000);
+add();
 }
 return {
 ask(H, q) {
-if (hole !== H) { hole = H; cur = null; if (!post) start(); post(worker ? { buf: H.buf } : { map: H }); }
-if (cur && (like(cur, q, q.rough ? 0.3 : 0.05) || like(cur, q, 1.5) && doing !== null && !fresh(spins(cur)[0]))) q = { ...cur, spin: q.spin, max: q.max };
-else { if (!cur || !like(cur, q, 1.5)) got = {}; id++; doing = null; }
+if (hole !== H) { drop(); hole = H; cur = null; if (pool.length) for (const p of pool) p.post(p.worker ? { buf: H.buf } : { map: H }); else start(); }
+if (cur && (like(cur, q, q.rough ? 0.3 : 0.05) || like(cur, q, 1.5) && runs.size && !fresh(spins(cur)[0]))) q = { ...cur, spin: q.spin, max: q.max };
+else { if (!cur || !like(cur, q, 1.5)) got = {}; drop(); }
 cur = q;
-if (doing !== null && doing !== q.spin && spins(q).includes(q.spin) && !fresh(q.spin)) { id++; doing = null; }
 next();
 const R = {}, all = spins(q); for (const k in got) R[k] = got[k].r;
 const busy = left().length > 0, b = busy && !all.every(k => R[k]) ? null : better(q, R);
 return { now: R[q.spin] && (q.spin || !q.ss) ? R[q.spin] : q.ss && !q.spin && (!busy || b) ? b || Object.values(R)[0] || null : null, best: b, busy };
 },
-stop() { if (cur) { cur = null; doing = null; id++; post({ stop: true }); } },
-close() { clearInterval(guard); if (worker) worker.terminate(); else if (post) post({ stop: true }); worker = cur = null; doing = null; id++; }
+stop() { if (cur) { cur = null; drop(); } },
+close() { clearInterval(guard); cur = null; drop(); for (const p of pool) if (p.worker) p.worker.terminate(); pool = []; }
 };
 }
-return { find, spins, better, serve, runner };
+return { find, spins, better, serve, runner, threads };
 })();
 const PGLie = (() => {
 const S = 1.8, R = 0.17, TOP = 0.051, HALF = 0.0064, ROWS = 48, CELL = 2 * TOP / ROWS, SIDE = 1.08, COLS = 2 * Math.round(SIDE * R / CELL), GW = 12, GH = 16, THIN = 0.5;
