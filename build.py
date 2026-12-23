@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.12.3"
+VERSION = "2.12.4"
 UPDATED = "23&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"

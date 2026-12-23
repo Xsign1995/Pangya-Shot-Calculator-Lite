@@ -24,6 +24,7 @@ const PGAim = (() => {
     if (v.mark) pts.push([v.mark.x, v.mark.y, v.mark.r, 0, zm ? zm.z : 0, zm ? zm.sd : 300, 0]);
     if (l && l.x1 > v.x - 63 && l.x1 < v.x + v.w + 63 && l.y1 > v.y - 63 && l.y1 < v.y + v.h + 63) pts.push([l.x1, l.y1, 0, 0, -dz, zd, 0]); // ปลายเส้น = ลูก ถ้าไม่ถูกตัดที่ขอบจอ
     const len = l ? Math.hypot(l.x2 - l.x1, l.y2 - l.y1) : 0, n = len > 20 ? [(l.y2 - l.y1) / len, (l.x2 - l.x1) / len] : null, c = n && -(n[0] * (l.x1 - cx) + n[1] * (cy - l.y1)) / f; // เส้นเล็งบนจอ: n0·x + n1·y + c = 0
+    const straight = !!n && Math.abs(l.x1 - cx) < 0.05 && Math.abs(l.x2 - cx) < 0.05;
     let a = v.dist, h = 100, m = null; // น้ำหนักของแต่ละสมการ = 1/ความคลาด² ขึ้นกับตำแหน่งกล้อง จึงวนหา · ตัวเลขบนจอเป็นทศนิยมเต็ม คลาดไม่ถึงพิกเซล
     for (let i = 0; i < 12; i++) {
       const rows = [], deep = (u, z) => Math.max(0.05 * h, Math.abs(TILT * (u - a) + N2 * h - z)), e = 0.1 / f;
@@ -37,7 +38,8 @@ const PGAim = (() => {
         const d = TILT * -a + N2 * h + dz, k = Math.max(1, Math.abs(d) < 0.1 * h ? 10 : Math.hypot(-N * m0(m) / d * f + cx - l.x2, cy - f * (-a - TILT * dz) / d - l.y2) / len);
         rows.push([-n[1] - c * TILT, c * N2, -n[0] * N, n[1] * TILT * dz - c * dz, 1 / ((e * k * deep(0, -dz)) ** 2 + ((c - n[1] * TILT) * zd) ** 2)]);
       }
-      if (!l) rows.push([0, 0, N, 0, v.mark ? 0.01 : 1 / (e * h) ** 2]);
+      // เส้นเล็งตั้งตรงกลางจอพอดี = กล้องไม่ได้เลื่อนข้าง (เลื่อนแล้วเส้นจะเอียง) · รู้สเกลจากธงได้แม้ซูมสุด
+      if (!l || straight) rows.push([0, 0, N, 0, !straight && v.mark ? 0.01 : 1 / (e * h) ** 2]);
       rows.push([1e-3, 0, 0, 1e-3 * v.dist, 1], [0, 1e-3, 0, 0.1, 1]); // กันหารด้วยศูนย์
       m = solve(rows); if (!m) return null;
       a = m.p[0]; h = Math.min(1100, Math.max(2, m.p[1]));
@@ -126,12 +128,13 @@ const PGAim = (() => {
 
   // v = PGReader.sight() (v.tap = [จาก, ถึง] จิ้มพื้นไกลเท่านี้หลาแล้วเกมให้ไม้เดิม) · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
   // world = { hole, ball, phi: ทิศไปธง } เมื่อรู้ตำแหน่งลูกในแผนที่ · ไม่รู้ = ไม่ใส่
+  // วางวงตามจริงเสมอ ห้ามปัดไปทับเส้นตอนใกล้ถึง: ซูมสุด 0.02 องศากว้าง 27 พิกเซล ผู้เล่นเห็นว่าผิด
   function spot(v, deg, off, mem, world) {
-    const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, gap = deg + off, left = Math.abs(gap) <= (v.putt ? 0.01 : 0.02) ? 0 : gap, L = left * RAD, o = off * RAD, dir = Math.sign(left);
+    const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, left = deg + off, L = left * RAD, o = off * RAD, dir = Math.sign(left);
     const ok = Math.abs(left) <= 0.0501, dz = (v.hgt || 0) * 1.094, top = v.y + 4 * u, end = v.y + 0.8 * v.h, fit = y => Math.min(end, Math.max(top, y)); // เกมหันได้ละเอียดสุด 0.1 องศา
     const out = (x, y) => Math.abs(x - mid) > edge ? { kind: "arrow", x: mid + dir * edge, y: fit(y), u, ok, dir } : { kind: "ring", x, y: fit(y), u, ok, dir };
     const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid; // ตอนดูกรีน แนวเล็งไม่อยู่กลางจอ
-    const arrow = () => ok ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok, dir }; // ยังไม่รู้สเกล บอกแค่ทิศ
+    const arrow = () => Math.abs(left) < 0.005 ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok: false, dir }; // ยังไม่รู้สเกล บอกแค่ทิศ
     if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
     if (!v.aerial) mem.now = mem.yaw = mem.tap = null; else mem.cam = null;
     if (!v.dist || Math.abs(left) >= 85) return arrow();

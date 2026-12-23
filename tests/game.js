@@ -95,7 +95,8 @@ window.runTests = async () => {
   for (const d of [0.263, 0.137, -0.263, 0.0437, 0.336, -0.0712]) { const r = need + d, at = look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); spots.push(A.x - at(need).x); }
   spots.shift(); // เทสต์เปลี่ยนลมกลางช็อต แผงต้องเห็นมุมแรกก่อนจึงรู้ลมใหม่
   is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < 2, Math.max(...spots.map(Math.abs)) < 4].join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
-  { const r = need + 0.013; look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); is("เป้าเล็ง: หันถึงแล้ว วงทับเส้นพอดี", [A.green, Math.abs(A.x - mid) < 0.6].join(), "true,true"); }
+  // เหลืออีกนิดเดียว วงต้องยังห่างเส้นตามจริง ไม่ดูดไปทับ (ผู้ใช้แจ้ง 2026-12-23: เล็ง 0.12 ต้องเล็ง 0.14 แต่วงทับเส้น) · องศาบนแผงปัดเศษ จึงเผื่อ 0.006
+  { const res = []; for (const d of [0.02, -0.02]) { const r = need + d, at = look(r, tight), per = Math.abs(at(need).x - mid) / 0.02; await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); res.push(A.ring && A.green && Math.abs(A.x - at(need).x) < 0.006 * per + 1); } is("เป้าเล็ง: เหลืออีก 0.02 องศา วงยังไม่ทับเส้น", res.join(), "true,true"); }
   q(".wind .arrow").style.transform = wide1; q(".aim-readout strong").textContent = "เล็งตรงธง"; await wait(600);
   A = await view(0, ball); { const y = A.y; let lo = 1, hi = 152; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; A.at(need, m).y > y ? lo = m : hi = m; } is("เป้าเล็ง: มุมสูงธงหลุดจอ วงยังอยู่บนแนวที่ต้องเล็ง", [A.ring, y < Math.max(innerHeight * 0.1, 37), Math.abs(A.x - A.at(need, lo).x) < 6].join(), "true,true,true"); }
   // กำลังหันในมุมสูง: ตัวเลขมุมเปลี่ยนทันทีแต่กล้องของเกมค่อย ๆ ตาม (สปริง 0.15 วินาที) วงต้องตามกล้อง ในเฟรมเดียวกับที่เกมวาด ไม่ล้ำไปก่อนแล้วเด้งกลับ
@@ -117,7 +118,7 @@ window.runTests = async () => {
   A = await view(-80 * side); is("เป้าเล็ง: อยู่นอกจอ ลูกศรที่ขอบ", [A.ring, (A.x - mid) * side > innerWidth * 0.4].join(), "false,true");
   is("เป้าเล็ง: คลิกทะลุ", getComputedStyle(q("#pangya-lite-aim")).pointerEvents, "none");
   // มือถือมีรอยบาก: เกมเลื่อนเฉพาะ HUD แต่แนวเล็งยังอยู่กลางจอ
-  const hud = q(".original-hud"); hud.style.left = "50px"; hud.style.width = "calc(100% - 50px)"; A = await view(need); is("เป้าเล็ง: จอมีรอยบาก หันตรงแล้วอยู่กลางจอ", hit(A), "true,true,true,true"); hud.style.left = hud.style.width = ""; await wait(300);
+  const hud = q(".original-hud"); hud.style.left = "50px"; hud.style.width = "calc(100% - 50px)"; await view(need); A = await view(need); is("เป้าเล็ง: จอมีรอยบาก หันตรงแล้วอยู่กลางจอ", hit(A), "true,true,true,true"); hud.style.left = hud.style.width = ""; await wait(300);
   // แรงที่แสดงต้องเป็นค่าที่เกมแสดงเมื่อชี้เมาส์ที่พิกเซลใดพิกเซลหนึ่งของหลอด
   const bar = () => { const hud = q(".original-hud").getBoundingClientRect(), s = Math.min(hud.height / 480, hud.width / 700), max = +q("pb-bar").getAttribute("max"), all = new Set(); for (let k = 0; k < innerWidth * devicePixelRatio; k++) { const v = (k / devicePixelRatio - 140 * s) / (360 * s); if (v > 0 && v <= 1) all.add((max * v).toFixed(1) + "y"); } return all; };
   is("แรงที่บอก เลือกบนหลอดได้จริง", bar().has(t(".pw")), true);
