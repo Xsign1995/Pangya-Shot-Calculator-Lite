@@ -174,15 +174,16 @@ const PGCourse = (() => {
 
   // path จาก PGEngine: [ขวา (y), สูง (m), ไปทางธง (y)] จากลูก · plan = ช็อตที่เล็งลงธง (แตะพื้นใกล้ปลายทาง = ตกตามแผน)
   // คืน { kind, carry, left, short } · short = แตะพื้นก่อนถึงจุดที่คำนวณ
-  function land(S, path, shot, plan) {
+  function land(S, path, shot, plan, low = path.low || 0) {
     const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), b = S.ball;
-    const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
-    const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = P[P.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
-    for (let i = 1; i < P.length; i++) {
+    const raw = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
+    low = shot === 3 ? Math.min(low, raw.length - 1) : 0;
+    const { P, hit } = PGRoll.skim(S.hole, raw, low); // Cobra ช่วงเลียดพื้น: ลูกถูกยกตามเนิน ชนเฉพาะพื้นชันหรือน้ำ/OB
+    if (hit) return { ...out(S, hit.point, true), crash: true };
+    const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = raw[raw.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
+    for (let i = low + 1; i < P.length; i++) {
       const h = S.hole.sweep(P[i - 1], P[i], 0);
       if (!h || flat(h.point, b) < 3 * Y) continue;
-      // Cobra ช่วงเลียดพื้น: เกมยกลูกตามเนินที่ชันไม่เกิน 20 องศา
-      if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
       if (plan && flat(h.point, end) <= near) break;
       return out(S, h.point, true);
     }

@@ -3,10 +3,11 @@
    spin + = backspin (หน่วย /30 แบบที่เกมแสดง) · ระยะเยื้อง + = ขวาของแนวไปธง
    สปินช็อต = กดลูกศรค้างตอนตี + ติด Pangya: ลูกหยุดค้างแล้วสปินพาวิ่ง นับเฉพาะลูกที่ลงหลุมในช่วงนั้น */
 const PGStyle = (() => {
-  const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, BRK = 0.00875, DT = 0.02, R = 0.14698039, STEEP = Math.cos(20 * RAD);
+  const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, BRK = 0.00875, COBRA = 3;
   const seq = (a, b, k) => { const o = []; for (let i = a; i <= b; i++) o.push(i * k); return o; };
   const BACK = 90, PAST = 3, STEP = 5, SS_PAST = 12; // ลองจุดตกตั้งแต่ก่อนธง BACK ถึงเลยธง PAST หลา
-  const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], PROBE = [[0], [0, -3, 3, -6, 6]]; // [ใกล้-ไกล, ซ้าย-ขวา] หลา
+  const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], SIDES = [0, -1.5, -3, -4.5, -6, 6, 4.5, 3, 1.5], SIDE_MAX = 4; // [ใกล้-ไกล, ซ้าย-ขวา] หลา · SIDES = แนวที่ลองคร่าว ๆ สปินช็อตเก็บได้ SIDE_MAX แนว
+  const POLISH = [[0], seq(-50, 50, 0.01)]; // ปรับมุมขั้นสุดท้าย: ดูรอบมุมที่เลือกข้างละครึ่งหลา ทีละ 0.01 หลา
   const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5, CAL_TRY = 3, CAL_MAX = 10; // CAL = ลองแรงที่ชี้บนหลอดได้รอบแรงที่ดีสุดข้างละกี่พิกเซล / ยังไม่ลงหลุมลองต่อถึงเท่านี้
   const STEPS = 20000; // ช็อตหนึ่งแบ่งทำไม่เกินราว 1,500 ช่วง เกินนี้ = ผิดปกติ ให้เลิก (นับช่วง ไม่นับเวลา เครื่องช้าจึงไม่โดนตัด)
   const READY = 4, QUIET = 8; // วินาทีที่รอเธรดตอบครั้งแรก / เงียบระหว่างทำงาน
@@ -31,31 +32,33 @@ const PGStyle = (() => {
       J.zone = H.flow(ball, a, I.wind);
       const Q = PGEngine.calculate(J);
       Q.turn = turn; Q.phi = a;
-      if (Q.ok) { // แกนของช็อต → แกนสนาม โดยให้ปลายทางบินทับ T พอดี
-        const e = Q.path[Q.path.length - 1], b = a * RAD - Math.atan2(e[0], e[2]), cs = Math.cos(b), sn = Math.sin(b);
-        Q.to = ([x, y, z]) => [z * cs - x * sn, y, -(z * sn + x * cs)];
-      }
+      return Q.ok ? onto(Q) : Q;
+    }
+    // แกนของช็อต → แกนสนาม โดยให้ปลายทางบินทับจุดตกพอดี (ทางบินเปลี่ยนต้องทำใหม่)
+    function onto(Q) {
+      const e = Q.path[Q.path.length - 1], b = Q.phi * RAD - Math.atan2(e[0], e[2]), cs = Math.cos(b), sn = Math.sin(b);
+      Q.to = ([x, y, z]) => [z * cs - x * sn, y, -(z * sn + x * cs)];
       return Q;
+    }
+    const far = T => flat(T, ball) / Y;
+    // [จุดตก, ผลคำนวณ] ของช็อตที่ตกไกล L หลา เยื้องขวา side หลา · Cobra ที่ระยะนั้นตกไม่ได้ (ระยะกระโดด) = เลื่อนไปจุดใกล้สุดที่ตกได้จริง
+    function aim(L, side) {
+      let T = target(L, side), Q = T && shot(T);
+      if (!Q || !Q.ok || Q.pct > 1 || I.shot !== COBRA) return [T, Q];
+      for (let i = 0; i < 4; i++) {
+        const q = PGEngine.cobraNear(Q, far(T));
+        if (Math.abs(q.miss) <= PGEngine.MISS) return [T, onto({ ...q, miss: 0 })];
+        L += q.miss;
+        T = target(L, side); Q = T && shot(T);
+        if (!Q || !Q.ok || Q.pct > 1) break;
+      }
+      return [null, null];
     }
     // ทางบินไปถึง T โดยไม่ชนพื้นก่อน
     function clear(T, Q) {
-      const P = Q.path.map(([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i])), near = Math.max(8, 0.03 * flat(P[P.length - 1], P[0]));
-      const low = I.shot === 3 ? Math.min(Q.low, P.length - 1) : 0;
-      // Cobra ช่วงเลียดพื้น: เกมยกลูกตามเนินทีละก้าว (path เก็บทุก 3 ก้าว) ชนเฉพาะพื้นชันกว่า 20° หรือน้ำ/OB
-      const raw = P.slice(); // เส้นก่อนถูกยก
-      let lift = 0, was = P[0];
-      for (let i = 1; i <= low; i++) {
-        for (let k = 1; k <= 3; k++) {
-          const p = raw[i - 1].map((v, j) => v + (raw[i][j] - v) * k / 3); p[1] += lift;
-          const g = H.under(p[0], p[2], p[1] + 100);
-          if (g && p[1] < g.y + R) { lift += g.y + R - p[1]; p[1] = g.y + R; }
-          const h = H.sweep(was, p, 0);
-          was = p;
-          if (h && (h.normal[1] <= STEEP || /^(water|outOfBounds|hazard|none)$/.test(H.kinds[H.kind[h.tri]][0]))) return false;
-        }
-        P[i] = was;
-      }
-      if (lift) for (let i = low + 1; i < P.length; i++) P[i] = [P[i][0], P[i][1] + lift, P[i][2]];
+      const raw = Q.path.map(([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i])), near = Math.max(8, 0.03 * flat(raw[raw.length - 1], raw[0]));
+      const low = I.shot === COBRA ? Math.min(Q.low, raw.length - 1) : 0, { P, hit } = PGRoll.skim(H, raw, low);
+      if (hit) return false;
       for (let i = low + 1; i < P.length; i++) {
         const h = H.sweep(P[i - 1], P[i], 0);
         if (h) return flat(h.point, T) <= near;
@@ -64,13 +67,13 @@ const PGStyle = (() => {
     }
     // ตกคลาดจาก T ไปทุกช่องของตาราง D = [ใกล้-ไกล, ซ้าย-ขวา] ด้วยความเร็วเดิม → ผลเรียงตามซ้าย-ขวาก่อน
     function* sims(T, Q, D) {
-      const L = Q.land, v0 = Q.to(L.vel), w0 = Q.to(L.wind), l0 = Q.to(L.launch), far = flat(T, ball) / Y, out = [];
+      const L = Q.land, v0 = Q.to(L.vel), w0 = Q.to(L.wind), l0 = Q.to(L.launch), D0 = far(T), out = [];
       let n = 0;
       for (const s of D[1]) {
-        const t = Math.atan2(s, far), cs = Math.cos(t), sn = Math.sin(t), rot = v => [v[0] * cs + v[2] * sn, v[1], v[2] * cs - v[0] * sn]; // เยื้องข้าง = หมุนทั้งช็อตรอบลูก
-        const v = rot(v0), l = rot(l0), o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot: I.shot, wind: rot(w0), cup: pin, gust, ab: ss && L.pf ? [L.pf, l[0], l[2]] : null };
+        const t = Math.atan2(s, D0), cs = Math.cos(t), sn = Math.sin(t), rot = v => [v[0] * cs + v[2] * sn, v[1], v[2] * cs - v[0] * sn]; // เยื้องข้าง = หมุนทั้งช็อตรอบลูก
+        const v = rot(v0), l = rot(l0), o = { spin: L.spin, rotS: L.rotS, lift: L.lift, last: L.last, shot: I.shot, wind: rot(w0), cup: pin, gust, ab: ss && L.pf ? [L.pf, l[0], l[2]] : null };
         for (const d of D[0]) {
-          const [x, z] = at(far + d, s, Q.phi), y = H.safe(x, z);
+          const [x, z] = at(D0 + d, s, Q.phi), y = H.safe(x, z);
           let g = null;
           if (y !== null) {
             const p = [x, y, z];
@@ -115,6 +118,16 @@ const PGStyle = (() => {
     // (จุดตก, ผลคำนวณ) ของแรง v ที่เยื้องข้าง side หลา: หาระยะตกที่ใช้แรงนี้พอดี
     function atPower(v, L, side) {
       const get = x => { const T = target(x, side), Q = T && shot(T); return Q && Q.ok ? [T, Q] : null; }, cut = d => Math.max(-3, Math.min(3, d));
+      if (I.shot === COBRA) { // ระยะกระโดด: ทุกแรงมีจุดตก แต่ไม่ใช่ทุกจุดมีแรง จึงหาจุดตกของแรง v ตรง ๆ
+        for (let i = 0; i < 8; i++) {
+          const a = get(L);
+          if (!a) return null;
+          const q = PGEngine.withPower(a[1], far(a[0]), v);
+          if (Math.abs(q.miss) < 0.02) return [a[0], onto({ ...q, miss: 0 })];
+          L += q.miss;
+        }
+        return null;
+      }
       let a = get(L);
       if (!a) return null;
       let x0 = L, x1 = L + cut((v - a[1].pct) * a[1].range);
@@ -152,29 +165,58 @@ const PGStyle = (() => {
       }
       return top || best;
     }
+    // เล็งกลางช่องที่ลงหลุมแล้ววัดว่าช่องกว้างกี่องศา (width) · แรงเดิม ขยับแค่ซ้าย/ขวา · ไม่ลง = 0
+    function* polish(best) {
+      let { T, Q } = best, [L, side] = along([T[0], 0, T[2]]);
+      const only = [[0], [0]], step = 0.01;
+      for (let i = 0; i < 3; i++) {
+        const S = yield* sims(T, Q, POLISH);
+        let m = null, run = [];
+        const wide = r => [r.length, -Math.abs(r[0] + r[r.length - 1])];
+        for (let j = 0; j <= S.length; j++) {
+          if (j < S.length && worth(S[j]) > 0) { run.push(POLISH[1][j]); continue; }
+          if (run.length) { const a = wide(run), b = m && wide(m); if (!m || a[0] > b[0] || a[0] === b[0] && a[1] > b[1]) m = run; run = []; }
+        }
+        if (!m) break;
+        const mid = (m[0] + m[m.length - 1]) / 2;
+        if (Math.abs(mid) > step / 2) { // ขยับไปกลางช่อง แล้วคิดใหม่จากจุดนั้น
+          side += mid;
+          const got = q.cal ? atPower(Q.pct, L, side) : aim(L, side);
+          if (!got || !got[1] || !got[1].ok) break;
+          [T, Q] = got; [L, side] = along([T[0], 0, T[2]]);
+        }
+        Q = onto(PGEngine.fineAim(Q, far(T)));
+        const [g] = yield* sims(T, Q, only);
+        if (g && g.end === "hole" && Math.abs(mid) <= step * 2) return { ...best, T, Q, g, width: m.length * step / far(T) / RAD };
+      }
+      T = best.T; Q = onto(PGEngine.fineAim(best.Q, far(T)));
+      const [g] = yield* sims(T, Q, only);
+      return { ...best, T, Q, g: g || best.g, width: 0 };
+    }
 
     const cands = [];
     let over = false, blocked = false, close = false;
     for (let L = dist + (ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) {
       yield;
-      let T = target(L, 0), Q = T && shot(T);
+      const [T, Q] = aim(L, 0);
       if (!Q) continue;
       if (!Q.ok || Q.pct > 1) { if (Q.ok || Q.overMax) over = true; else close = true; continue; }
       if (!clear(T, Q)) { blocked = true; continue; }
       // ลองคร่าว ๆ ก่อน: ข้ามจุดตกที่ไปจบไกลหลุม และหาว่าต้องเยื้องข้างราวเท่าไร
-      let far = 99, s0 = 0;
-      for (const [i, g] of (yield* sims(T, Q, PROBE)).entries()) {
-        const s = PROBE[1][i];
-        let d = 99, to = s;
-        if (g && g.end === "hole") d = 0;
-        else if (g && ss) { if (g.end === "stop") d = flat(g.at, pin) / Y; }
-        else if (g) { d = g.near[0] / Y; if (d < NEAR) to = s - g.near[1] / Y; }
-        if (d < far || d === far && to < s0) { far = d; s0 = to; }
+      // เก็บทุกแนวที่ลูกไปจบใกล้หลุม ไม่ใช่แค่แนวที่ใกล้สุด: ช่องที่ลงแคบ แนวข้าง ๆ อาจดูดีกว่าทั้งที่ไม่ลง
+      const D = [[0], ss ? SIDES : SIDES.filter((s, i) => i % 2 === 0)], ends = (yield* sims(T, Q, D)).map((g, i) => {
+        const s = D[1][i];
+        if (g && g.end === "hole") return [0, s];
+        if (ss) return [g && g.end === "stop" ? flat(g.at, pin) / Y : 99, s];
+        return g ? [g.near[0] / Y, g.near[0] / Y < NEAR ? s - g.near[1] / Y : s] : [99, s];
+      }).sort((a, b) => a[0] - b[0] || a[1] - b[1]), sides = [];
+      for (const [d, s] of ends) if (d <= NEAR && sides.length < (ss ? SIDE_MAX : 1) && sides.every(x => Math.abs(s - x) > 1.5)) sides.push(s);
+      for (const s0 of sides) {
+        const [T1, Q1] = aim(L, s0);
+        if (!Q1 || !Q1.ok || Q1.pct > 1) continue;
+        const [c, a, s] = bestCell(yield* sims(T1, Q1, GRID), GRID);
+        cands.push([c + direct(T1), along(T1)[0] + a, s0 + s]);
       }
-      T = target(L, s0); Q = T && shot(T);
-      if (far > NEAR || !Q || !Q.ok || Q.pct > 1) continue;
-      const [c, a, s] = bestCell(yield* sims(T, Q, GRID), GRID);
-      cands.push([c + direct(T), L + a, s0 + s]);
     }
     cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
     let best = null;
@@ -182,7 +224,7 @@ const PGStyle = (() => {
       if (n >= REFINE && best && best.sure) break; // เจอช็อตที่ลงหลุมโดยเหลือแรงแล้ว
       let [, L, side] = cands[n];
       for (let k = 0; k < 3; k++) { // คำนวณทางบินใหม่ตรงจุดนั้น แล้วขยับไปจุดที่ดีกว่ารอบ ๆ
-        const T = target(L, side), Q = T && shot(T);
+        const [T, Q] = aim(L, side);
         if (!Q || !Q.ok || Q.pct > 1) break;
         const S = yield* sims(T, Q, FINE), mid = S[FINE[1].indexOf(0) * FINE[0].length + FINE[0].indexOf(0)];
         const [, a, s, c0] = bestCell(S, FINE);
@@ -196,14 +238,15 @@ const PGStyle = (() => {
     }
     if (best && q.cal) best = yield* snap(best, q.cal);
     if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
+    best = yield* polish(best);
     const { T, Q, g, c } = best, hole = g.end === "hole";
     if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin }; // ตีเต็มแรงแล้วยังไหลไม่ถึง
     const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
-    const { to, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, over: hole ? g.over : null, before: dist - flat(T, ball) / Y, run: flat(hole ? pin : g.at, T) / Y };
+    const { to, redo, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
     Z.R = { ...plain, deg, side: Math.sin(deg * RAD) * dist, pb: Math.sin(deg * RAD) * dist / 1.5 / 0.2167 };
     if (ss) { // ผลถ้าสปินไม่ออก (ไม่ติด Pangya)
       const L = Q.land;
-      Z.alt = tell(PGRoll.drop(H, T, to(L.vel), { spin: L.spin, rotS: L.rotS, lift: L.lift, shot: I.shot, wind: to(L.wind), cup: pin, gust }));
+      Z.alt = tell(PGRoll.drop(H, T, to(L.vel), { spin: L.spin, rotS: L.rotS, lift: L.lift, last: L.last, shot: I.shot, wind: to(L.wind), cup: pin, gust }));
     }
     return Z;
   }

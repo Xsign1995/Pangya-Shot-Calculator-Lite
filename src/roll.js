@@ -1,5 +1,5 @@
 /* ลูกหลังตกพื้น (เด้ง กลิ้ง ลงหลุม) และความลาดของกรีนตามแนวพัตต์ จากแผนที่ (คำนวณอย่างเดียว)
-   สูตรเด้งและกลิ้งแปลงจาก terrain.py ของโปรแกรม PC (_ground_sim_py, _fold, _cup_sim, _cup_lip, _cup_mouth) ซึ่งทำตามโค้ดเกม
+   สูตรเด้งและกลิ้งแปลงจาก terrain.py ของโปรแกรม PC (_ground_sim_py, _fold, _cup_sim, _cup_lip, _cup_mouth, _mouth_back) ซึ่งทำตามโค้ดเกม
    ชื่อตัวแปรและลำดับขั้นตรงกับต้นฉบับเพื่อให้ไล่แก้ตามกันได้ง่าย · ตรวจด้วย tools/test_roll.html
    ไม่จำลอง: ต้นไม้/สิ่งกีดขวาง, พื้น vector/booster · พื้นเปียกฝนคิดที่ PGMap (hole.rain) */
 const PGRoll = (() => {
@@ -52,6 +52,23 @@ const PGRoll = (() => {
     if (x < 0) { x = 0; y = Math.max(-g, 0); b = 1; } else if (x > S) { x = S; y = Math.max(m - g, 0); b = 1; }
     const C = Math.abs(y) < 1e-5 ? 0 : y / b, w = Math.abs(x) < 1e-5 || S === 0 ? 0 : x / S;
     return len(d - w * c, f + C - w * l, p - w * u) < r - R ? w : null;
+  }
+  // ทางลอยก่อนถึงจุดแตะผ่านเหนือปากหลุมไหม: เกมดูทุกก้าวของการบิน ไม่ได้รอให้แตะพื้น · คืน [จุด, ความเร็วใหม่] หรือ null
+  // last = ก้าวที่แตะพื้นเดินไปกี่ส่วน (เกมดูทั้งก้าว) · up = แรงยกจากสปินตอนตก
+  const MOUTH_BACK = 12;
+  function mouthBack(p, v, cup, r, last, wind, up) {
+    let [vx, vy, vz] = v, x = p[0] - vx * DT * last, y = p[1] - vy * DT * last, z = p[2] - vz * DT * last, got = null;
+    for (let n = 0; n < MOUTH_BACK && vy < 0; n++) { // ย้อนจากก้าวสุดท้าย เก็บก้าวแรกสุดที่ผ่าน (เกมนับครั้งแรกครั้งเดียว)
+      const t = mouthAt([x, y, z], [x + vx * DT, y + vy * DT, z + vz * DT], cup, r);
+      if (t !== null) {
+        const px = x + vx * DT * t, pz = z + vz * DT * t, k = 0.4 * hyp(cup[0] - px, cup[2] - pz) / (r - R) + 0.1;
+        got = [[px, y + vy * DT * t, pz], [vx * k, -2 * Math.abs(vy), vz * k]];
+      }
+      const sp = len(vx, vy, vz), ax = (wind[0] * WF - sp * vx * DRAG) / MASS, ay = (wind[1] * WF + up - sp * vy * DRAG) / MASS - G, az = (wind[2] * WF - sp * vz * DRAG) / MASS;
+      vx -= ax * DT; vy -= ay * DT; vz -= az * DT;
+      x -= vx * DT; y -= vy * DT; z -= vz * DT;
+    }
+    return got;
   }
   // ลูกในหลุมหรือบนขอบหลุม · คืน null = ลง หรือ { p, v, landed, shot, spin } = กระเด็นออก
   function cupSim(pos, vel, cup, r, rolled, bound) {
@@ -119,7 +136,7 @@ const PGRoll = (() => {
     }
     return null;
   }
-  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก),
+  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก), last: ก้าวสุดท้ายของการบินเดินไปกี่ส่วน (ไม่มี = 1),
        ab: สปินช็อต [แรงไม้, ความเร็วตอนออก x, z] = เริ่มกลิ้งหรือหยุดแล้วค้าง 50 ก้าว แล้วสปินพาวิ่ง (backspin ถอย · topspin พุ่งต่อ) }
      คืน { at, kind, end: "hole" | "stop" | "hazard" | "none", steps, bounces, near: [ระยะใกล้หลุมสุด, ลูกผ่านทางขวาของหลุมเท่าไร], last: ความเร็วก้าวสุดท้าย, spun: สปินช็อตออกฤทธิ์แล้ว } */
   function sim(H, pos, vel, o) {
@@ -176,10 +193,12 @@ const PGRoll = (() => {
       return null;
     }
     const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
-    const g0 = o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+    const m0 = cup && vy < 0 ? mouthBack([x, y, z], [vx, vy, vz], cup, CUP, o.last ?? 1, wind, d * u) : null; // ลอยผ่านปากหลุมก่อนแตะพื้น
+    const g0 = m0 ? null : o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+    if (m0) { mouth = true; [[x, y, z], [vx, vy, vz]] = m0; }
     if (g0) {
       y = Math.max(y, g0.y);
-      const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
+      const n = H.up(g0.t), r = !into(n) ? null : cup && hyp(x - cup[0], z - cup[2]) < CUP ? tryCup(false) : touch(g0.t, n); // แตะในรัศมีหลุม = กฎของหลุม ไม่เด้งพื้น
       if (r) return r;
     }
     let kept = null, kx = 0, ky = 0, kz = 0; // พื้นใต้ลูกที่หาไว้แล้วตอนจบก้าวก่อน ลูกยังอยู่จุดเดิมไม่ต้องหาซ้ำ
@@ -307,27 +326,49 @@ const PGRoll = (() => {
     const at = k => T.map((v, i) => v + (i === 1 ? 0.01 : 0) + vel[i] * DT * k), h = H.sweep(at(-1), at(0.5), R);
     return sim(H, h ? h.point : T, vel, h ? { ...o, tri: h.tri } : o);
   }
+  /* Cobra ช่วงเลียดพื้น (low จุดแรกของทางบิน P): เกมยกลูกตามเนินทีละก้าว (P เก็บทุก 3 ก้าว) ช่วงหลังจึงสูงขึ้นเท่ากัน
+     ชนเฉพาะพื้นชันกว่า 20° หรือน้ำ/OB · คืน { P: ทางบินที่ถูกยก, i, hit: จุดที่ชน หรือ null } */
+  const STEEP = Math.cos(20 * RAD);
+  function skim(H, P, low) {
+    const out = P.slice();
+    let lift = 0, was = P[0];
+    for (let i = 1; i <= low; i++) {
+      for (let k = 1; k <= 3; k++) {
+        const p = P[i - 1].map((v, j) => v + (P[i][j] - v) * k / 3); p[1] += lift;
+        const g = H.under(p[0], p[2], p[1] + 100);
+        if (g && p[1] < g.y + R) { lift += g.y + R - p[1]; p[1] = g.y + R; }
+        const h = H.sweep(was, p, 0);
+        was = p;
+        if (h && (h.normal[1] <= STEEP || lost(H.kinds[H.kind[h.tri]][0]))) return { P: out, i, hit: h };
+      }
+      out[i] = was;
+    }
+    if (lift) for (let i = low + 1; i < P.length; i++) out[i] = [P[i][0], P[i][1] + lift, P[i][2]];
+    return { P: out, i: low, hit: null };
+  }
   const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
   const gone = lost;
 
   // Q = ผลของ PGEngine.calculate ที่ยิงไปทาง phi · cup = คิดหลุมด้วย · คืน { from, rest, kind, hole } พิกัดในแผนที่
   function run(S, Q, phi, shot, cup) {
     const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
-    const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
+    const raw = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = raw.length, end = raw[n - 1].slice(), flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
     const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
     o.gust = H.gust(hyp(L.wind[0], L.wind[2]));
+    const low = shot === 3 ? Math.min(Q.low || 0, n - 1) : 0, K = skim(H, raw, low), P = K.P;
+    if (Q.miss) { const y = H.safe(end[0], end[2]); if (y !== null) end[1] = y; } // Cobra ที่ไม่ได้ตกตรงเป้า: พื้นตรงนั้นสูงไม่เท่าหลุม
     let from = end, g = null;
-    for (let i = 1; i < n && !g; i++) { // แตะพื้นก่อนถึงจุดที่คำนวณ (เกณฑ์เดียวกับ PGCourse.land)
-      const h = H.sweep(P[i - 1], P[i], 0);
-      if (!h || flat(h.point, b) < 3 * Y || shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
-      if (flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
+    for (let i = K.hit ? K.i : low + 1; i < n && !g; i++) { // แตะพื้นก่อนถึงจุดที่คำนวณ (เกณฑ์เดียวกับ PGCourse.land)
+      const h = K.hit || H.sweep(P[i - 1], P[i], 0);
+      if (!h || !K.hit && flat(h.point, b) < 3 * Y) continue;
+      if (!K.hit && flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
       // ความเร็วจากทางบินช่วงที่แตะ (จุดห่างกัน 3 ก้าว) · สปินลดลงทุกก้าว จึงย้อนจากค่าที่ปลายทาง
       const k = Math.max(0, Math.min(i - 2, n - 4)), a = P[k + 1];
       from = h.point;
       if (o.rotS) o.rotS += (shot > 1 ? 1 : 0.5 - L.spin * 0.1) * DT * (3 * (n - 1 - i) + 1);
       g = sim(H, from, P[k + 2].map((v, j) => (v - a[j]) / (3 * DT)), o);
     }
-    g = g || drop(H, end, turn(L.vel), o);
+    g = g || drop(H, end, turn(L.vel), { ...o, last: L.last });
     return { from, rest: g.at, kind: g.kind, hole: g.end === "hole" };
   }
 
@@ -360,5 +401,5 @@ const PGRoll = (() => {
       return out;
     };
   }
-  return { run, sim, drop, rest, green, local, gone };
+  return { run, sim, drop, skim, rest, green, local, gone };
 })();

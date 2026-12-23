@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.12.4
+// @version      2.13.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -139,7 +139,7 @@ final = STEP * (dy !== 0 ? Math.abs((targetY - back[1]) / dy) : 1);
 }
 if (o.trace) path.push([px, py, pz]);
 st.x = px; st.z = pz; st.path = path; st.low = low;
-st.land = { vel: [vx, vy, vz], rotS, spin, lift: rsk, wind: [o.windX, 0, o.windZ], pf, launch };
+st.land = { vel: [vx, vy, vz], rotS, spin, lift: rsk, wind: [o.windX, 0, o.windZ], pf, launch, last: final / STEP };
 const miss = distScale - pz;
 return Math.abs(miss) <= 0.05 ? 0 : miss;
 }
@@ -231,13 +231,62 @@ prev = r;
 }
 if (r.power === -1) return { ok: false, overMax: !!r.overMax };
 const yardsSide = Math.sin(Math.atan2(r.desvio * -1.5, D)) * D / 1.5, side = yardsSide * 1.5;
-r.o.trace = true;
-simulate(r.st, r.o, r.targetY, r.distScale);
 return {
 ok: true, pct: r.power, range: r.range, yards: r.range * r.power, pb: yardsSide / YARDS_TO_PB, desvio: r.desvio,
-side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI, land: r.st.land, low: r.st.low,
-path: r.st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2])
+side, deg: Math.asin(Math.max(-1, Math.min(1, side / D))) * 180 / Math.PI, ...trace(r, r.o), redo: r
 };
+}
+function trace(r, o) {
+o.trace = true;
+simulate(r.st, o, r.targetY, r.distScale);
+return { land: r.st.land, low: r.st.low, path: r.st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2]) };
+}
+function fineAim(R, D) {
+if (!R.ok || !R.redo) return R;
+const o = { ...R.redo.o, pct: R.pct };
+let T;
+for (let i = 0; i < 6; i++) {
+T = trace(R.redo, o);
+const { x, z } = R.redo.st;
+if (Math.abs(x) < 0.002 || z <= 0) break;
+o.aim += Math.atan2(x, z);
+}
+const side = Math.sin(-o.aim) * D;
+return { ...R, ...T, deg: -o.aim * 180 / Math.PI, side, pb: side / 1.5 / YARDS_TO_PB, redo: { ...R.redo, o } };
+}
+const EDGE = 0.0006, MISS = 0.1;
+function withPower(R, D, p) {
+const T = trace(R.redo, { ...R.redo.o, pct: p }), e = T.path[T.path.length - 1];
+return { ...R, ...T, pct: p, yards: R.range * p, miss: Math.hypot(e[0], e[2]) - D };
+}
+function cobraNear(R, D, powers) {
+if (!R.ok || R.pct > 1) return R;
+let got;
+if (powers) got = powers.filter(p => p > 0 && p <= 1).map(p => withPower(R, D, p));
+else {
+const a = withPower(R, D, R.pct), b = [-EDGE, EDGE].map(d => withPower(R, D, R.pct + d));
+if (Math.abs(a.miss) <= MISS && Math.max(...b.map(q => Math.abs(q.miss))) < 1) return a;
+got = b.filter(q => q.pct <= 1);
+if (!got.length) got = [a];
+}
+const cost = q => q.miss >= 0 ? q.miss * 0.5 : -q.miss;
+return got.length ? got.reduce((a, b) => cost(b) < cost(a) ? b : a) : R;
+}
+function dunk(inp, bar) {
+const D = inp.distance;
+let R = calculate(inp);
+if (inp.shot === SHOT.COBRA) {
+const exact = R.ok;
+for (const d of exact ? [] : [0.6, -0.6, 1.2, -1.2]) {
+const q = calculate({ ...inp, distance: D + d, pin: inp.pin || D });
+if (q.ok && q.pct <= 1) { R = q; break; }
+}
+const value = k => Math.min(1, Math.max(0, (k - bar.x0) / bar.px));
+let near = null;
+if (bar && exact && R.pct <= 1) { const k = Math.min(Math.ceil(bar.x0 + bar.px), Math.floor(bar.x0 + bar.px * R.pct + 0.5)); near = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(i => value(k + i)); }
+R = cobraNear(R, D, near);
+}
+return R.ok && R.pct <= 1 ? fineAim(R, D) : R;
 }
 const rangeOf = inp => clubRange(CLUBS[inp.club], typeDist(inp.pin || inp.distance), inp.ex, inp.pwr, inp.ps);
 function fullCarry(inp) {
@@ -249,7 +298,7 @@ function fullPath(inp, aimDeg) {
 const { o, st } = setup(inp, aimDeg * Math.PI / 180, 1);
 o.trace = true;
 simulate(st, o, -600, 0);
-return st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2]);
+return Object.assign(st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2]), { low: st.low });
 }
 const PUTT_V = { 10: 21, 20: 30, 30: 36, 40: 42 }, PFRIC = 0.18, PSLOPE = 1.1, HOP = 12;
 function puttRoll(speed, aim, dist, up, side, field, mu) {
@@ -318,7 +367,7 @@ ok: true, putt: true, map: !!field, pct, range: scale, yards: pct * scale, side:
 lo: Math.max(0, base / full), hi: Math.max(0, (base + HOP * HOP) / full), path: b.path.map(([x, z]) => [-x / 3.2, height * z / d, z / 3.2])
 };
 }
-return { calculate, rangeOf, fullCarry, fullPath, putt, puttScale, PUTT_V, CLUBS, SHOT };
+return { calculate, dunk, fineAim, withPower, cobraNear, MISS, rangeOf, fullCarry, fullPath, putt, puttScale, PUTT_V, CLUBS, SHOT };
 })();
 const PGMap = (() => {
 async function open(blob) {
@@ -592,6 +641,21 @@ if (x < 0) { x = 0; y = Math.max(-g, 0); b = 1; } else if (x > S) { x = S; y = M
 const C = Math.abs(y) < 1e-5 ? 0 : y / b, w = Math.abs(x) < 1e-5 || S === 0 ? 0 : x / S;
 return len(d - w * c, f + C - w * l, p - w * u) < r - R ? w : null;
 }
+const MOUTH_BACK = 12;
+function mouthBack(p, v, cup, r, last, wind, up) {
+let [vx, vy, vz] = v, x = p[0] - vx * DT * last, y = p[1] - vy * DT * last, z = p[2] - vz * DT * last, got = null;
+for (let n = 0; n < MOUTH_BACK && vy < 0; n++) {
+const t = mouthAt([x, y, z], [x + vx * DT, y + vy * DT, z + vz * DT], cup, r);
+if (t !== null) {
+const px = x + vx * DT * t, pz = z + vz * DT * t, k = 0.4 * hyp(cup[0] - px, cup[2] - pz) / (r - R) + 0.1;
+got = [[px, y + vy * DT * t, pz], [vx * k, -2 * Math.abs(vy), vz * k]];
+}
+const sp = len(vx, vy, vz), ax = (wind[0] * WF - sp * vx * DRAG) / MASS, ay = (wind[1] * WF + up - sp * vy * DRAG) / MASS - G, az = (wind[2] * WF - sp * vz * DRAG) / MASS;
+vx -= ax * DT; vy -= ay * DT; vz -= az * DT;
+x -= vx * DT; y -= vy * DT; z -= vz * DT;
+}
+return got;
+}
 function cupSim(pos, vel, cup, r, rolled, bound) {
 const [cx, cy, cz] = cup, s = R, c = r - s, l = cy - 6 * s;
 let [mx, my, mz] = pos, [hx, hy, hz] = vel, S = !rolled, C = 0, clearShot = false, clearAb = false, clearSpin = false;
@@ -708,10 +772,12 @@ rolling = !!g && Math.abs(y - g.y) <= 0.001;
 return null;
 }
 const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
-const g0 = o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+const m0 = cup && vy < 0 ? mouthBack([x, y, z], [vx, vy, vz], cup, CUP, o.last ?? 1, wind, d * u) : null;
+const g0 = m0 ? null : o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+if (m0) { mouth = true; [[x, y, z], [vx, vy, vz]] = m0; }
 if (g0) {
 y = Math.max(y, g0.y);
-const n = H.up(g0.t), r = into(n) ? touch(g0.t, n) : null;
+const n = H.up(g0.t), r = !into(n) ? null : cup && hyp(x - cup[0], z - cup[2]) < CUP ? tryCup(false) : touch(g0.t, n);
 if (r) return r;
 }
 let kept = null, kx = 0, ky = 0, kz = 0;
@@ -838,24 +904,44 @@ function drop(H, T, vel, o) {
 const at = k => T.map((v, i) => v + (i === 1 ? 0.01 : 0) + vel[i] * DT * k), h = H.sweep(at(-1), at(0.5), R);
 return sim(H, h ? h.point : T, vel, h ? { ...o, tri: h.tri } : o);
 }
+const STEEP = Math.cos(20 * RAD);
+function skim(H, P, low) {
+const out = P.slice();
+let lift = 0, was = P[0];
+for (let i = 1; i <= low; i++) {
+for (let k = 1; k <= 3; k++) {
+const p = P[i - 1].map((v, j) => v + (P[i][j] - v) * k / 3); p[1] += lift;
+const g = H.under(p[0], p[2], p[1] + 100);
+if (g && p[1] < g.y + R) { lift += g.y + R - p[1]; p[1] = g.y + R; }
+const h = H.sweep(was, p, 0);
+was = p;
+if (h && (h.normal[1] <= STEEP || lost(H.kinds[H.kind[h.tri]][0]))) return { P: out, i, hit: h };
+}
+out[i] = was;
+}
+if (lift) for (let i = low + 1; i < P.length; i++) out[i] = [P[i][0], P[i][1] + lift, P[i][2]];
+return { P: out, i: low, hit: null };
+}
 const near = (h, x, z, y) => { let r = null; for (const s of h.at(x, z)) if (!r || Math.abs(s.y - y) < Math.abs(r.y - y)) r = s; return r; };
 const gone = lost;
 function run(S, Q, phi, shot, cup) {
 const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD), b = S.ball, H = S.hole, L = Q.land, turn = ([x, y, z]) => [z * c - x * s, y, -(z * s + x * c)];
-const P = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = P.length, end = P[n - 1], flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
+const raw = [b, ...Q.path.map(([x, y, z]) => turn([x * Y, y * M, z * Y]).map((v, i) => v + b[i]))], n = raw.length, end = raw[n - 1].slice(), flat = (p, q) => hyp(p[0] - q[0], p[2] - q[2]);
 const o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot, wind: turn(L.wind), cup };
 o.gust = H.gust(hyp(L.wind[0], L.wind[2]));
+const low = shot === 3 ? Math.min(Q.low || 0, n - 1) : 0, K = skim(H, raw, low), P = K.P;
+if (Q.miss) { const y = H.safe(end[0], end[2]); if (y !== null) end[1] = y; }
 let from = end, g = null;
-for (let i = 1; i < n && !g; i++) {
-const h = H.sweep(P[i - 1], P[i], 0);
-if (!h || flat(h.point, b) < 3 * Y || shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
-if (flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
+for (let i = K.hit ? K.i : low + 1; i < n && !g; i++) {
+const h = K.hit || H.sweep(P[i - 1], P[i], 0);
+if (!h || !K.hit && flat(h.point, b) < 3 * Y) continue;
+if (!K.hit && flat(h.point, end) <= Math.max(8, 0.03 * flat(b, end))) break;
 const k = Math.max(0, Math.min(i - 2, n - 4)), a = P[k + 1];
 from = h.point;
 if (o.rotS) o.rotS += (shot > 1 ? 1 : 0.5 - L.spin * 0.1) * DT * (3 * (n - 1 - i) + 1);
 g = sim(H, from, P[k + 2].map((v, j) => (v - a[j]) / (3 * DT)), o);
 }
-g = g || drop(H, end, turn(L.vel), o);
+g = g || drop(H, end, turn(L.vel), { ...o, last: L.last });
 return { from, rest: g.at, kind: g.kind, hole: g.end === "hole" };
 }
 function local(S, p) {
@@ -882,13 +968,14 @@ for (let k = 0; k < 3; k++) out[k] = (T[o + k] * (1 - u) + T[o + 3 + k] * u) * (
 return out;
 };
 }
-return { run, sim, drop, rest, green, local, gone };
+return { run, sim, drop, skim, rest, green, local, gone };
 })();
 const PGStyle = (() => {
-const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, BRK = 0.00875, DT = 0.02, R = 0.14698039, STEEP = Math.cos(20 * RAD);
+const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, BRK = 0.00875, COBRA = 3;
 const seq = (a, b, k) => { const o = []; for (let i = a; i <= b; i++) o.push(i * k); return o; };
 const BACK = 90, PAST = 3, STEP = 5, SS_PAST = 12;
-const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], PROBE = [[0], [0, -3, 3, -6, 6]];
+const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], SIDES = [0, -1.5, -3, -4.5, -6, 6, 4.5, 3, 1.5], SIDE_MAX = 4;
+const POLISH = [[0], seq(-50, 50, 0.01)];
 const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5, CAL_TRY = 3, CAL_MAX = 10;
 const STEPS = 20000;
 const READY = 4, QUIET = 8;
@@ -908,29 +995,30 @@ const J = { ...I, pin: dist, distance: flat(T, ball) / Y, height: (T[1] - ball[1
 J.zone = H.flow(ball, a, I.wind);
 const Q = PGEngine.calculate(J);
 Q.turn = turn; Q.phi = a;
-if (Q.ok) {
-const e = Q.path[Q.path.length - 1], b = a * RAD - Math.atan2(e[0], e[2]), cs = Math.cos(b), sn = Math.sin(b);
-Q.to = ([x, y, z]) => [z * cs - x * sn, y, -(z * sn + x * cs)];
+return Q.ok ? onto(Q) : Q;
 }
+function onto(Q) {
+const e = Q.path[Q.path.length - 1], b = Q.phi * RAD - Math.atan2(e[0], e[2]), cs = Math.cos(b), sn = Math.sin(b);
+Q.to = ([x, y, z]) => [z * cs - x * sn, y, -(z * sn + x * cs)];
 return Q;
 }
+const far = T => flat(T, ball) / Y;
+function aim(L, side) {
+let T = target(L, side), Q = T && shot(T);
+if (!Q || !Q.ok || Q.pct > 1 || I.shot !== COBRA) return [T, Q];
+for (let i = 0; i < 4; i++) {
+const q = PGEngine.cobraNear(Q, far(T));
+if (Math.abs(q.miss) <= PGEngine.MISS) return [T, onto({ ...q, miss: 0 })];
+L += q.miss;
+T = target(L, side); Q = T && shot(T);
+if (!Q || !Q.ok || Q.pct > 1) break;
+}
+return [null, null];
+}
 function clear(T, Q) {
-const P = Q.path.map(([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i])), near = Math.max(8, 0.03 * flat(P[P.length - 1], P[0]));
-const low = I.shot === 3 ? Math.min(Q.low, P.length - 1) : 0;
-const raw = P.slice();
-let lift = 0, was = P[0];
-for (let i = 1; i <= low; i++) {
-for (let k = 1; k <= 3; k++) {
-const p = raw[i - 1].map((v, j) => v + (raw[i][j] - v) * k / 3); p[1] += lift;
-const g = H.under(p[0], p[2], p[1] + 100);
-if (g && p[1] < g.y + R) { lift += g.y + R - p[1]; p[1] = g.y + R; }
-const h = H.sweep(was, p, 0);
-was = p;
-if (h && (h.normal[1] <= STEEP || /^(water|outOfBounds|hazard|none)$/.test(H.kinds[H.kind[h.tri]][0]))) return false;
-}
-P[i] = was;
-}
-if (lift) for (let i = low + 1; i < P.length; i++) P[i] = [P[i][0], P[i][1] + lift, P[i][2]];
+const raw = Q.path.map(([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i])), near = Math.max(8, 0.03 * flat(raw[raw.length - 1], raw[0]));
+const low = I.shot === COBRA ? Math.min(Q.low, raw.length - 1) : 0, { P, hit } = PGRoll.skim(H, raw, low);
+if (hit) return false;
 for (let i = low + 1; i < P.length; i++) {
 const h = H.sweep(P[i - 1], P[i], 0);
 if (h) return flat(h.point, T) <= near;
@@ -938,13 +1026,13 @@ if (h) return flat(h.point, T) <= near;
 return true;
 }
 function* sims(T, Q, D) {
-const L = Q.land, v0 = Q.to(L.vel), w0 = Q.to(L.wind), l0 = Q.to(L.launch), far = flat(T, ball) / Y, out = [];
+const L = Q.land, v0 = Q.to(L.vel), w0 = Q.to(L.wind), l0 = Q.to(L.launch), D0 = far(T), out = [];
 let n = 0;
 for (const s of D[1]) {
-const t = Math.atan2(s, far), cs = Math.cos(t), sn = Math.sin(t), rot = v => [v[0] * cs + v[2] * sn, v[1], v[2] * cs - v[0] * sn];
-const v = rot(v0), l = rot(l0), o = { spin: L.spin, rotS: L.rotS, lift: L.lift, shot: I.shot, wind: rot(w0), cup: pin, gust, ab: ss && L.pf ? [L.pf, l[0], l[2]] : null };
+const t = Math.atan2(s, D0), cs = Math.cos(t), sn = Math.sin(t), rot = v => [v[0] * cs + v[2] * sn, v[1], v[2] * cs - v[0] * sn];
+const v = rot(v0), l = rot(l0), o = { spin: L.spin, rotS: L.rotS, lift: L.lift, last: L.last, shot: I.shot, wind: rot(w0), cup: pin, gust, ab: ss && L.pf ? [L.pf, l[0], l[2]] : null };
 for (const d of D[0]) {
-const [x, z] = at(far + d, s, Q.phi), y = H.safe(x, z);
+const [x, z] = at(D0 + d, s, Q.phi), y = H.safe(x, z);
 let g = null;
 if (y !== null) {
 const p = [x, y, z];
@@ -984,6 +1072,16 @@ return [...b, mid];
 }
 function atPower(v, L, side) {
 const get = x => { const T = target(x, side), Q = T && shot(T); return Q && Q.ok ? [T, Q] : null; }, cut = d => Math.max(-3, Math.min(3, d));
+if (I.shot === COBRA) {
+for (let i = 0; i < 8; i++) {
+const a = get(L);
+if (!a) return null;
+const q = PGEngine.withPower(a[1], far(a[0]), v);
+if (Math.abs(q.miss) < 0.02) return [a[0], onto({ ...q, miss: 0 })];
+L += q.miss;
+}
+return null;
+}
 let a = get(L);
 if (!a) return null;
 let x0 = L, x1 = L + cut((v - a[1].pct) * a[1].range);
@@ -1019,27 +1117,54 @@ side += s;
 }
 return top || best;
 }
+function* polish(best) {
+let { T, Q } = best, [L, side] = along([T[0], 0, T[2]]);
+const only = [[0], [0]], step = 0.01;
+for (let i = 0; i < 3; i++) {
+const S = yield* sims(T, Q, POLISH);
+let m = null, run = [];
+const wide = r => [r.length, -Math.abs(r[0] + r[r.length - 1])];
+for (let j = 0; j <= S.length; j++) {
+if (j < S.length && worth(S[j]) > 0) { run.push(POLISH[1][j]); continue; }
+if (run.length) { const a = wide(run), b = m && wide(m); if (!m || a[0] > b[0] || a[0] === b[0] && a[1] > b[1]) m = run; run = []; }
+}
+if (!m) break;
+const mid = (m[0] + m[m.length - 1]) / 2;
+if (Math.abs(mid) > step / 2) {
+side += mid;
+const got = q.cal ? atPower(Q.pct, L, side) : aim(L, side);
+if (!got || !got[1] || !got[1].ok) break;
+[T, Q] = got; [L, side] = along([T[0], 0, T[2]]);
+}
+Q = onto(PGEngine.fineAim(Q, far(T)));
+const [g] = yield* sims(T, Q, only);
+if (g && g.end === "hole" && Math.abs(mid) <= step * 2) return { ...best, T, Q, g, width: m.length * step / far(T) / RAD };
+}
+T = best.T; Q = onto(PGEngine.fineAim(best.Q, far(T)));
+const [g] = yield* sims(T, Q, only);
+return { ...best, T, Q, g: g || best.g, width: 0 };
+}
 const cands = [];
 let over = false, blocked = false, close = false;
 for (let L = dist + (ss ? SS_PAST : PAST); L >= Math.max(5, dist - BACK); L -= STEP) {
 yield;
-let T = target(L, 0), Q = T && shot(T);
+const [T, Q] = aim(L, 0);
 if (!Q) continue;
 if (!Q.ok || Q.pct > 1) { if (Q.ok || Q.overMax) over = true; else close = true; continue; }
 if (!clear(T, Q)) { blocked = true; continue; }
-let far = 99, s0 = 0;
-for (const [i, g] of (yield* sims(T, Q, PROBE)).entries()) {
-const s = PROBE[1][i];
-let d = 99, to = s;
-if (g && g.end === "hole") d = 0;
-else if (g && ss) { if (g.end === "stop") d = flat(g.at, pin) / Y; }
-else if (g) { d = g.near[0] / Y; if (d < NEAR) to = s - g.near[1] / Y; }
-if (d < far || d === far && to < s0) { far = d; s0 = to; }
+const D = [[0], ss ? SIDES : SIDES.filter((s, i) => i % 2 === 0)], ends = (yield* sims(T, Q, D)).map((g, i) => {
+const s = D[1][i];
+if (g && g.end === "hole") return [0, s];
+if (ss) return [g && g.end === "stop" ? flat(g.at, pin) / Y : 99, s];
+return g ? [g.near[0] / Y, g.near[0] / Y < NEAR ? s - g.near[1] / Y : s] : [99, s];
+}).sort((a, b) => a[0] - b[0] || a[1] - b[1]), sides = [];
+for (const [d, s] of ends) if (d <= NEAR && sides.length < (ss ? SIDE_MAX : 1) && sides.every(x => Math.abs(s - x) > 1.5)) sides.push(s);
+for (const s0 of sides) {
+const [T1, Q1] = aim(L, s0);
+if (!Q1 || !Q1.ok || Q1.pct > 1) continue;
+const [c, a, s] = bestCell(yield* sims(T1, Q1, GRID), GRID);
+cands.push([c + direct(T1), along(T1)[0] + a, s0 + s]);
 }
-T = target(L, s0); Q = T && shot(T);
-if (far > NEAR || !Q || !Q.ok || Q.pct > 1) continue;
-const [c, a, s] = bestCell(yield* sims(T, Q, GRID), GRID);
-cands.push([c + direct(T), L + a, s0 + s]);
 }
 cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 let best = null;
@@ -1047,7 +1172,7 @@ for (let n = 0; n < Math.min(REFINE_MAX, cands.length); n++) {
 if (n >= REFINE && best && best.sure) break;
 let [, L, side] = cands[n];
 for (let k = 0; k < 3; k++) {
-const T = target(L, side), Q = T && shot(T);
+const [T, Q] = aim(L, side);
 if (!Q || !Q.ok || Q.pct > 1) break;
 const S = yield* sims(T, Q, FINE), mid = S[FINE[1].indexOf(0) * FINE[0].length + FINE[0].indexOf(0)];
 const [, a, s, c0] = bestCell(S, FINE);
@@ -1061,14 +1186,15 @@ const [x, z] = at(flat(T, ball) / Y + a, s, Q.phi);
 }
 if (best && q.cal) best = yield* snap(best, q.cal);
 if (!best || !best.g) return over && !blocked ? { full: true, spin } : { spin, why: blocked ? "ชนพื้นก่อนถึงจุดตก" : close ? "ใกล้เกินไปสำหรับไม้นี้" : "หาจุดตกที่ปลอดภัยไม่ได้" };
+best = yield* polish(best);
 const { T, Q, g, c } = best, hole = g.end === "hole";
 if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin };
 const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
-const { to, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, over: hole ? g.over : null, before: dist - flat(T, ball) / Y, run: flat(hole ? pin : g.at, T) / Y };
+const { to, redo, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
 Z.R = { ...plain, deg, side: Math.sin(deg * RAD) * dist, pb: Math.sin(deg * RAD) * dist / 1.5 / 0.2167 };
 if (ss) {
 const L = Q.land;
-Z.alt = tell(PGRoll.drop(H, T, to(L.vel), { spin: L.spin, rotS: L.rotS, lift: L.lift, shot: I.shot, wind: to(L.wind), cup: pin, gust }));
+Z.alt = tell(PGRoll.drop(H, T, to(L.vel), { spin: L.spin, rotS: L.rotS, lift: L.lift, last: L.last, shot: I.shot, wind: to(L.wind), cup: pin, gust }));
 }
 return Z;
 }
@@ -1700,14 +1826,16 @@ return s && !cur.hole.out(x, z) ? { ball: [x, s.y, z], phi } : null;
 }
 return me;
 }
-function land(S, path, shot, plan) {
+function land(S, path, shot, plan, low = path.low || 0) {
 const c = Math.cos(S.phi * RAD), s = Math.sin(S.phi * RAD), b = S.ball;
-const P = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
-const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = P[P.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
-for (let i = 1; i < P.length; i++) {
+const raw = [b, ...path.map(([x, y, z]) => [b[0] + (z * c - x * s) * Y, b[1] + y * M, b[2] - (z * s + x * c) * Y])];
+low = shot === 3 ? Math.min(low, raw.length - 1) : 0;
+const { P, hit } = PGRoll.skim(S.hole, raw, low);
+if (hit) return { ...out(S, hit.point, true), crash: true };
+const flat = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), end = raw[raw.length - 1], near = plan ? Math.max(8, 0.03 * flat(b, end)) : 0;
+for (let i = low + 1; i < P.length; i++) {
 const h = S.hole.sweep(P[i - 1], P[i], 0);
 if (!h || flat(h.point, b) < 3 * Y) continue;
-if (shot === 3 && Math.abs(P[i][1] - b[1]) < 0.01 && Math.abs(h.normal[1]) > 0.94) continue;
 if (plan && flat(h.point, end) <= near) break;
 return out(S, h.point, true);
 }
@@ -1900,7 +2028,7 @@ return { spot, mount };
 (() => {
 const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
 if (old) { old.remove(); return; }
-const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], STYLE = ["Dunk", "ปล่อยไหล", "สปินช็อต"], SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 45000;
+const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], STYLE = ["Dunk", "ปล่อยไหล", "สปินช็อต"], NARROW = 0.02, SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 45000;
 let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
@@ -2061,7 +2189,7 @@ let greenOf = null, green = null, rollKey = "", rollZ = null;
 function rolling(I, R) {
 const C = under() ? course.state : null;
 if (!C) return null;
-const k = JSON.stringify([I, C.name, C.ball, C.phi]);
+const k = JSON.stringify([I, C.name, C.ball, C.phi, R.pct]);
 if (k !== rollKey) { rollKey = k; rollZ = PGRoll.rest(C, R, I.shot); }
 return rollZ;
 }
@@ -2079,6 +2207,8 @@ if (Z.full) return { over: true };
 return { R: Z.R, Z: { ...Z, style, set: ss && !s, tip: A.best } };
 }
 const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
+const slack = Z => !Z.width ? "" : Z.width < NARROW ? ` · ช่องแคบมาก เล็งคลาดเกิน ${(Z.width / 2).toFixed(3)}° ก็ไม่ลง` : ` · เล็งคลาดได้ ±${(Z.width / 2).toFixed(2)}°`, tight = Z => Z.width > 0 && Z.width < NARROW;
+const cobraGap = R => Math.abs(R.miss || 0) < 0.3 ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
 const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
 function rollLine(S) {
 if (!G.turn || putt() || !S.R) return ["", false];
@@ -2087,8 +2217,8 @@ if (S.note) return [S.note, true];
 if (!Z) return ["", false];
 if (Z.style) {
 const land = (Z.before >= 0 ? "ตกก่อนธง " : "ตกเลยธง ") + Math.abs(Z.before).toFixed(1) + "y", tip = Z.tip && !Z.set ? " · Spin แนะนำ " + spinText(Z.tip.spin) : "";
-if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${tip}`, Z.danger];
-return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early];
+if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${slack(Z)}${tip}`, Z.danger || tight(Z)];
+return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)}${slack(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early || tight(Z)];
 }
 if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + lost(Z.kind), true];
 return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
@@ -2132,13 +2262,13 @@ if (A.wait) return { wait: A.wait };
 ({ R, Z, over, note } = A);
 } else finder.stop();
 if (!R && !over) {
-R = calc("calculate", I); over = R.ok ? R.pct > 1 : R.overMax;
+R = calc("dunk", I, I.shot === 3 ? PGReader.bar() : null); over = R.ok ? R.pct > 1 : R.overMax;
 if (!over && !R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
 }
 if (over) return { over: true, note, warn: pwrWarn(I) || reach(I) };
 if (!Z) Z = rolling(I, R);
 const C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
-return { R, Z, note, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || check };
+return { R, Z, note, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || cobraGap(R) || check };
 }
 let course = null, mapNote = "", mapJob = 0;
 const store = (mode, f) => new Promise((ok, no) => {
@@ -2221,11 +2351,11 @@ const far = !!S.over;
 let name = C.name + (course.old ? " · แผนที่เก่า เลือกไฟล์ใหม่" : "");
 if (C.hole.zones) name += " · คิดลมพิเศษแล้ว";
 if (!far && !S.R) return [name, course.old];
-const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, style, S.Z && S.Z.phi]);
-if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far); }
+const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, style, S.Z && S.Z.phi, S.R && S.R.pct]);
+if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far, far ? undefined : S.R.low); }
 const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
 if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
-return L.short ? [`${name} · ชนพื้นก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
+return L.short ? [`${name} · ${L.crash ? "Cobra ชนเนิน" : "ชนพื้น"}ก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
 }
 let aimAt = null, barAt = null;
 const n1 = v => String(Math.round(v * 10) / 10);

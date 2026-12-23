@@ -257,7 +257,7 @@ onmessage = async e => { const m = e.data; try {
   async function versus(L, say) {
     say("เทียบรุ่น: โหลดโค้ดและแผนที่…");
     const now = await source(), text = async u => { const r = await fetch(u); if (!r.ok) throw Error("โหลดไม่ได้: " + u); return r.text(); };
-    const files = ["map.js", "roll.js"], neu = await Promise.all(files.map(f => text("../src/" + f + "?" + Date.now()))), old = await Promise.all(files.map(f => text(OLD + f)));
+    const files = ["map.js", "roll.js", "style.js"], neu = await Promise.all(files.map(f => text("../src/" + f + "?" + Date.now()))), old = await Promise.all(files.map(f => text(OLD + f)));
     let before = now; neu.forEach((t, i) => { if (!before.includes(t)) throw Error("สลับโค้ดไม่ได้"); before = before.replace(t, () => old[i]); });
     const X = new Function(now + "\nreturn { PGExam, PGMap };")(), qs = (await (await fetch("exam.json?" + Date.now())).json()).filter(q => q.style !== "dunk");
     const map = await Promise.all([...new Set(qs.map(q => q.hole))].map(async i => [i, (await X.PGMap.load(await (await fetch(`../maps/holes/${i}.gz`)).blob())).buf]));
@@ -271,7 +271,7 @@ onmessage = async e => { const m = e.data; try {
       }
       L.push("เทียบรุ่น 2.11.9 กับรุ่นนี้ (สลับกันทีละข้อ)");
       for (const k of ["roll", "spin"]) L.push(`  ${X.PGExam.NAME[k]}: ${(T[k][0] / 1000).toFixed(1)} → ${(T[k][1] / 1000).toFixed(1)} วินาที · เร็วขึ้น ${(T[k][0] / T[k][1]).toFixed(2)} เท่า`);
-      L.push(`  คำตอบต่างกัน ${bad} ข้อ`);
+      L.push(`  คำตอบต่างกัน ${bad} ข้อ (ตั้งแต่ 2.13 ค้นหากว้างขึ้นและเล็งละเอียดขึ้น คำตอบจึงต่างได้)`);
     } finally { W.forEach(w => w.terminate()); }
   }
   return { versus, machine, exam, heap, mb, groups, label };

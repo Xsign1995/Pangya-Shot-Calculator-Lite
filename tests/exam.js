@@ -5,7 +5,7 @@ const PGExam = (() => {
   // คืน { ok, pct, deg, hole?, replay: เอาคำตอบไปยิงซ้ำแล้วจบถูกที่ไหม }
   function solve(q, H) {
     if (q.style === "dunk") {
-      const r = PGEngine.calculate(q.I);
+      const r = PGEngine.dunk(q.I, null);
       if (!r.ok) return { ok: false };
       const e = r.path[r.path.length - 1]; // ปลายทางบินต้องอยู่ที่ธง
       return { ok: true, pct: cut(r.pct, 5), deg: cut(r.deg, 3), replay: Math.hypot(e[0], e[2] - q.I.distance) < 0.2 && Math.abs(e[1] - q.I.height) < 0.1 };
