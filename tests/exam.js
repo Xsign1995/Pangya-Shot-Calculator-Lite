@@ -7,8 +7,8 @@ const PGExam = (() => {
     if (q.style === "dunk") {
       const r = PGEngine.dunk(q.I, null);
       if (!r.ok) return { ok: false };
-      const e = r.path[r.path.length - 1]; // ปลายทางบินต้องอยู่ที่ธง
-      return { ok: true, pct: cut(r.pct, 5), deg: cut(r.deg, 3), replay: Math.hypot(e[0], e[2] - q.I.distance) < 0.2 && Math.abs(e[1] - q.I.height) < 0.1 };
+      const e = r.path[r.path.length - 1], over = e[2] - q.I.distance; // ปลายทางบินต้องเลยธงนิดเดียวตามที่ตั้งใจ (BEAM) หรือสั้นกว่านั้นถ้าชน 100%
+      return { ok: true, pct: cut(r.pct, 5), deg: cut(r.deg, 3), replay: over > (q.I.shot === 3 ? -1 : -0.06) && over < (q.I.shot === 3 ? 1 : PGEngine.BEAM + 0.1) && Math.abs(e[0]) < 0.1 && Math.abs(e[1] - q.I.height) < 0.1 };
     }
     const ss = q.style === "spin"; H.rain(false);
     const it = PGStyle.find(H, { I: q.I, ball: q.ball, pin: q.pin, phi: q.phi, ss, cal: q.cal }, q.spin);

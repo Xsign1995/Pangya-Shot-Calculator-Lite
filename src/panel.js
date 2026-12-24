@@ -212,7 +212,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ช่องที่ลงหลุมกว้างกี่องศา (width จาก style.js): แคบมาก = เตือน
   const slack = Z => !Z.width ? "" : Z.width < NARROW ? ` · ช่องแคบมาก เล็งคลาดเกิน ${(Z.width / 2).toFixed(3)}° ก็ไม่ลง` : ` · เล็งคลาดได้ ±${(Z.width / 2).toFixed(2)}°`, tight = Z => Z.width > 0 && Z.width < NARROW;
   // Cobra: บางระยะไม่มีแรงที่ตกตรงธง
-  const cobraGap = R => Math.abs(R.miss || 0) < 0.3 ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
+  const cobraGap = (R, shot) => shot !== 3 || R.miss === undefined || Math.abs(R.miss - E.BEAM) < 0.5 ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
   const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
   function rollLine(S) {
     if (!G.turn || putt() || !S.R) return ["", false];
@@ -273,7 +273,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (over) return { over: true, note, warn: pwrWarn(I) || reach(I) };
     if (!Z) Z = rolling(I, R);
     const C = course && course.state, gusty = C && !I.zone && (C.gusty || C.hole && C.hole.zones) ? "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม" : "";
-    return { R, Z, note, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || cobraGap(R) || check };
+    return { R, Z, note, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || gusty || cobraGap(R, I.shot) || check };
   }
   // แผนที่: ผู้เล่นเลือกไฟล์เอง เก็บไว้ในเครื่อง (IndexedDB ของหน้านี้) ไม่ส่งออก หรือสคริปต์โหลดจากเว็บของโปรแกรม · ไม่มีไฟล์ = แผงทำงานเหมือนเดิม
   let course = null, mapNote = "", mapJob = 0;
