@@ -31,12 +31,12 @@ const PGCourse = (() => {
   const floor = (h, x, y, z, room) => h.at(x, z).filter(a => Math.abs(a.y - y) < room).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
   // ลูกที่ตกลงบังเกอร์ตรง ๆ จะจม เกมใช้ % ชุดที่สองหรือสาม (max2, max3 ในไฟล์สนาม) · แรงต่ำสุด/สูงสุดปกติ -> ค่าที่เป็นไปได้เมื่อจม
   const SUNK = { "70/80": [70, 60], "75/85": [75, 65, 80, 70], "80/85": [80, 75] };
-  // พื้นใต้ลูก: { side, fwd, pct, may: % ทุกค่าที่หน้าปัดเป็นไปได้, sink: อาจจม } · ช็อตบนแท่นที เกมถือว่าพื้นราบเสมอ
+  // พื้นใต้ลูก: { side, fwd, pct, may: % ทุกค่าที่หน้าปัดเป็นไปได้, sink: อาจจม, white: พื้นหิมะ/น้ำแข็ง แถบสีบนลูกเป็นสีขาวได้ } · ช็อตบนแท่นที เกมถือว่าพื้นราบเสมอ
   function lie(S) {
     const g = floor(S.hole, S.ball[0], S.ball[1], S.ball[2], 0.5);
     if (!g) return null;
     const k = g.kind, d = k[7] || 0, w = k[8] ? d : 0, hi = k[4] - w, deep = !S.tee && k[0] === "bunker" && SUNK[k[3] - w + "/" + hi] || [];
-    return { ...(S.tee ? { side: 0, fwd: 0 } : tilt(g.n, S.phi)), pct: k[4], may: [...new Set([hi, ...deep].flatMap(v => [v, v + d]).concat(100))], sink: deep.length > 0 };
+    return { ...(S.tee ? { side: 0, fwd: 0 } : tilt(g.n, S.phi)), pct: k[4], may: [...new Set([hi, ...deep].flatMap(v => [v, v + d]).concat(100))], sink: deep.length > 0, white: /snow|ice/i.test(k[0]) || k[0] === "bunker" && d === -3 };
   }
   const plain = s => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 

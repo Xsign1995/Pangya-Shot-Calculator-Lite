@@ -230,6 +230,7 @@ window.runTests = async () => {
   // กดปิดเองแล้ว พื้นยังลงท้าย 8: ต้องปิดอยู่ตลอดหลุมนี้ กดซ้ำเปิดปิดได้ หลุมถัดไปกลับมาตรวจเอง
   const wetShot = async () => { shot("152.40", "-3.10", 60, "2I", 205); game.pct = 98; await wait(700); await ready(); await wait(4000); };
   await wetShot(); const kept = rain(), taps = []; for (let i = 0; i < 4; i++) { btn("rain").click(); await wait(250); taps.push(rain()); }
+  is("ปิดฝนเอง ไม่ค้าง % ของพื้นเปียก", t(".l"), "100%");
   is("ปิดฝนเองแล้วไม่เปิดกลับเอง", kept, "ฝนตก: ไม่"); is("กดปุ่มฝนซ้ำ เปิดปิดสลับกันทุกครั้ง", taps.join(), "ฝนตก: ใช่+,ฝนตก: ไม่,ฝนตก: ใช่+,ฝนตก: ไม่");
   const sign = document.body.appendChild(document.createElement("div")); sign.innerHTML = '<span class="mf-course-name">TEE COURSE</span><span class="mf-course-hole">Hole 8</span>';
   await green(); shot("152.40", "-3.10", 60, "2I", 205); game.pct = 98; await until(() => /\+/.test(rain())); is("หลุมถัดไป ตรวจฝนเองอีกครั้ง", rain(), "ฝนตก: ใช่+"); await wait(1600);
@@ -248,6 +249,8 @@ window.runTests = async () => {
   game.pct = 75; await ready(); await until(() => /75%/.test(ui())); is("บังเกอร์ ลูกจม ใช้เลขที่เกมแสดง", [ui().split("|")[3], row("ground").querySelector("small").textContent].join(), "75%,อ่านจากเกม");
   // แถบสีบนลูก: รู้ % ได้โดยไม่ต้องรอตัวเลขหมุนมา ทั้งตอนรู้และไม่รู้ตำแหน่ง
   const SAND = "rgb(229, 202, 119)"; await tee(); shot((Math.hypot(60, 152.4 * 3.2 - 430) / 3.2).toFixed(2), "-0.01", 60 + sand, "SW", 80); game.pct = ""; game.paint = [SAND, 80]; await ready(); await until(() => /80%/.test(ui())); is("แถบสีทราย 80% ไม่มีตัวเลข", ui().split("|")[3], "80%");
+  // แสงสะท้อนบนลูกแก้วดูเหมือนแถบหิมะ: ที่นี่ไม่ใช่หิมะ ต้องไม่ใช้และไม่เข้าใจว่าฝนตก
+  await tee(); shot((Math.hypot(60, 152.4 * 3.2 - 430) / 3.2).toFixed(2), "-0.01", 60 + sand, "SW", 80); game.pct = ""; game.paint = ["rgb(255, 255, 255)", 83]; await wait(5000); const shine = rain(); game.pct = 85; await until(() => /85%/.test(ui())); is("แสงขาวบนลูก ไม่ใช่พื้นเปียก", shine + "|" + ui().split("|")[3], "ฝนตก: ไม่|85%");
   shot("101.00", "4.44", 20, "SW", 80); game.pct = ""; game.paint = ["rgb(120, 229, 119)", 72]; await ready(); await until(() => /72%/.test(ui())); is("แถบสีหญ้าเปียก 72% ไม่รู้ตำแหน่ง", [ui().split("|")[3], row("ground").querySelector("small").textContent].join(), "72%,อ่านจากเกม"); game.paint = null; game.pct = 95;
   if (btn("rain").getAttribute("aria-pressed") === "true") btn("rain").click();
   // Safety: เกมถือว่าพื้นราบและ 100%

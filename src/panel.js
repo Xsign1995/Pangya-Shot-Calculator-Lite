@@ -67,6 +67,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   let wet = false, wetAt = null, mine = null, wetNew = 0;
   const playing = () => [G.course, G.hole, G.course && G.hole ? "" : holeName()].join();
   const holeName = () => course && course.state && course.state.name || "";
+  const rainy = v => v % 5 > 1 && v % 5 < 4;
   function setWet(v, auto) {
     wetAt = holeName();
     if (auto && mine !== playing()) mine = null;
@@ -104,7 +105,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const a = -off * Math.PI / 180;
     lie.side.push(r.side * Math.cos(a) + r.fwd * Math.sin(a)); lie.fwd.push(r.fwd * Math.cos(a) - r.side * Math.sin(a));
     if (lie.side.length > 15) { lie.side.shift(); lie.fwd.shift(); }
-    const m = under(), bar = PGLie.painted(r.bar, m && m.may);
+    const m = under(); let bar = PGLie.painted(r.bar, m && m.may, m && m.white);
+    if (m && bar !== null && rainy(bar) !== wet) bar = null; // ฝนเริ่มหรือหยุดต้องเห็นตัวเลขก่อน แถบสีอย่างเดียวไม่พอ
     if (r.pct === null && bar === null) return;
     if (r.pct !== null) lie.next = now + (slow ? 3 * ms : Math.max(ms, 10 * cost)); // ตัวเลขหันมาทางเราแล้ว เห็นชัดไม่ถึงครึ่งวินาที รีบอ่านซ้ำ
     for (const v of [r.pct, bar]) if (v !== null) lie.votes[v] = (lie.votes[v] || 0) + 1;
@@ -113,8 +115,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const [x, y] = can.length ? can : all, need = can.length ? 2 : 3;
     if (x[1] < need || y && x[1] <= 2 * y[1]) return;
     lie.pct = +x[0];
-    const low = lie.pct % 5;
-    if (low || !putt()) setWet(low > 1 && low < 4, true);
+    if (lie.pct % 5 || !putt()) setWet(rainy(lie.pct), true);
   }
   // หยุดรอ แล้วบอกคำตอบด้วยค่าที่มีไปก่อน: ไม่มีหน้าปัด หรือรอนานเกินไปแล้ว · ยังอ่านต่อจนถึง LIE_STOP แล้วแก้ตัวเลขให้เอง
   const trying = () => !!G.dial && !!lie && lie.side.length > 0 && lie.miss <= 40 && performance.now() - lie.at < lieStop();
@@ -501,7 +502,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
     else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
-    else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); draw(); } // เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
+    else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); } // % ที่อ่านไว้ขัดกับที่ผู้เล่นบอก = ใช้ค่าจากแผนที่ · เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
     else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
     else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }

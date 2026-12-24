@@ -198,8 +198,9 @@ const PGLie = (() => {
     return { p: (b / a - top) / (64 * k) * 100 + 5, c: best.c, fit: best.fit };
   }
   // % จากแถบสี · may = ค่าที่เป็นไปได้ตรงจุดนี้จากแผนที่ (ไม่รู้ = ใช้เฉพาะทรายกับหญ้าที่ชัดมาก เพราะแถบหิมะขาวเหมือนเงาบนลูก)
-  function painted(b, may) {
-    if (!b || b.p < 61) return null; // ต่ำกว่านี้ขอบสีไปทับวงแหวนกับจุดสปินกลางลูก แยก 58 กับ 60 ไม่ออก รออ่านตัวเลขแทน
+  // white = ตรงนี้เป็นหิมะหรือน้ำแข็ง · ที่อื่นไม่มีแถบขาว ที่เห็นคือแสงสะท้อนบนลูก (ลูกแก้วเคยถูกอ่านเป็น 92% แล้วเข้าใจว่าฝนตก)
+  function painted(b, may, white) {
+    if (!b || b.p < 61 || b.c === 2 && !white) return null; // ต่ำกว่านี้ขอบสีไปทับวงแหวนกับจุดสปินกลางลูก แยก 58 กับ 60 ไม่ออก รออ่านตัวเลขแทน
     const drop = PAINT[b.c][3], can = may ? may.filter(v => v < 100) : b.c < 2 && b.p > 63 ? [Math.round(b.p / 5) * 5, Math.round((b.p + drop) / 5) * 5 - drop] : [];
     const [v, u = 0] = can.sort((x, y) => Math.abs(x - b.p) - Math.abs(y - b.p));
     return v !== undefined && Math.abs(u - b.p) - Math.abs(v - b.p) > 0.6 && b.fit > (may ? 0.8 : 0.9) && Math.abs(v - b.p) < (may ? 0.9 : 0.6) ? v : null;
