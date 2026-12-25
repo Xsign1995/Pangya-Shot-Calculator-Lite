@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.14.0
+// @version      2.14.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.14.0";
+const PGVersion = "2.14.1";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -1252,7 +1252,7 @@ if (I.shot === COBRA && !clear(best.T, best.Q)) { const [T, Q] = redo(from.how);
 const { T, Q, g, c } = best, hole = g.end === "hole";
 if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin };
 const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
-const { to, redo, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, rush: !!g.rush, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
+const { to, redo: _, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, rush: !!g.rush, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
 Z.R = { ...plain, deg, side: Math.sin(deg * RAD) * dist, pb: Math.sin(deg * RAD) * dist / 1.5 / 0.2167 };
 if (ss) {
 const L = Q.land;

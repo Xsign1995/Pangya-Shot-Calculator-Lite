@@ -284,7 +284,7 @@ const PGStyle = (() => {
       const { T, Q, g, c } = best, hole = g.end === "hole";
       if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin }; // ตีเต็มแรงแล้วยังไหลไม่ถึง
       const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
-      const { to, redo, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, rush: !!g.rush, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
+      const { to, redo: _, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, rush: !!g.rush, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
       Z.R = { ...plain, deg, side: Math.sin(deg * RAD) * dist, pb: Math.sin(deg * RAD) * dist / 1.5 / 0.2167 };
       if (ss) { // ผลถ้าสปินไม่ออก (ไม่ติด Pangya)
         const L = Q.land;
