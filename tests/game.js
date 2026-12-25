@@ -135,6 +135,7 @@ window.runTests = async () => {
   const moved = []; for (const a of [[0.46, 1, 0.4, 0.6], [-0.3, 1, 0.5, 0.52], [137.3, 1.2, 0.2, 0.9], [0, 1, 0.3, 0.7]]) moved.push(await sweep(...a));
   is("แรงที่บอก ตรงหลอดที่เหลื่อมหรือย้าย", moved.join(), "true,true,true,true");
   q("pb-bar").removeAttribute("target"); localStorage.removeItem("pangya-lite-bar");
+  is("เลขเวอร์ชันท้ายแผง", /^v\d+\.\d+\.\d+$/.test(q("#pangya-lite").shadowRoot.querySelector(".ver").textContent), true);
   q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click(); await wait(300); is("เป้าเล็ง: ซ่อนได้", aimed().on, false); q("#pangya-lite").shadowRoot.querySelector('[data-a="aim"]').click();
   // ขีดบอกแรงบนหลอด: ตรงแรงที่แผงบอก ตามหลอดที่ผู้เล่นย้าย ไม่บังการกด
   const stroke = () => { const p = q("#pangya-lite-aim").shadowRoot.querySelector(".p"), b = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(p.style.transform) || []; return { on: p.style.display !== "none", x: +b[1], y: +b[2], h: p.querySelector("i").offsetHeight, text: p.textContent }; };

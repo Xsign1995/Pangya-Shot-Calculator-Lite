@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.13.3"
-UPDATED = "24&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
+VERSION = "2.13.4"
+UPDATED = "25&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -155,7 +155,7 @@ def build():
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
     src = lambda *names: "\n".join((HERE / "src" / n).read_text("utf-8") for n in names) + "\n"
-    code = "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "lie.js") + WORKER + src("reader.js", "course.js", "aim.js", "panel.js")
+    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "lie.js") + WORKER + src("reader.js", "course.js", "aim.js", "panel.js")
     # ข้อมูลฐาน 85 อาจมี /* จึงใส่หลัง slim
     data = pack(digits)
     body = "(function PGLite() {\n" + slim(code).replace("PACKED;", data) + "\n})();"
