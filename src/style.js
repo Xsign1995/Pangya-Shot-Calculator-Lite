@@ -9,6 +9,7 @@ const PGStyle = (() => {
   const GRID = [seq(-5, 5, 0.5), seq(-18, 18, 0.1)], FINE = [seq(-6, 6, 0.25), seq(-12, 12, 0.1)], SIDES = [0, -1.5, -3, -4.5, -6, 6, 4.5, 3, 1.5], SIDE_MAX = 4; // [ใกล้-ไกล, ซ้าย-ขวา] หลา · SIDES = แนวที่ลองคร่าว ๆ สปินช็อตเก็บได้ SIDE_MAX แนว
   const POLISH = [[0], seq(-50, 50, 0.01)]; // ปรับมุมขั้นสุดท้าย: ดูรอบมุมที่เลือกข้างละครึ่งหลา ทีละ 0.01 หลา
   const REFINE = 5, REFINE_MAX = 14, SD = [0.8, 0.2], HAZARD = 20, FAR = 10, DIRECT = 2, SHORT = 5, NEAR = 12, MISS = 4, OVER = 1.5, WEAK = 0.8, HOT = [6, 16], FAST = 11, GAIN = 0.5, CAL_TRY = 3, CAL_MAX = 10; // CAL = ลองแรงที่ชี้บนหลอดได้รอบแรงที่ดีสุดข้างละกี่พิกเซล / ยังไม่ลงหลุมลองต่อถึงเท่านี้
+  const SAFE = 0.06; // Cobra ต้องเชิดหัวพ้นเนินอย่างน้อยเท่านี้ (หน่วยฉาก ราว 2 ซม.) พ้นแบบเฉียดกว่านี้ คลาดนิดเดียวก็ชน
   const STEPS = 20000; // งานย่อยหนึ่งแบ่งทำไม่เกินราว 1,500 ช่วง เกินนี้ = ผิดปกติ ให้เลิก (นับช่วง ไม่นับเวลา เครื่องช้าจึงไม่โดนตัด)
   const READY = 4, QUIET = 8; // วินาทีที่รอเธรดตอบครั้งแรก / เงียบระหว่างทำงาน
   const THREADS = [[12, 4], [6, 3], [4, 2]], TOUCH_MAX = 2; // [คอร์อย่างน้อย, จำนวนเธรด] · จอสัมผัสไม่เกิน TOUCH_MAX: คอร์แรงมีน้อย ต้องเหลือให้เกมวาดภาพ
@@ -70,12 +71,15 @@ const PGStyle = (() => {
     const along = p => { const c = Math.cos(phi * RAD), n = Math.sin(phi * RAD), x = (p[0] - ball[0]) / Y, z = (p[2] - ball[2]) / Y; return [c * x - n * z, -n * x - c * z]; };
     const toward = T => Math.atan2(ball[2] - T[2], T[0] - ball[0]) / RAD;
     const target = (L, s) => { const [x, z] = at(L, s), y = H.safe(x, z); return y === null ? null : [x, y, z]; };
+    let up = null; // Cobra: ความสูงที่เนินยกลูก (เมตร) ของช็อตตรงไปธง = ค่าเริ่มของทุกช็อต (ต้องเท่ากันทุกเธรด)
     // ช็อตที่ตกที่ T: ลมกับความเอียงคิดใหม่ตามทิศ
     function shot(T) {
       const a = toward(T), turn = ((a - phi + 540) % 360 + 360) % 360 - 180, c = Math.cos(turn * RAD), s = Math.sin(turn * RAD);
       const J = { ...I, pin: dist, distance: flat(T, ball) / Y, height: (T[1] - ball[1]) / M, windDeg: I.windDeg + turn, spin, slope: -(side0 * c - fwd0 * s) / BRK, slopeFwd: fwd0 * c + side0 * s };
       J.zone = H.flow(ball, a, I.wind);
-      const Q = PGEngine.calculate(J);
+      const calc = height => PGEngine.calculate({ ...J, height });
+      if (I.shot === COBRA && up === null) { up = 0; const S = shot([pin[0], pin[1], pin[2]]); up = S.ok && S.pct <= 1 ? S.lift : 0; }
+      const Q = I.shot === COBRA ? PGRoll.lifted(H, ball, a, calc, J.height, up) : calc(J.height);
       Q.turn = turn; Q.phi = a;
       return Q.ok ? onto(Q) : Q;
     }
@@ -101,8 +105,9 @@ const PGStyle = (() => {
     }
     // ทางบินไปถึง T โดยไม่ชนพื้นก่อน
     function clear(T, Q) {
-      const raw = Q.path.map(([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i])), near = Math.max(8, 0.03 * flat(raw[raw.length - 1], raw[0]));
-      const low = I.shot === COBRA ? Math.min(Q.low, raw.length - 1) : 0, { P, hit } = PGRoll.skim(H, raw, low);
+      const put = ([x, y, z]) => Q.to([x * Y, y * M, z * Y]).map((v, i) => v + ball[i]), raw = Q.path.map(put), near = Math.max(8, 0.03 * flat(raw[raw.length - 1], raw[0]));
+      const low = I.shot === COBRA ? Math.min(Q.low, raw.length - 1) : 0;
+      const { P, hit } = low ? PGRoll.skim(H, raw, low - 1, Q.land.rise.map(p => { const [x, y, z] = put(p); return [x, p[3] ? y : y - SAFE, z, p[3]]; })) : { P: raw };
       if (hit) return false;
       for (let i = low + 1; i < P.length; i++) {
         const h = H.sweep(P[i - 1], P[i], 0);
@@ -125,7 +130,7 @@ const PGStyle = (() => {
             g = PGRoll.drop(H, p, v, o);
             if (g.end === "hole") { // ถ้าไม่มีหลุม ลูกไหลเลยไปอีกเท่าไร = แรงที่เหลือตอนถึงหลุม · ss: ตกหลุมก่อนสปินออก
               const f = PGRoll.drop(H, p, v, { ...o, cup: null });
-              g.over = bad(f) ? OVER : flat(f.at, pin) / Y; g.early = ss && !g.spun; n++;
+              g.over = bad(f) ? OVER : flat(f.at, pin) / Y; g.early = ss && (!g.spun || g.pole || g.rush); n++; // ชนเสาก่อนสปินออก หรือเร็วจนควรกระโดดข้าม = ไม่ใช่สปินที่พาลง
             }
             if (++n > 11) { n = 0; yield; }
           }
@@ -136,7 +141,7 @@ const PGStyle = (() => {
     }
     const off = g => bad(g) ? HAZARD : g.end === "hole" ? 0 : Math.min(FAR, flat(g.at, pin) / Y);
     // 0-1: ลงหลุมโดยเหลือแรงพอดี = 1 · แทบหมดแรง หรือเข้าหลุมเร็วเกิน = น้อยลง
-    const worth = g => !g || g.end !== "hole" || g.early ? 0 : !ss && g.over > HOT[0] ? 1 - 0.7 * Math.min(1, (g.over - HOT[0]) / (HOT[1] - HOT[0])) : 1 - WEAK * Math.max(0, 1 - g.over / OVER);
+    const worth = g => !g || g.end !== "hole" || g.early || g.rush ? 0 : !ss && g.over > HOT[0] ? 1 - 0.7 * Math.min(1, (g.over - HOT[0]) / (HOT[1] - HOT[0])) : 1 - WEAK * Math.max(0, 1 - g.over / OVER);
     const direct = T => !ss && flat(T, pin) / Y < DIRECT ? 2 : 0;
     const fast = g => g && g.end === "hole" ? Math.max(0, g.last - FAST) * 2 : 0;
     // เฉลี่ยถ่วงตามโอกาสตีพลาด
@@ -227,7 +232,7 @@ const PGStyle = (() => {
         }
         Q = onto(PGEngine.fineAim(Q, far(T)));
         const [g] = yield* sims(T, Q, only);
-        if (g && g.end === "hole" && Math.abs(mid) <= step * 2) return { c: best.c, T, Q, g, width: m.length * step / far(T) / RAD };
+        if (worth(g) > 0 && Math.abs(mid) <= step * 2) return { c: best.c, T, Q, g, width: m.length * step / far(T) / RAD };
       }
       T = from[0]; Q = onto(PGEngine.fineAim(from[1], far(T)));
       const [g] = yield* sims(T, Q, only);
@@ -274,11 +279,12 @@ const PGStyle = (() => {
     }
     // คำตอบ: เล็งกลางช่อง แล้วสรุปว่าลูกไปจบที่ไหน · over = ตีเต็มแรงแล้วยังไปไม่ถึงจุดตกบางจุด
     function* finish(from, over) {
-      const best = yield* polish(from);
+      let best = yield* polish(from);
+      if (I.shot === COBRA && !clear(best.T, best.Q)) { const [T, Q] = redo(from.how); best = { c: from.c, T, Q, g: from.g, width: 0 }; } // ปรับมุมแล้วชนเนิน: ใช้มุมเดิมที่ตรวจแล้ว
       const { T, Q, g, c } = best, hole = g.end === "hole";
       if (over && !hole && dist - along(g.at)[0] > SHORT) return { full: true, spin }; // ตีเต็มแรงแล้วยังไหลไม่ถึง
       const tell = e => ({ left: e.end === "hole" ? 0 : flat(e.at, pin) / Y, hole: e.end === "hole", danger: bad(e), kind: e.kind });
-      const { to, redo, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
+      const { to, redo, ...plain } = Q, deg = Q.turn + Q.deg, Z = { ...tell(g), spin, score: c, phi: Q.phi, early: !!g.early, rush: !!g.rush, over: hole ? g.over : null, before: dist - far(T), width: hole ? best.width : 0, run: flat(hole ? pin : g.at, T) / Y };
       Z.R = { ...plain, deg, side: Math.sin(deg * RAD) * dist, pb: Math.sin(deg * RAD) * dist / 1.5 / 0.2167 };
       if (ss) { // ผลถ้าสปินไม่ออก (ไม่ติด Pangya)
         const L = Q.land;

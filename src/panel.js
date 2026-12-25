@@ -196,6 +196,15 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (k !== rollKey) { rollKey = k; rollZ = PGRoll.rest(C, R, I.shot); }
     return rollZ;
   }
+  // Cobra แบบ Dunk: รู้ตำแหน่งลูกในแผนที่ = คิดความสูงที่เนินยกลูกขึ้นด้วย
+  let cobraKey = "", cobraR = null;
+  function cobra(I) {
+    const bar = PGReader.bar(), C = under() ? course.state : null;
+    if (!C) return calc("dunk", I, bar);
+    const k = JSON.stringify([I, bar, C.name, C.ball, C.phi]);
+    if (k !== cobraKey) { cobraKey = k; cobraR = PGRoll.lifted(C.hole, C.ball, C.phi, height => E.dunk({ ...I, height }, bar), I.height); }
+    return cobraR;
+  }
   // ปล่อยไหลและสปินช็อต: คิดในเธรดแยก คืน { R, Z } หรือ { wait } หรือ { over } หรือ { note } = ใช้แบบ Dunk แทน
   const finder = PGStyle.runner(PGSource, () => draw()), spinText = v => v ? (v > 0 ? "Backspin " : "Topspin ") + Math.abs(v) : "0";
   function styled(I) {
@@ -224,7 +233,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (Z.style) {
       const land = (Z.before >= 0 ? "ตกก่อนธง " : "ตกเลยธง ") + Math.abs(Z.before).toFixed(1) + "y", tip = Z.tip && !Z.set ? " · Spin แนะนำ " + spinText(Z.tip.spin) : "";
       if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${slack(Z)}${tip}`, Z.danger || tight(Z)];
-      return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)}${slack(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early || tight(Z)];
+      return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.rush ? "สปินแรงเกินไป ลูกอาจกระโดดข้ามหลุม" : Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)}${slack(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early || tight(Z)];
     }
     if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + lost(Z.kind), true];
     return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
@@ -269,7 +278,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       ({ R, Z, over, note } = A);
     } else finder.stop();
     if (!R && !over) {
-      R = calc("dunk", I, I.shot === 3 ? PGReader.bar() : null); over = R.ok ? R.pct > 1 : R.overMax;
+      R = I.shot === 3 ? cobra(I) : calc("dunk", I, null); over = R.ok ? R.pct > 1 : R.overMax;
       if (!over && !R.ok) return { wait: "ใกล้เกินไปสำหรับไม้นี้" };
     }
     if (over) return { over: true, note, warn: pwrWarn(I) || reach(I) };
@@ -369,7 +378,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (C.hole.zones) name += " · คิดลมพิเศษแล้ว";
     if (!far && !S.R) return [name, course.old];
     const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, style, S.Z && S.Z.phi, S.R && S.R.pct]);
-    if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far, far ? undefined : S.R.low); }
+    if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far, far ? undefined : S.R.low, far ? undefined : S.R.land && S.R.land.rise); }
     const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
     if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
     return L.short ? [`${name} · ${L.crash ? "Cobra ชนเนิน" : "ชนพื้น"}ก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
