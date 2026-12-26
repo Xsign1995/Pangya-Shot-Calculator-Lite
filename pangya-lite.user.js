@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.14.1
+// @version      2.14.2
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.14.1";
+const PGVersion = "2.14.2";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -94,8 +94,7 @@ bx *= k; bz *= k;
 if (cobraInit < 0 || spikeInit < 0) { bx *= kc; bz *= kc; }
 fx = bx; fz = bz;
 }
-if (isSpike && spikeInit < 0) fx = fy = fz = 0;
-else if (!(isCobra && cobraInit < 0)) {
+if (!(isSpike && spikeInit < 0) && !(isCobra && cobraInit < 0)) {
 const w = o.zone && o.zone(px, py, pz);
 if (w) { fx += w[0] * wk; fy += w[1] * wk; fz += w[2] * wk; } else
 { fx += o.windX * wk; fz += o.windZ * wk; }
@@ -244,18 +243,25 @@ o.trace = true;
 simulate(r.st, o, r.targetY, r.distScale);
 return { land: r.st.land, low: r.st.low, path: r.st.path.map(([x, y, z]) => [x / 3.2, y / 3.2 / 1.094, z / 3.2]) };
 }
-function fineAim(R, D) {
+const inward = R => { const [x, , z] = R.land.vel, L = Math.hypot(x, z) || 1; return [x / L, z / L]; };
+function fineAim(R, D, beam) {
 if (!R.ok || !R.redo) return R;
-const o = { ...R.redo.o, pct: R.pct };
+const o = { ...R.redo.o, pct: R.pct }, more = {};
 let T;
 for (let i = 0; i < 6; i++) {
 T = trace(R.redo, o);
 const { x, z } = R.redo.st;
-if (Math.abs(x) < 0.002 || z <= 0) break;
-o.aim += Math.atan2(x, z);
+let to = 0;
+if (beam) {
+const [r, f] = inward(T), miss = Math.hypot(x, z) / 3.2 - D, side = x / 3.2;
+to = r * (Math.abs(f) > 0.2 ? Math.min(0.7, Math.max(-0.2, miss / f)) : BEAM) * 3.2;
+more.miss = miss; more.into = Math.abs(miss * f + side * r - BEAM) < 0.5 && Math.abs(side * f - miss * r) < 0.1;
+}
+if (Math.abs(x - to) < 0.002 || z <= 0) break;
+o.aim += Math.atan2(x - to, z);
 }
 const side = Math.sin(-o.aim) * D;
-return { ...R, ...T, deg: -o.aim * 180 / Math.PI, side, pb: side / 1.5 / YARDS_TO_PB, redo: { ...R.redo, o } };
+return { ...R, ...T, ...more, deg: -o.aim * 180 / Math.PI, side, pb: side / 1.5 / YARDS_TO_PB, redo: { ...R.redo, o } };
 }
 const EDGE = 0.0006, MISS = 0.1;
 function withPower(R, D, p) {
@@ -265,22 +271,23 @@ return { ...R, ...T, pct: p, yards: R.range * p, miss: Math.hypot(e[0], e[2]) - 
 const BEAM = 0.25;
 function intoBeam(R, D) {
 const h = BEAM / R.range, a = withPower(R, D, R.pct), k = (withPower(R, D, R.pct + h).miss - a.miss) / h;
-return withPower(R, D, Math.min(1, k > 0 ? R.pct + Math.min(4 * h, Math.max(0, (BEAM - a.miss) / k)) : R.pct + h));
+return withPower(R, D, Math.min(1, k > 0 ? R.pct + Math.min(4 * h, Math.max(-4 * h, (BEAM * inward(a)[1] - a.miss) / k)) : R.pct + h));
 }
-function cobraNear(R, D, powers, goal = 0) {
+function cobraNear(R, D, powers, beam) {
 if (!R.ok || R.pct > 1) return R;
+const fwd = q => beam ? inward(q)[1] : 1, goal = q => beam ? BEAM * fwd(q) : 0;
 let got;
 if (powers) got = powers.filter(p => p > 0 && p <= 1).map(p => withPower(R, D, p));
 else {
 const a = withPower(R, D, R.pct), b = [-EDGE, EDGE].map(d => withPower(R, D, R.pct + d));
 if (Math.abs(a.miss) <= MISS && Math.max(...b.map(q => Math.abs(q.miss))) < 1) {
-const q = goal ? intoBeam(R, D) : a;
-return Math.abs(q.miss - goal) < 0.3 ? q : a;
+const q = beam ? intoBeam(R, D) : a;
+return Math.abs(q.miss - goal(q)) < 0.3 ? q : a;
 }
 got = b.filter(q => q.pct <= 1);
 if (!got.length) got = [a];
 }
-const cost = q => q.miss >= goal ? (q.miss - goal) * 0.5 : goal - q.miss;
+const cost = q => { const d = q.miss - goal(q); return Math.abs(d) * (d * fwd(q) >= 0 ? 0.5 : 1); };
 return got.length ? got.reduce((a, b) => cost(b) < cost(a) ? b : a) : R;
 }
 function dunk(inp, bar) {
@@ -295,9 +302,9 @@ if (q.ok && q.pct <= 1) { R = q; break; }
 const value = k => Math.min(1, Math.max(0, (k - bar.x0) / bar.px));
 let near = null;
 if (bar && exact && R.pct <= 1) { const k = Math.min(Math.ceil(bar.x0 + bar.px), Math.floor(bar.x0 + bar.px * R.pct + 0.5)); near = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(i => value(k + i)); }
-R = cobraNear(R, D, near, BEAM);
+R = cobraNear(R, D, near, true);
 } else if (R.ok && R.pct <= 1) R = intoBeam(R, D);
-return R.ok && R.pct <= 1 ? fineAim(R, D) : R;
+return R.ok && R.pct <= 1 ? fineAim(R, D, true) : R;
 }
 const rangeOf = inp => clubRange(CLUBS[inp.club], typeDist(inp.pin || inp.distance), inp.ex, inp.pwr, inp.ps);
 function fullCarry(inp) {
@@ -2345,7 +2352,7 @@ return { R: Z.R, Z: { ...Z, style, set: ss && !s, tip: A.best } };
 }
 const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
 const slack = Z => !Z.width ? "" : Z.width < NARROW ? ` · ช่องแคบมาก เล็งคลาดเกิน ${(Z.width / 2).toFixed(3)}° ก็ไม่ลง` : ` · เล็งคลาดได้ ±${(Z.width / 2).toFixed(2)}°`, tight = Z => Z.width > 0 && Z.width < NARROW;
-const cobraGap = (R, shot) => shot !== 3 || R.miss === undefined || Math.abs(R.miss - E.BEAM) < 0.5 ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
+const cobraGap = (R, shot) => shot !== 3 || R.into !== false ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
 const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
 function rollLine(S) {
 if (!G.turn || putt() || !S.R) return ["", false];

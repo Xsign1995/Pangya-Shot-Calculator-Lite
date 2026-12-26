@@ -12,9 +12,10 @@ const Q = [];
 
 // Dunk: ครบ 13 ไม้ แล้วต่อด้วย Tomahawk, Spike, Cobra
 const plan = [...Array(13).keys()].map(c => [c, 0]).concat([[3, 1], [6, 1], [0, 2], [1, 2], [0, 3], [1, 3], [2, 3]]);
-for (const [club, shot] of plan) for (;;) {
+for (const [n, [club, shot]] of plan.entries()) for (;;) {
   const I = { ...base(), club, shot, spin: shot > 1 ? 0 : R(-9, 9), ground: one([100, 100, 97, 90, 85, 80]), height: R(-15, 15, 2), slope: R(-6, 6, 2), slopeFwd: R(-0.05, 0.05, 4), distance: 200 };
   I.distance = +(PGEngine.rangeOf({ ...I, distance: 200 }) * R(0.55, 0.95, 3)).toFixed(2);
+  I.curve = [0, 30, -30][n % 3]; // ลูกเคิฟเข้าหลุมเฉียง (v2.13.3 เคยเล็งพลาดเพราะข้อสอบมีแต่เคิฟ 0)
   const q = { style: "dunk", I }, a = PGExam.solve(q, null);
   if (!a.ok || !a.replay || a.pct > 1) continue;
   Q.push({ ...q, want: a }); break;
