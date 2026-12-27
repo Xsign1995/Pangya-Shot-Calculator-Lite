@@ -1,7 +1,7 @@
 /* ลูกหลังตกพื้น (เด้ง กลิ้ง ลงหลุม) และความลาดของกรีนตามแนวพัตต์ จากแผนที่ (คำนวณอย่างเดียว)
    สูตรเด้งและกลิ้งแปลงจาก terrain.py ของโปรแกรม PC (_ground_sim_py, _fold, _cup_sim, _cup_lip, _cup_mouth, _mouth_back) ซึ่งทำตามโค้ดเกม
    ชื่อตัวแปรและลำดับขั้นตรงกับต้นฉบับเพื่อให้ไล่แก้ตามกันได้ง่าย · ตรวจด้วย tools/test_roll.html
-   ไม่จำลอง: ต้นไม้/สิ่งกีดขวาง, พื้น vector/booster · พื้นเปียกฝนคิดที่ PGMap (hole.rain) */
+   ไม่จำลอง: พื้น vector/booster · ต้นไม้และสิ่งปลูกสร้างคิดเฉพาะเมื่อส่ง o.obj มา (ลายพิเศษ) · พื้นเปียกฝนคิดที่ PGMap (hole.rain) */
 const PGRoll = (() => {
   const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
   const G = 34.295295715332, SLOPE = 1.1, DT = 0.02, MASS = 0.045926999, DRAG = 8e-5, WF = 0.02, R = 0.14698039;
@@ -136,16 +136,30 @@ const PGRoll = (() => {
     }
     return null;
   }
-  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก), last: ก้าวสุดท้ายของการบินเดินไปกี่ส่วน (ไม่มี = 1),
-       ab: สปินช็อต [แรงไม้, ความเร็วตอนออก x, z] = เริ่มกลิ้งหรือหยุดแล้วค้าง 50 ก้าว แล้วสปินพาวิ่ง (backspin ถอย · topspin พุ่งต่อ) }
-     คืน { at, kind, end: "hole" | "stop" | "hazard" | "none", steps, bounces, near: [ระยะใกล้หลุมสุด, ลูกผ่านทางขวาของหลุมเท่าไร], last: ความเร็วก้าวสุดท้าย, spun: สปินช็อตออกฤทธิ์แล้ว } */
+  /* H = แผนที่หลุม (PGMap) · pos, vel = จุดและความเร็วตอนแตะพื้น · o = { spin, rotS, lift, shot, wind, gust: ลมโซนพิเศษ (PGMap gust), cup, tri: สามเหลี่ยมที่ชน (ไม่มี = หาใต้ลูก, null = ยังลอยอยู่) face: ทิศของผิวด้านที่ชน (ไม่มี = ด้านบนของ tri), last: ก้าวสุดท้ายของการบินเดินไปกี่ส่วน (ไม่มี = 1),
+       ab: สปินช็อต [แรงไม้, ความเร็วตอนออก x, z] = เริ่มกลิ้งหรือหยุดแล้วค้าง 50 ก้าว แล้วสปินพาวิ่ง (backspin ถอย · topspin พุ่งต่อ),
+       obj: สิ่งปลูกสร้างของหลุม (PGObjects) hits: ชนมาแล้วกี่ครั้งตอนบิน cross: ชิ้นที่เพิ่งดีดลูก, trace: อาร์เรย์เก็บ [ตำแหน่ง, ความเร็ว] ทุกก้าว }
+     คืน { at, kind, end: "hole" | "stop" | "hazard" | "none", steps, bounces, near: [ระยะใกล้หลุมสุด, ลูกผ่านทางขวาของหลุมเท่าไร], last: ความเร็วก้าวสุดท้าย, spun: สปินช็อตออกฤทธิ์แล้ว, hits: ชนสิ่งปลูกสร้างกี่ครั้ง, hard: วัสดุของแข็งชิ้นแรกที่ชนหรือ -1, rotor: ผ่านบริเวณใบพัดหมุน } */
   function sim(H, pos, vel, o) {
     const l = o.spin, d = o.lift, wind = o.wind, cup = o.cup, gust = o.gust, bound = t => H.kinds[H.kind[t]][2], rollc = t => H.kinds[H.kind[t]][1], kind = t => H.kinds[H.kind[t]][0];
     let [x, y, z] = pos, [vx, vy, vz] = vel, u = Math.min(0, o.rotS), shot = o.shot, rolling = false, rolled = false, first = true, mouth = false, lipped = false, rush = false, S = null, steps = 0, bounces = 0, ab = o.ab || null, spun = false, last = 0, near = 1 / 0, pass = 0, qx = x, qz = z;
+    const O = o.obj || null, B = O && O.state(), log = o.trace || null;
+    let hits = o.hits || 0, hard = -1, rotor = false;
+    if (B && o.cross !== undefined) B.cross = o.cross;
     const done = (end, k) => {
-      if (end === "stop") { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
-      return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces, near: [near, pass], last, spun, pole: mouth, rush };
+      if (end === "stop" && !k) { k = H.ground(x, z, y + R); if (lost(k)) end = "hazard"; }
+      return { at: [x, y, z], kind: end === "hole" ? "cup" : k, end, steps, bounces, near: [near, pass], last, spun, pole: mouth, rush, hits, hard, rotor };
     };
+    // เดินไป q โดยดูว่าชนสิ่งปลูกสร้างไหม · คืนรหัสของ PGObjects step
+    const go = O && ((q, roll, ground) => {
+      const code = O.step(B, x, y, z, q[0], q[1], q[2], vx, vy, vz, l, shot, roll, ground);
+      x = B.x; y = B.y; z = B.z; vx = B.vx; vy = B.vy; vz = B.vz;
+      if (B.spun) rotor = true;
+      if (B.struck) { hits++; u = 0; ab = null; }
+      if (B.wipe) S = null;
+      if (B.mat >= 0 && hard < 0) hard = B.mat;
+      return code;
+    });
     // pole = ลูกที่ยังลอยชนเสาเหนือหลุมก่อนเริ่มกลิ้ง (ก่อนสปินออก) · rush = กลิ้งเข้าหลุมเร็วกว่า HOP แต่ปลายก้าวบังเอิญเลยกลางหลุมจึงไม่กระโดด: คลาดราว 0.01 หลาก็ข้ามหลุม
     // สปินช็อตออกฤทธิ์ (ae ของเกม)
     const burn = () => { const e = l * -40 / ab[0]; vx = ab[1] * e; vy = 0; vz = ab[2] * e; ab = null; spun = true; u = Math.min(0, 1.5 * l); steps += 50; };
@@ -194,16 +208,17 @@ const PGRoll = (() => {
       return null;
     }
     const tryCup = r => { const c = cupSim([x, y, z], [vx, vy, vz], cup, CUP, r, cupBound()); return c ? afterCup(c) : done("hole"); };
-    const m0 = cup && vy < 0 ? mouthBack([x, y, z], [vx, vy, vz], cup, CUP, o.last ?? 1, wind, d * u) : null; // ลอยผ่านปากหลุมก่อนแตะพื้น
-    const g0 = m0 ? null : o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
+    const m0 = cup && vy < 0 && o.tri !== null ? mouthBack([x, y, z], [vx, vy, vz], cup, CUP, o.last ?? 1, wind, d * u) : null; // ลอยผ่านปากหลุมก่อนแตะพื้น
+    const g0 = m0 || o.tri === null ? null : o.tri === undefined ? H.under(x, z, y + R) : { t: o.tri, y: -1 / 0 };
     if (m0) { mouth = true; [[x, y, z], [vx, vy, vz]] = m0; }
     if (g0) {
       y = Math.max(y, g0.y);
-      const n = H.up(g0.t), r = !into(n) ? null : cup && hyp(x - cup[0], z - cup[2]) < CUP ? tryCup(false) : touch(g0.t, n); // แตะในรัศมีหลุม = กฎของหลุม ไม่เด้งพื้น
+      const n = o.face || H.up(g0.t), r = !into(n) ? null : cup && hyp(x - cup[0], z - cup[2]) < CUP ? tryCup(false) : touch(g0.t, n); // แตะในรัศมีหลุม = กฎของหลุม ไม่เด้งพื้น
       if (r) return r;
     }
     let kept = null, kx = 0, ky = 0, kz = 0; // พื้นใต้ลูกที่หาไว้แล้วตอนจบก้าวก่อน ลูกยังอยู่จุดเดิมไม่ต้องหาซ้ำ
     while (steps < MAX) {
+      if (log !== null) log.push([x, y, z, vx, vy, vz]);
       if (cup) { // ช่วงที่ลูกเรี่ยพื้นผ่านใกล้หลุมแค่ไหน
         if (rolling || y <= cup[1] + 1) {
           const ex = x - qx, ez = z - qz, L2 = ex * ex + ez * ez;
@@ -218,7 +233,11 @@ const PGRoll = (() => {
         const g = H.under(x, z, y + R);
         if (!g || g.y < cup[1] - 6 * R) { const r = tryCup(rolled); if (r) return r; continue; }
       }
-      if (steps >= LATE && vx * vx + vy * vy + vz * vz < 0.01) return done("stop");
+      if (steps >= LATE && (hits >= 10 || vx * vx + vy * vy + vz * vz < 0.01)) {
+        const g = hits >= 10 && H.under(x, z, 1e300);
+        if (g) y = g.y;
+        return done("stop");
+      }
       let g = kept && kx === x && ky === y && kz === z ? kept : H.under(x, z, y + R);
       kept = null;
       if (!g) return done("none", "none");
@@ -260,14 +279,20 @@ const PGRoll = (() => {
             if (s && to[1] <= s.y + 0.01 && segPt(x, z, to[0], to[2], cup) < CUP) { const r = tryCup(rolled); if (r) return r; continue; }
           }
           const h = H.sweep([x, y, z], to, R);
-          if (!h) { [x, y, z] = to; continue; }
-          let n = h.normal, tc = h.tri, next = null;
-          const floor = n[1] >= WALL, y0 = y;
+          if (!h && !O) { [x, y, z] = to; continue; }
+          const floor = !!h && h.normal[1] >= WALL, y0 = y;
+          let next = null, goal = to;
+          if (h && !floor) [goal, next] = fold(H, h, to);
+          if (O) {
+            const code = go(goal, false, !!h);
+            if (code === 2) return done("stop", "object");
+            if (code || !h) continue;
+          } else [x, y, z] = goal;
+          let n = h.normal, tc = h.tri;
           if (floor) {
-            [x, y, z] = to;
             const t2 = H.under(x, z, y0 + R);
             if (t2 && t2.y >= y) { y = t2.y; tc = t2.t; n = H.up(tc); } else [x, y, z] = h.point;
-          } else [[x, y, z], next] = fold(H, h, to);
+          }
           if (into(n)) { const r = touch(tc, n); if (r) return r; }
           if (next && into(next.normal)) { const r = touch(next.tri, next.normal); if (r) return r; }
           continue;
@@ -305,14 +330,18 @@ const PGRoll = (() => {
         }
       }
       const h = H.steep(x, z, se[0], se[2]) ? H.sweep([x, y, z], se, R) : null, wall = h && h.normal[1] < WALL ? h : null;
+      const px = x, py = y, pz = z;
+      if (O) {
+        const code = go(wall ? wall.point : se, true, false);
+        if (code === 2) return done("stop", "object");
+        if (code) continue;
+      } else [x, y, z] = wall ? wall.point : se;
       if (wall && into(wall.normal)) {
-        rolling = false; u = 0; [x, y, z] = wall.point;
+        rolling = false; u = 0;
         const r = touch(wall.tri, wall.normal);
         if (r) return r;
         continue;
       }
-      const px = x, py = y, pz = z;
-      [x, y, z] = wall ? wall.point : se;
       const pe = hyp(x - px, z - pz), top = Math.max(y, py) + pe * TAN60 + R, t3 = H.under(x, z, top);
       if (t3 && y <= t3.y + 0.5 * R) {
         const dy = t3.y - py, L3 = len(x - px, dy, z - pz);
@@ -422,5 +451,5 @@ const PGRoll = (() => {
       return out;
     };
   }
-  return { run, sim, drop, skim, lifted, rest, green, local, gone };
+  return { run, sim, mouthAt, drop, skim, lifted, rest, green, local, gone };
 })();

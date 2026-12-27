@@ -2,15 +2,16 @@
 (() => {
   const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
   if (old) { old.remove(); return; } // เรียกซ้ำ = ปิด
-  const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], STYLE = ["Dunk", "ปล่อยไหล", "สปินช็อต"], NARROW = 0.02, SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 45000; // ตัวเลขหันมาให้อ่านทุก 5 วินาที ครั้งละไม่ถึงครึ่งวินาที · รอเกิน LIE_WAIT ตอบด้วยค่าที่มีไปก่อน
+  const E = PGEngine, SHOT = ["ปกติ", "Tomahawk", "Spike", "Cobra"], STYLE = ["Dunk", "ปล่อยไหล", "สปินช็อต", "ลายพิเศษ"], TRICK = 3, NARROW = 0.02, SETTLE = 600, LIE_WAIT = 7000, LIE_STOP = 45000; // ตัวเลขหันมาให้อ่านทุก 5 วินาที ครั้งละไม่ถึงครึ่งวินาที · รอเกิน LIE_WAIT ตอบด้วยค่าที่มีไปก่อน
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* ไม่มีค่าเดิม */ }
   // man = ค่าที่ผู้เล่นกรอก ใช้เมื่อเกมไม่ได้แสดง
   const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
   // style: 0 = Dunk ตกที่ธง, 1 = ปล่อยไหล, 2 = สปินช็อต · ก่อน 2.11 มีแค่ปุ่มเผื่อกลิ้ง (auto)
-  let style = STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0;
+  // 3 = ลายพิเศษ: ใช้กับลูกนี้ลูกเดียว ตีแล้วกลับไปสไตล์ที่ใช้อยู่ (usual) จึงไม่จำไว้ข้ามครั้ง
+  let style = cfg.style < TRICK && STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0, usual = style;
   let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, spin: cfg.spin })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -25,13 +26,13 @@
 .s span{font-size:14px;white-space:nowrap}.s i{margin-left:-3px;width:17px;text-align:center;font-style:normal;flex:none}
 .m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
-.g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
+.g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.t{display:flex}.t .g{flex:1;min-width:0}.nx{display:none;flex:none;align-self:flex-start;min-width:46px;min-height:34px;margin:0 0 8px 14px;padding:0 6px;font-size:13px;font-variant-numeric:tabular-nums;border-radius:8px}.on>.nx{display:block}.on>.g{padding-left:8px}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
 .r{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;font-variant-numeric:tabular-nums}
 .f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .ver{margin-top:8px;text-align:right;font-size:11px;line-height:1;color:#9fc4dc}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M9 1C6.5 5.5 2 9.5 2 14a7 7 0 0 0 14 0C16 9.5 11.5 5.5 9 1z"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="g q"></div><div class="c"></div>
+</style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M9 1C6.5 5.5 2 9.5 2 14a7 7 0 0 0 14 0C16 9.5 11.5 5.5 9 1z"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="t"><button class="nx" data-a="next" aria-label="ลายถัดไป"></button><div class="g q"></div></div><div class="c"></div>
 <div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><div class="ver"></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
   $(".ver").textContent = "v" + PGVersion;
@@ -219,6 +220,48 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (Z.full) return { over: true };
     return { R: Z.R, Z: { ...Z, style, set: ss && !s, tip: A.best } };
   }
+  // ลายพิเศษ: คิดในเธรดแยกของตัวเอง ครบแล้วหรือออกจากโหมดก็ปิดเธรด · คืน { R, Z } หรือ { wait, note }
+  const tricks = PGTrick.runner(PGSource, () => draw());
+  let trickOf = null, trickAt = 0, away = 0, pick = 0, solid = null; // ช็อตที่ค้นหาอยู่ / เข้าโหมดเมื่อไร / หมดตาเมื่อไร / ลายที่ดูอยู่ / สิ่งปลูกสร้างของหลุมนี้
+  // โบนัสระยะ [ไม่เปิด, เปิด] Power Shot: การ์ดบางใบบวกเฉพาะตอนเปิด จำส่วนต่างไว้จากที่เคยเห็น
+  let plainEx = null;
+  function bonus(I) {
+    if (G.rng === null) return [I.ex.ring, I.ex.ring];
+    if (!I.ps) plainEx = I.ex.ring;
+    else if (plainEx !== null && I.ps < 3) { const d = Math.round((I.ex.ring - plainEx) * 10) / 10; if (d >= 0 && d < 40 && d !== (cfg.psx || 0)) { cfg.psx = d; save(); } }
+    return I.ps ? [I.ex.ring, I.ex.ring] : [I.ex.ring, I.ex.ring + (cfg.psx || 0)];
+  }
+  function leaveTrick() { tricks.stop(); trickOf = solid = null; pick = away = 0; if (style === TRICK) style = usual; }
+  function tricky(I) {
+    const C = course && course.state;
+    if (!course) return { wait: "ลายพิเศษต้องมีแผนที่" };
+    if (C && C.loading) return { wait: "กำลังโหลดแผนที่" };
+    if (!under()) return { wait: "ยังไม่รู้ตำแหน่งลูก" };
+    if (!knowPwr()) return { wait: "สลับไปไม้ 1W สักครู่ก่อน", note: "ยังไม่รู้ Power รวม ลายพิเศษลองทุกไม้จึงต้องรู้ก่อน" };
+    if (!solid || solid.hole !== C.hole) {
+      const s = solid = { hole: C.hole };
+      C.hole.objects().then(b => { s.buf = b; if (!b) s.why = "แผนที่รุ่นเก่า เลือกไฟล์ใหม่"; }, () => { s.why = "โหลดกำแพงของหลุมนี้ไม่ได้"; }).then(() => { if (s === solid) draw(); });
+    }
+    if (solid.why) return { wait: solid.why };
+    if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" }; // กดวนผ่านไปสไตล์อื่น ไม่ต้องเริ่มค้นหา
+    const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.spin || 0, ring };
+    // เปลี่ยนไม้ สกิล Spin หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลม ความเอียง หรือโบนัสระยะเปลี่ยน = ค้นหาใหม่
+    const same = p => ({ ...p, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, ground: p.I.ground, distance: 0 } });
+    if (!trickOf || !PGStyle.like(same(trickOf), same(q), 0.3) || Math.abs(trickOf.ring[I.ps ? 1 : 0] - ring[I.ps ? 1 : 0]) > 0.05) { trickOf = q; pick = 0; tricks.start(C.hole.buf, solid.buf, q); }
+    const { list, busy, done, why } = tricks.state, e = list[pick = Math.min(pick, Math.max(0, list.length - 1))], more = busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+    if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%` } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : "ลองทุกไม้ ทุกสกิล สปินช็อต และ Power Shot 1-2 ช่องแล้ว" };
+    const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
+    return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, n: list.length, more } };
+  }
+  const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
+  // สิ่งที่ต้องเปลี่ยนในเกมก่อนตีลายนี้
+  const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), Math.abs(I.spin - e.spin) > 0.5 && "ตั้ง " + (Math.round(e.spin) ? spinText(e.spin) : "Spin 0")].filter(Boolean);
+  function trickLine(Z) {
+    const e = Z.trick, w = e.width, at = `ที่ ${e.at.toFixed(0)}y `;
+    const what = e.kind === "wall" ? `อัด${SOLID[e.hard] || "สิ่งปลูกสร้าง"}${at}แล้วเด้ง` : e.kind === "hill" ? `อัดเนิน${at}แล้วเด้ง` : e.kind === "ice" ? `ตก${at}ไหลน้ำแข็ง ${e.slide.toFixed(0)}y ` : `ตก${at}แล้วไหล`;
+    const key = (e.kick ? "โดนแท่นดีด · " : "") + (e.ss ? `กด ${e.spin > 0 ? "↓" : "↑"} ${e.shot ? "ต่อจากคำสั่งท่า" : "ค้างตอนตี"} · ` : ""), alt = e.ss ? ` · ถ้าสปินไม่ออก ${e.alt.danger ? "ตกน้ำ/OB" : e.alt.hole ? "ลงหลุม" : `ห่างหลุม ${e.alt.left.toFixed(0)}y`}` : "";
+    return `${key}${what}ลงหลุม · ต้องติด Pangya · เล็งคลาดได้ ±${(w / 2).toFixed(w < 0.04 ? 3 : 2)}° (${w < 0.04 ? "ยากมาก" : w < 0.1 ? "ยาก" : w < 0.2 ? "ปานกลาง" : "ง่าย"})${alt}${Z.more}`;
+  }
   const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
   // ช่องที่ลงหลุมกว้างกี่องศา (width จาก style.js): แคบมาก = เตือน
   const slack = Z => !Z.width ? "" : Z.width < NARROW ? ` · ช่องแคบมาก เล็งคลาดเกิน ${(Z.width / 2).toFixed(3)}° ก็ไม่ลง` : ` · เล็งคลาดได้ ±${(Z.width / 2).toFixed(2)}°`, tight = Z => Z.width > 0 && Z.width < NARROW;
@@ -226,10 +269,12 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const cobraGap = (R, shot) => shot !== 3 || R.into !== false ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
   const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
   function rollLine(S) {
+    if (G.turn && !putt() && !S.R && S.note) return [S.note, false];
     if (!G.turn || putt() || !S.R) return ["", false];
     const Z = S.Z;
     if (S.note) return [S.note, true];
     if (!Z) return ["", false];
+    if (Z.trick) return [trickLine(Z), Z.trick.width < 0.04];
     if (Z.style) {
       const land = (Z.before >= 0 ? "ตกก่อนธง " : "ตกเลยธง ") + Math.abs(Z.before).toFixed(1) + "y", tip = Z.tip && !Z.set ? " · Spin แนะนำ " + spinText(Z.tip.spin) : "";
       if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${slack(Z)}${tip}`, Z.danger || tight(Z)];
@@ -272,6 +317,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
     if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านค่าใหม่" };
     let R, Z, note = "", over = false;
+    if (style === TRICK) {
+      const A = tricky(I);
+      finder.stop();
+      if (!A.R) return A;
+      const need = trickNeeds(A.Z.trick, I);
+      return { ...A, warn: need.length ? "ก่อนตี: " + need.join(" · ") : pwrWarn(I) || check };
+    }
     if (style) {
       const A = styled(I);
       if (A.wait) return { wait: A.wait };
@@ -294,7 +346,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     o.onerror = () => no(o.error);
     o.onsuccess = () => { const t = o.result.transaction("map", mode), q = f(t.objectStore("map")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; };
   });
-  const useMap = (map, idx) => { course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.rain(wet); mapNote = ""; };
+  // objects() ของหลุม = ก้อนสิ่งปลูกสร้าง โหลดเมื่อใช้ลายพิเศษเท่านั้น
+  const useMap = (from, idx) => { const map = { ...from, load: async e => Object.assign(await from.load(e), { objects: async () => from.objects ? from.objects(e) : null }) }; course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.rain(wet); mapNote = ""; };
   // หน้าเกมห้ามโหลดจากเว็บอื่น มีแต่ตัวจัดการสคริปต์ที่โหลดไฟล์แผนที่จากเว็บของโปรแกรมได้ (บุ๊กมาร์กต้องเลือกไฟล์เอง)
   // <web>
   const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
@@ -324,7 +377,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       const m = JSON.parse(await download("index.json?" + Date.now().toString(36), "text"));
       if (job !== mapJob) return;
       cfg.noMap = false; save();
-      useMap({ rev: 2, holes: m.holes, load: async e => PGMap.load(unpack(await download(`holes/${m.holes.indexOf(e)}.txt?${m.tag}`, "text"))) }, m.pairs);
+      useMap({ rev: 2, holes: m.holes, load: async e => PGMap.load(unpack(await download(`holes/${m.holes.indexOf(e)}.txt?${m.tag}`, "text"))), objects: async e => PGMap.unzip(unpack(await download(`holes/${m.holes.indexOf(e)}.obj.txt?${m.tag}`, "text"))) }, m.pairs);
       draw();
     } catch (e) { fail("โหลดแผนที่จากเว็บไม่ได้ ลองใหม่หรือเลือกไฟล์เอง"); }
   }
@@ -376,7 +429,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const far = !!S.over;
     let name = C.name + (course.old ? " · แผนที่เก่า เลือกไฟล์ใหม่" : "");
     if (C.hole.zones) name += " · คิดลมพิเศษแล้ว";
-    if (!far && !S.R) return [name, course.old];
+    if (!far && !S.R || S.Z && S.Z.trick) return [name, course.old];
     const I = inputs(), off = far ? aimOff() : 0, k = JSON.stringify([C.name, C.ball, C.phi, I, off, far, style, S.Z && S.Z.phi, S.R && S.R.pct]);
     if (k !== landKey) { landKey = k; landed = PGCourse.land(S.Z && S.Z.style ? { ...C, phi: S.Z.phi } : C, far ? E.fullPath(I, off) : S.R.path, I.shot, !far, far ? undefined : S.R.low, far ? undefined : S.R.land && S.R.land.rise); }
     const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(water|outOfBounds|bunker|sand|cliff)$/.test(L.kind);
@@ -416,7 +469,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : n1(man[k]);
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-    [view.q, view.qb] = rollLine(S); view.st = putt() ? "" : STYLE[style];
+    [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${pick + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
     [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.wet = wet;
     const s = JSON.stringify(view);
     if (s === drawn) return;
@@ -428,6 +481,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
     $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
     $(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
+    $(".nx").textContent = view.nx; $(".t").classList.toggle("on", !!view.nx);
     $(".st").textContent = view.st;
     $(".rn").classList.toggle("on", view.wet); $(".rn").setAttribute("aria-pressed", view.wet);
     $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
@@ -455,7 +509,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     G = PGReader.read();
     if (G.turn && G.dist !== null && G.dist !== lastDist) { // ช็อตใหม่: พื้นกับ Break ของลูกเดิมใช้ต่อไม่ได้
       man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
+      if (style === TRICK) leaveTrick();
     }
+    if (style !== TRICK) { if (!G.turn) usual = style; }
+    else if (G.turn) away = 0; else if (!away) away = now; else if (now - away > 2000) leaveTrick(); // ตีไปแล้วหรือหมดตา
     if (G.game) first = false;
     const T = trips[trips.length - 1]; // ข้อความตอนลูกหยุดของทุกคนในห้อง: เก็บไว้หาช็อตของเราตอนถึงตา
     if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
@@ -512,7 +569,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const b = e.target.closest("[data-a]");
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
-    else if (b.dataset.a === "style") { style = (style + 1) % 3; save(); draw(); }
+    else if (b.dataset.a === "style") { if (style === TRICK) { leaveTrick(); style = 0; } else if (++style === TRICK) trickAt = performance.now(); save(); draw(); }
+    else if (b.dataset.a === "next") { pick = (pick + 1) % Math.max(1, tricks.state.list.length); draw(); }
     else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); } // % ที่อ่านไว้ขัดกับที่ผู้เล่นบอก = ใช้ค่าจากแผนที่ · เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
     else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
@@ -564,5 +622,5 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ขีดบอกแรงบนหลอด: ตามผลคำนวณล่าสุด หลอดย้ายหรือจอเปลี่ยนขนาดก็ตามไป
   const stroke = () => mark.power(barAt === null || cfg.noBar || !G.turn ? null : PGReader.spot(barAt));
   const unwatch = PGReader.watch();
-  const timer = setInterval(() => { if (host.isConnected) { look(); tick(); stroke(); } else { eye.disconnect(); mark.remove(); unwatch(); finder.close(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
+  const timer = setInterval(() => { if (host.isConnected) { look(); tick(); stroke(); } else { eye.disconnect(); mark.remove(); unwatch(); finder.close(); tricks.stop(); scan.close(); clearInterval(timer); stop(); removeEventListener("resize", onSize); } }, 200);
 })();

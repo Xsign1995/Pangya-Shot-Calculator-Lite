@@ -1,7 +1,7 @@
 /* เปิดไฟล์แผนที่พื้น (.pgmap) ที่ผู้ใช้เลือกเองจากในเครื่อง · ในโค้ดนี้ไม่มีข้อมูลแผนที่
    พิกัดเป็นหน่วยของฉาก (3.2 ต่อหลา) */
 const PGMap = (() => {
-  // blob = File หรือ Blob · คืน { holes, load(hole) } · ไฟล์ผิดรูปแบบ = โยนข้อผิดพลาด
+  // blob = File หรือ Blob · คืน { holes, load(hole), objects(hole) = ก้อนสิ่งปลูกสร้างของหลุมนั้น หรือ null (ไฟล์รุ่นเก่า) } · ไฟล์ผิดรูปแบบ = โยนข้อผิดพลาด
   async function open(blob) {
     const h = new DataView(await blob.slice(0, 8).arrayBuffer());
     if (h.byteLength < 8 || h.getUint32(0) !== 0x50474d31) throw Error("ไม่ใช่ไฟล์แผนที่");
@@ -10,7 +10,7 @@ const PGMap = (() => {
     const head = JSON.parse(await blob.slice(8, at).text()), last = head.holes[head.holes.length - 1];
     if (head.format !== 1) throw Error("ไฟล์แผนที่คนละรุ่น");
     if (!last || at + last.off + last.len !== blob.size) throw Error("ไฟล์แผนที่ไม่ครบ");
-    return { rev: head.rev, holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)) };
+    return { rev: head.rev, holes: head.holes, load: e => load(blob.slice(at + e.off, at + e.off + e.len)), objects: async e => e.objLen ? unzip(blob.slice(at + e.obj, at + e.obj + e.objLen)) : null };
   }
   // คลาย gzip ด้วยเบราว์เซอร์ก่อน · เบราว์เซอร์เก่าหรือคลายไม่ได้ ใช้โค้ดข้างล่าง
   async function unzip(part) {
@@ -229,7 +229,23 @@ const PGMap = (() => {
           }
       return best;
     };
+    // ของที่ตัวยิงของลายพิเศษใช้ คิดเมื่อเรียกเท่านั้น
+    m.sky = () => {
+      const tops = new Float32Array(nx * nz).fill(-1 / 0), sea = Math.max(-1 / 0, ...wet.map(w => w[1]));
+      for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) { const k = list[j] * 9; tops[c] = Math.max(tops[c], t[k + 1], t[k + 4], t[k + 7]); }
+      return {
+        // ระดับน้ำสูงสุดที่จุดนั้น (ไม่ดูพื้น) หรือ -Infinity · ลูกที่ยังอยู่สูงกว่าน้ำทุกแห่งไม่ต้องไล่ดู
+        water(x, y, z) { let top = -1 / 0; if (y < sea) for (const [p, h] of wet) if (h > top && y < h && inside(p, x, z)) top = h; return top; },
+        // ลูกเดินจาก a ไป b สูงกว่าพื้นทุกแห่งแถวนั้นไหม = ไม่ต้องหาจุดชน
+        over(a, b, rad) {
+          const y = Math.min(a[1], b[1]) - 0.0502 - 2 * rad, mc = 0.05 + rad, e2 = col(Math.max(a[0], b[0]) + mc, lo[0], nx), c2 = col(Math.max(a[2], b[2]) + mc, lo[1], nz);
+          for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= c2; c++) for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= e2; e++) if (tops[c * nx + e] >= y) return false;
+          return true;
+        },
+        bottom: t.reduce((y, v, i) => i % 3 === 1 && v < y ? v : y, 1 / 0)
+      };
+    };
     return m;
   }
-  return { open, load, parse, inflate };
+  return { open, load, unzip, parse, inflate };
 })();

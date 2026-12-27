@@ -1,0 +1,324 @@
+/* ลายพิเศษ: หาช็อตที่ลูกอัดกำแพง ภูเขา หรือพื้น แล้วเด้งหรือไหลลงหลุม จากจุดที่ลูกอยู่ตอนนี้ (คำนวณอย่างเดียว)
+   แปลงจาก trickshot.py และ cpu_accel._k_shot ของโปรแกรม PC · ตรวจด้วย tools/test_trick.py
+   ยิงลูกจำลองรอบทิศทุกไม้ทุกสกิล แล้วละเอียดเฉพาะจุดที่ผ่านใกล้หลุม · ใช้เฉพาะแรงที่ชี้บนหลอดได้ · ครบ SHOW ลายแล้วหยุด
+   มุมเล็ง + = ขวาของแนวธง (องศา) · spin + = backspin */
+const PGTrick = (() => {
+  const Y = 3.2, RAD = Math.PI / 180, R = 0.14698039, G = 34.295295715332, MASS = 0.045926999, DRAG = 8e-5, DT = 0.02, CUP = 3 * R, STEEP = Math.cos(20 * RAD);
+  const SHOW = 3, STICK = { 1: ["1W", "2W", "3W", "2I", "4I", "6I"], 2: ["1W", "2W", "3W"], 3: ["1W", "2W", "3W"] };
+  const NEAR = 80 * Y, CLOSE = Y; // ผ่านใกล้หลุมไม่เกินนี้ = เอาไปละเอียดต่อ / ค้นหาซ้ำเมื่อมีลูกเฉียดหลุมไม่เกินนี้
+  const COARSE = 160, MORE = 3200; // รอบแรก: ลูกต่อแบบ แล้วยิงเพิ่มเฉพาะแบบที่ลูกเข้าใกล้หลุม
+  // รอบละเอียด: [เก็บกี่จุด, จุดละกี่ลูก, กระจายทิศ (องศา), กระจายแรง, ขนาดช่องที่ถือว่าซ้ำ องศา, แรง]
+  const ZOOM = [[220, 12, 2.5, 0.05, 3, 0.06], [130, 8, 0.9, 0.02, 1, 0.02], [70, 12, 0.3, 0.008, 0.5, 0.01], [40, 20, 0.1, 0.0025, 0.2, 0.004], [26, 24, 0.03, 0.001, 0.15, 0.003]];
+  const WIDEN = 2, WIDEN_N = 40, WINDOWS = 10, EARLY = 3, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
+  const WIDTH = 0.02, HARD = 0.04; // ช่องแคบกว่านี้ (องศา) ไม่แนะนำ / แคบกว่านี้ = ยากมาก แสดงเมื่อหาแบบที่ง่ายกว่าไม่ครบ
+  const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
+  const CYCLES = 3, LIMIT = 400000, PATIENCE = 75000, QUIET = 12;
+  const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
+
+  /* ลูกหนึ่งช็อตตั้งแต่ออกจากไม้จนหยุด · C = สนาม (field) · P = ค่าของไม้ (PGEngine.stats) + ss: สปินช็อต · aim + = ซ้ายของแนวธง (เรเดียน)
+     quick = รอบคร่าว: ลูกที่ตกพื้นไม่ชันแล้ววิ่งออกจากหลุมไม่จำลองต่อ · คืน o ตัวเดิมทุกครั้ง:
+     end = hole/stop/hazard/none, near = ใกล้หลุมสุด (หน่วยฉาก), solid = ชนของแข็งกี่ครั้ง, mat = วัสดุแรกที่ชน, first = จุดแรกที่แตะ, land + ny = จุดตกและความชัน, kick = โดนแท่นดีดระหว่างบิน,
+     skip = ลงแต่ไม่นับ (ลงจากอากาศตรง ๆ, ผ่านใบพัดหมุน, ลงก่อนสปินออก) */
+  const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
+  const pa = [0, 0, 0], pb = [0, 0, 0];
+  function shot(C, P, aim, pct, quick, trace) {
+    const { H, O, S, ball, cup, gust, floor, wind } = C, { shot: kind, spin, td4, rise: lift, dive } = P, spike = kind === 2, cobra = kind === 3, sq = Math.sqrt(pct);
+    const top = P.pf * sq * (kind === 1 || spike ? 1.3 : 1) * P.hold, curve = P.curve - (P.sx * Math.cos(aim) + P.sz * Math.sin(aim)) * (spike ? 0.15 : 0.5);
+    const m = top * (Math.abs(curve) * 0.1 + 1), a = C.b + aim - P.curve * 0.349065847694874, ch = m * Math.cos(P.pitch), bend = curve * pct * P.bend, far = (P.full * sq - 100) * Y, drop = spike || cobra ? DT : td4 ? (0.5 - spin * 0.1) * DT : 0, wk = spike ? 0.01 : 0.02;
+    let vx = -Math.sin(a) * ch, vy = m * Math.sin(P.pitch), vz = Math.cos(a) * ch, rot = td4 ? P.rot * pct * pct : 0, bow = bend, [x, y, z] = ball;
+    const out0 = vx, out2 = vz;
+    let count = 0, apex = -1, dived = false, climb = false, hits = 0, tri = -1, face = null, last = 1, ended = false, stop = false, was = null, spun = false;
+    if (S) { S.leaf = S.cross = -1; }
+    o.end = "none"; o.near = 1e9; o.solid = 0; o.mat = -1; o.ny = 0; o.skip = false; o.steps = 0; o.at = null; o.kick = false;
+    for (let n = 0; n < 3000; n++) {
+      const px = x, py = y, pz = z;
+      let low = false, up = false;
+      if (!(spike && apex >= 0 && apex + 60 > count)) {
+        let fx = 0, fy = 0, fz = 0;
+        if (bow !== 0) { const s = Math.sqrt(vx * vx + vz * vz); if (s) { fx = -vz / s * bow; fz = vx / s * bow; } }
+        if (!(spike && count === 0) && !(cobra && !climb)) {
+          const w = gust && gust(x, y, z) || wind, s = Math.sqrt(vx * vx + vy * vy + vz * vz) * DRAG;
+          fx += w[0] * wk - vx * s; fy += w[1] * wk - G * MASS + lift * rot - vy * s; fz += w[2] * wk - vz * s;
+        }
+        vx += fx / MASS * DT; vy += fy / MASS * DT; vz += fz / MASS * DT;
+        x += vx * DT; y += vy * DT; z += vz * DT;
+      }
+      if (cobra && !climb) {
+        if (count === 0) { const s = top / Math.sqrt(vx * vx + vz * vz); vx *= s; vy = 0; vz *= s; }
+        low = true;
+        if (Math.hypot(x - ball[0], z - ball[2]) > far) {
+          was = [vx, vy, vz, rot]; up = climb = true; low = false;
+          const s = P.climb * sq / Math.sqrt(vx * vx + vy * vy + vz * vz);
+          vx *= s; vy *= s; vz *= s; rot = 2.5;
+        }
+      } else {
+        rot -= drop;
+        if (spike && count === 0) { const s = 72.5 * sq * 2 / Math.sqrt(vx * vx + vz * vz); vx *= s; vy = 0; vz *= s; rot = 3.1; }
+        if (spike && apex >= 0 && apex + 60 < count && !dived) {
+          dived = true;
+          if (dive) vy = dive[3] - Math.max(0, dive[0] - P.pf * sq) / dive[1] * dive[2];
+          const s = sq * 7; vx *= s; vy *= s; vz *= s; rot = spin;
+        }
+      }
+      if (vy < 0 && apex < 0) apex = count;
+      count++;
+      if (low) { const g = H.under(x, z, y + 100); if (g && y < g.y + R) y = g.y + R; } // Cobra: เกมยกลูกตามพื้น
+      if (py <= floor) return o;
+      pa[0] = px; pa[1] = py; pa[2] = pz; pb[0] = x; pb[1] = y; pb[2] = z;
+      let f = C.sky.over(pa, pb, R) ? null : H.sweep(pa, pb, R);
+      if (f && low && f.normal[1] > STEEP && !lost(H.kinds[H.kind[f.tri]][0])) f = null;
+      const tm = (!cobra || vy < 0) && Math.abs(px - cup[0]) < 16 && Math.abs(pz - cup[2]) < 16 ? PGRoll.mouthAt(pa, pb, cup, CUP) : null;
+      const sea = y < py ? C.sky.water(x, y + R, z) : -1 / 0, splash = sea > -1 / 0 ? Math.max(0, (sea - R - py) / (y - py)) : 2;
+      if (O) {
+        const soft = kind === 1 || spike || low, d = O.probe(S, px, py, pz, x, y, z, soft);
+        if (S.spun) spun = true;
+        if (d <= 1 && (!f || d <= f.t) && (tm === null || d <= tm)) {
+          if (splash < d) { o.end = "hazard"; return o; }
+          const code = O.step(S, px, py, pz, x, y, z, vx, vy, vz, spin, kind === 1 || spike && apex >= 0 ? 1 : soft ? 4 : 0, false, !!f);
+          x = S.x; y = S.y; z = S.z; vx = S.vx; vy = S.vy; vz = S.vz;
+          if (S.struck) { hits++; rot = bow = 0; }
+          if (S.wipe && S.mat < 0) o.kick = true; // แท่นดีดอย่างเดียวไม่นับเป็นการชน: ลูกยังโค้งและลอยตามสปินเดิม
+          if (S.mat >= 0) { o.solid++; if (o.mat < 0) { o.mat = S.mat; o.first[0] = x; o.first[1] = y; o.first[2] = z; } }
+          if (code === 0 || code === 3) continue;
+          stop = code === 2; ended = true;
+          break;
+        }
+        S.leaf = -1;
+      }
+      if (tm !== null && (!f || tm <= f.t)) { // ลงปากหลุมจากอากาศ
+        x = px + (x - px) * tm; y = py + (y - py) * tm; z = pz + (z - pz) * tm;
+        o.end = "hole"; o.near = 0; o.skip = !o.solid || spun || P.ss;
+        for (const v of o.solid ? [o.land] : [o.land, o.first]) { v[0] = x; v[1] = y; v[2] = z; }
+        return o;
+      }
+      if (splash <= 1 && (!f || splash < f.t)) { o.end = "hazard"; return o; }
+      if (f) {
+        [x, y, z] = f.point;
+        const nn = f.normal;
+        if (low) { const s = (py - y) * nn[1]; x -= nn[0] * s; y = py - nn[1] * s; z -= nn[2] * s; } // เกมเดินก้าวนี้ใหม่โดยไม่ยกลูก แล้วดันเข้าหาระนาบที่ชน
+        else if (up && Math.hypot(f.point[0] - ball[0], f.point[2] - ball[2]) <= far) [vx, vy, vz, rot] = was; // ชนก่อนถึงจุดเชิดหัว: ยังวิ่งเร็วแบบเลียดพื้น
+        tri = f.tri; face = nn; o.ny = nn[1]; last = f.t; ended = true;
+        break;
+      }
+    }
+    if (!ended) return o;
+    o.land[0] = x; o.land[1] = y; o.land[2] = z;
+    if (!o.solid) { o.first[0] = x; o.first[1] = y; o.first[2] = z; }
+    const dx = cup[0] - x, dz = cup[2] - z, k = Math.hypot(dx, dz);
+    if (stop) { o.end = "stop"; o.near = k; o.at = [x, y, z]; return o; }
+    // น้ำแข็ง: ลูกไหลอ้อมตามรางกลับมาหาหลุมได้ และสปินช็อต backspin วิ่งกลับ ห้ามตัด
+    if (quick && tri >= 0 && o.ny > 0.9 && k > 32 && H.kinds[H.kind[tri]][1] > 0.15 && !(P.ss && spin > 0) && dx * vx + dz * vz < 0.26 * k * Math.sqrt(vx * vx + vz * vz)) { o.end = "hazard"; o.near = k; return o; }
+    const ab = P.ss && !hits && spin ? [P.pf, out0, out2] : null;
+    const g = PGRoll.sim(H, [x, y, z], [vx, vy, vz], { spin, rotS: Math.min(0, rot), lift, shot: kind, wind, gust, cup, last, tri: tri < 0 ? null : tri, face, ab, obj: O, hits, cross: S ? S.cross : -1, trace });
+    o.end = g.end; o.at = g.at; o.steps = g.steps;
+    o.near = g.end === "hole" ? 0 : Math.min(g.near[0], flat(g.at, cup));
+    if (o.mat < 0) o.mat = g.hard;
+    o.skip = spun || g.rotor || P.ss && g.end === "hole" && (!g.spun || g.rush || g.pole);
+    return o;
+  }
+  // ผ่านใกล้หลุมแค่ไหน (0 = ลงหลุม) · ไม่ใช่ลายที่หา = 1e9
+  const score = r => r.skip ? 1e9 : r.end === "hole" ? 0 : r.near;
+
+  // สนามของช็อต q · O = สิ่งปลูกสร้าง (PGObjects) หรือ null
+  function field(H, O, q) {
+    const { ball, pin } = q, I = q.I, sky = H.sky(), b = Math.atan2(ball[0] - pin[0], pin[2] - ball[2]), c = Math.cos(b), s = Math.sin(b), dist = flat(ball, pin) / Y, w = PGEngine.stats({ ...I, distance: dist });
+    return { H, O, S: O && O.state(), ball, cup: pin, b, dist, sky, floor: sky.bottom - 50, wind: [c * w.wx - s * w.wz, 0, s * w.wx + c * w.wz], gust: H.gust(I.wind) };
+  }
+  const name = c => PGEngine.CLUBS[c.club].name;
+  const stats = (C, q, c) => ({ ...PGEngine.stats({ ...q.I, club: c.club, shot: c.shot, ps: c.ps, spin: c.spin, distance: C.dist, ex: { ...q.I.ex, ring: q.ring[c.ps ? 1 : 0] } }), ss: c.ss });
+
+  // งานย่อยทั้งหมดตามลำดับ: ตีได้เลย → สปินช็อต → ต้องเปิด Power Shot 1 ช่อง (แล้วสปินช็อต) → 2 ช่อง · งานหนึ่ง = ไม้กลุ่มหนึ่งกับสกิลเดียว
+  function jobs(q) {
+    const at = PGEngine.CLUBS.map((c, i) => i), pick = names => at.filter(i => names.includes(PGEngine.CLUBS[i].name)), m = Math.floor(q.max || 0), spins = [...new Set([q.spin, ...(q.I.curve ? [] : [0, m, -m].filter(s => Math.abs(s - q.spin) > 0.5))])];
+    const ps = q.I.ps, wood = at.slice(0, 3), plain = [wood, at.slice(3, 8), at.slice(8)], out = [];
+    const add = (part, ss, clubs, shot, level) => { const list = []; for (const club of clubs) for (const spin of spins) if (!ss || Math.round(spin)) list.push({ club, shot, ps: level, spin, ss }); if (list.length) out.push({ part, list }); };
+    for (const ss of [false, true]) {
+      for (const g of plain) add(ss ? 1 : 0, ss, g, 0, ps);
+      for (const level of ps > 1 ? [ps] : [1, 2]) {
+        const part = (level === ps ? 0 : 2 * level) + (ss ? 1 : 0);
+        if (level !== ps) add(part, ss, wood, 0, level);
+        for (const k of [1, 2, 3]) add(part, ss, pick(STICK[k]), k, level);
+      }
+    }
+    return out.sort((a, b) => a.part - b.part);
+  }
+
+  // ค้นหางานหนึ่ง · found(ลาย) เรียกทันทีที่เจอ, beat() = ยังทำอยู่ · คืน { n: ยิงกี่ลูก, near: ใกล้หลุมสุด }
+  function hunt(C, q, job, found, beat) {
+    let n = 0, best = 1 / 0, seed = job.seed >>> 0 || 1;
+    const rnd = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const bell = sd => sd * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+    const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], tested = new Set();
+    const value = k => (k - q.cal.x0) / q.cal.px, step = p => Math.round(q.cal.x0 + q.cal.px * p), fit = v => v >= low && v <= 1;
+    const snap = p => q.cal ? Math.min(1, Math.max(low, value(step(p)))) : p, powers = p => (q.cal ? [-1, 0, 1].map(d => Math.min(1, value(step(p) + d))) : [-0.002, 0, 0.002].map(d => p + d)).filter((v, i, all) => fit(v) && all.indexOf(v) === i);
+    const fire = (d, p, c, quick, trace) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace); };
+    const ball = (d, p, c, quick) => { const r = fire(d, p, c, quick), s = score(r); if (s < best) best = s; return { d, p, c, s, wall: r.solid > 0 || r.mat >= 0 }; };
+    const same = (d, c) => done.some(e => e.shot === cs[c].shot && e.ss === cs[c].ss && Math.abs(((d - e.deg + 540) % 360 + 360) % 360 - 180) < SAME);
+    // n จุดที่ผ่านใกล้หลุมที่สุดโดยไม่ซ้ำช่อง · ลูกที่ชนของแข็งได้ที่ครึ่งหนึ่งก่อน
+    function top(pool, n, da, dp) {
+      const all = pool.filter(b => b.s <= NEAR).sort((a, b) => a.s - b.s), used = new Set(), out = [];
+      const take = (rows, most) => { let k = 0; for (const b of rows) { if (k >= most) return; const cell = b.c + "," + Math.floor(b.d / da) + "," + Math.floor(b.p / dp); if (!used.has(cell)) { used.add(cell); out.push(b); k++; } } };
+      const walls = all.filter(b => b.wall);
+      if (walls.length && walls.length < all.length) take(walls, n >> 1);
+      take(all, n - out.length);
+      return out;
+    }
+    // ขยับไปกลางกลุ่มที่ลงหลุม: ได้ช่องกว้างกว่าจุดแรกที่ลง
+    function widen(b) {
+      let { d, p, c } = b, r = 0;
+      for (let k = 0; k < WIDEN; k++) {
+        let hit = 0, sd = 0, sp = 0;
+        for (let i = 0; i < WIDEN_N; i++) { const x = d + bell(0.05), v = snap(Math.min(1, Math.max(low, p + bell(0.001)))); if (score(fire(x, v, c)) === 0) { hit++; sd += x; sp += v; } }
+        r = hit / WIDEN_N;
+        if (hit) { d = sd / hit; p = sp / hit; }
+      }
+      return { d, p, c, r };
+    }
+    // ช่องทิศที่ลงหลุมต่อเนื่องกว้างสุดของแรงที่ชี้ได้รอบ b → { width, d, p, c } หรือ null
+    function gap(b) {
+      const run = (from, to, step, p) => { let m = null, a = null; const last = Math.round((to - from) / step); for (let i = 0; i <= last + 1; i++) { const x = from + i * step; if (i <= last && score(fire(x, p, b.c)) === 0) { a = a === null ? i : a; continue; } if (a !== null) { if (!m || i - a > m[0]) m = [i - a, from + a * step, x - step]; a = null; } } return m; };
+      let w = null;
+      for (const p of powers(b.p)) { const m = run(b.d - SCAN, b.d + SCAN, SCAN_STEP, p); if (m && (!w || m[0] > w.m[0])) w = { m, p }; }
+      const m = w && run(w.m[1] - SCAN_STEP, w.m[2] + SCAN_STEP, FINE, w.p);
+      return m ? { width: m[0] * FINE, d: (m[1] + m[2]) / 2, p: w.p, c: b.c } : null;
+    }
+    const ease = w => { const c = cs[w.c]; return Math.min(w.width, 0.25) - (c.ss ? 0.02 : 0) - 0.03 * Math.max(0, c.ps - q.I.ps) - (Math.abs(c.spin - q.spin) > 0.5 ? 0.02 : 0) - (c.club !== q.I.club ? 0.01 : 0); };
+    // ลายที่จะแสดง หรือ null = ไม่ใช่ลายที่หา
+    function entry(w) {
+      const c = cs[w.c], T = [];
+      for (const k of [-0.3, 0.3]) if (score(fire(w.d + k * w.width, w.p, w.c))) return null;
+      const r = fire(w.d, w.p, w.c, false, T);
+      if (score(r)) return null;
+      const { H, O } = C, land = r.land.slice(), first = r.first.slice(), steps = r.steps, kick = r.kick, hard = r.mat >= 0 && O ? O.mats[r.mat][0] : null;
+      // หักทิศแรง ๆ หลังตก = เด้งจากเนินหรือหน้าผา (สปินช็อตหักเพราะสปินเอง ดูแค่ความชันของจุดตก)
+      let slide = 0, run = 0, steep = r.ny > 0 && r.ny < HILL, a = null, u = null;
+      for (const p of T) {
+        if (u && !c.ss) { const s = Math.hypot(u[3], u[5]), t = Math.hypot(p[3], p[5]); if (s > 4 && t > 4 && (u[3] * p[3] + u[5] * p[5]) / (s * t) < TURN) steep = true; }
+        u = p;
+        if (a && flat(a, p) <= 2 * Y) continue;
+        if (a) { const g = H.under(p[0], p[2], p[1] + R), d = flat(a, p) / Y; run += d; if (g && /ice$/i.test(H.kinds[H.kind[g.t]][0])) slide += d; }
+        a = p;
+      }
+      const kind = hard ? "wall" : slide >= ICE ? "ice" : steep ? "hill" : "ground", off = flat(land, C.cup) / Y, e = { ...c, kind, hard, kick, slide, run, deg: w.d, pct: w.p, width: w.width, at: flat(first, C.ball) / Y, off, full: P[w.c].full, ease: ease(w) };
+      if (kind === "ground" && off < FAR) return null;
+      if (c.ss) { // ไม่ติด Pangya = สปินไม่ออก: ลูกไปจบที่ไหน · ลงที่ก้าวเดียวกันอยู่แล้ว = สปินไม่ได้ช่วย
+        const g = shot(C, { ...P[w.c], ss: false }, -w.d * RAD, w.p);
+        if (g.end === "hole" && g.steps === steps) return null;
+        e.alt = { hole: g.end === "hole", danger: g.end === "hazard" || g.end === "none", left: g.at ? flat(g.at, C.cup) / Y : 0 };
+      }
+      e.spare = e.width < HARD || kind === "ground" && Math.abs(e.deg) < PLAIN[0] && off < PLAIN[1] && !c.shot; // ลายธรรมดาหรือยากมาก: ใช้เมื่อหาแบบอื่นไม่ครบ
+      return e;
+    }
+    // ลูกที่ลงหลุมแล้วใน pool → หาช่องที่เล็งได้ ตรวจ แล้วส่งขึ้นจอ · most = ดูไม่เกินกี่จุด
+    function harvest(pool, most) {
+      const cells = new Map();
+      for (const b of pool) if (b.s <= (most === EARLY ? 0 : 1)) { const k = b.c + "," + Math.floor(b.d / 0.5) + "," + Math.floor(b.p / 0.01); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
+      const list = [...cells].filter(([k, [b]]) => !tested.has(k) && !same(b.d, b.c)).sort((a, b) => b[1].length - a[1].length).slice(0, most);
+      const got = list.map(([k, rows]) => { tested.add(k); return widen(rows.reduce((a, b) => b.s < a.s ? b : a)); }).filter(b => b.r).map(gap).filter(w => w && w.width >= WIDTH).sort((a, b) => ease(b) - ease(a));
+      for (const w of got) { if (same(w.d, w.c)) continue; const e = entry(w); if (e) { if (!e.spare) done.push(e); found(e); } }
+    }
+    const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true);
+    let pool = [];
+    const reach = {}, key = c => cs[c].club + "," + cs[c].shot;
+    for (let c = 0; c < cs.length; c++) for (let i = 0; i < COARSE; i++) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
+    const w = cs.map((_, c) => reach[key(c)] > NEAR ? 0 : 0.3), sum = () => w.reduce((a, b) => a + b, 0);
+    if (!sum()) return { n, near: best }; // ไม่มีไม้ไหนพาลูกเข้าใกล้หลุม
+    for (const b of pool) if (w[b.c]) w[b.c] += Math.exp(-Math.min(b.s, 1e4) / (15 * Y));
+    const all = sum();
+    w.forEach((v, c) => { for (let i = Math.round(v / all * MORE); i > 0; i--) pool.push(any(c)); });
+    harvest(pool, EARLY);
+    for (const [keep, m, sd, sp, da, dp] of ZOOM) {
+      pool = top(pool, keep, da, dp);
+      if (!pool.length) break;
+      for (const b of pool.slice()) for (let i = 0; i < m; i++) { const p = Math.min(1, Math.max(low, b.p + bell(sp))); pool.push(ball(b.d + bell(sd), sp <= 0.003 ? snap(p) : p, b.c, sd > 2)); }
+      harvest(pool, EARLY);
+    }
+    harvest(pool, WINDOWS);
+    return { n, near: best };
+  }
+
+  // ฝั่งเธรด: { trick, buf, obj, q } = สนามกับช็อต, { trick, job } = งาน · ส่ง { e } ทุกลายที่เจอ, { done } เมื่อจบ, { } = ยังทำอยู่
+  let C = null, Q = null;
+  function work(m, send) {
+    try {
+      if (m.buf) { const H = PGMap.parse(m.buf); H.rain(m.q.wet); Q = m.q; C = field(H, m.obj ? PGObjects.parse(m.obj) : null, Q); }
+      if (!m.job) return;
+      let t = performance.now();
+      send({ done: hunt(C, Q, m.job, e => send({ e }), () => { if (performance.now() - t > 500) { t = performance.now(); send({}); } }) });
+    } catch (e) { send({ fail: true }); }
+  }
+
+  const THREADS = [[12, 6], [8, 4], [4, 2]];
+  function threads() {
+    const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
+    return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
+  }
+  /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q) เริ่มใหม่ · state = { list, busy, done: 0-1, why, near } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
+  function runner(source, changed, size = threads()) {
+    let pool = [], todo = [], spare = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [];
+    const state = { list: [], busy: false, done: 0, why: "", near: 1 / 0 };
+    function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = false; }
+    function finish() {
+      for (const e of spare.sort((a, b) => b.ease - a.ease)) if (state.list.length < SHOW && !twin(e)) state.list.push(e);
+      close(); state.done = 1; changed();
+    }
+    const twin = e => state.list.some(s => s.shot === e.shot && s.ss === e.ss && Math.abs(((s.deg - e.deg + 540) % 360 + 360) % 360 - 180) < SAME);
+    // รอบถัดไป: สุ่มจุดใหม่เฉพาะงานที่มีลูกเฉียดหลุม
+    function more() {
+      if (++cycle >= CYCLES || shots > LIMIT || performance.now() - t0 > PATIENCE) return false;
+      todo = plan.filter(j => j.near <= CLOSE); total += todo.length;
+      return todo.length > 0;
+    }
+    function next() {
+      for (const p of pool) if (p.ready && !p.job) {
+        p.job = todo.shift() || null; p.quiet = 0;
+        if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, deg }) => ({ shot, ss, deg })) } });
+      }
+      if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
+    }
+    function lose(p) {
+      p.w.terminate(); pool = pool.filter(x => x !== p);
+      if (p.job && !p.job.again) { p.job.again = true; todo.unshift(p.job); } // เธรดตายกลางงาน (มือถือปิดเพื่อประหยัดแรม): ให้ตัวอื่นทำต่อหนึ่งครั้ง
+      if (!pool.length && !state.list.length) state.why = "เปิดเธรดคำนวณไม่ได้";
+      next();
+    }
+    function open(m) {
+      let url = "";
+      try {
+        url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        const p = { w: new Worker(url), ready: false, job: null, quiet: 0 };
+        p.w.onmessage = ({ data }) => {
+          if (!pool.includes(p)) return;
+          p.quiet = 0;
+          if (!p.ready) { p.ready = true; URL.revokeObjectURL(url); p.w.postMessage(m); next(); return; }
+          if (data.fail) return lose(p);
+          if (data.e) {
+            if (twin(data.e)) return;
+            if (data.e.spare) { spare.push(data.e); return; }
+            state.list.push(data.e);
+            if (state.list.length >= SHOW) finish(); else changed();
+          } else if (data.done) {
+            p.job.near = data.done.near; shots += data.done.n; state.near = Math.min(state.near, data.done.near); p.job = null;
+            state.done = Math.min(0.99, ++count / total); next(); if (state.busy) changed();
+          }
+        };
+        p.w.onerror = e => { e.preventDefault(); if (pool.includes(p)) lose(p); };
+        pool.push(p);
+      } catch (e) { if (url) URL.revokeObjectURL(url); }
+    }
+    return {
+      state,
+      start(buf, obj, q) {
+        close();
+        plan = jobs(q); todo = plan.slice(); total = plan.length; spare = []; count = shots = cycle = 0; t0 = performance.now();
+        Object.assign(state, { list: [], busy: true, done: 0, why: "", near: 1 / 0 });
+        for (let i = 0; i < size; i++) open({ trick: 1, buf, obj, q });
+        if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
+        // นับรอบของตัวจับเวลา ไม่ใช่เวลาจริง: พับจอแล้วกลับมาไม่นับว่าเงียบ
+        guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); }, 1000);
+      },
+      stop: close
+    };
+  }
+  return { runner, work, field, stats, shot, score, jobs, hunt, SHOW };
+})();

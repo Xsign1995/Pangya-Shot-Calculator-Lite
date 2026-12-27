@@ -31,7 +31,7 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
   look();
 }
 // แผนที่สมมติ 1 หลุม (ไม่ใช่ข้อมูลเกม): พื้นราบ รัฟ แฟร์เวย์ กรีน น้ำ · ธงอยู่ +z จากแท่นที 152.40y · เกมกลับเครื่องหมาย z จึงหันไป +z แล้ว +x อยู่ขวา · เลย x = -30 ไปทางซ้ายเป็น OB
-// extra = ข้อมูลหลุมเพิ่ม เช่น zones · rev = รุ่นไฟล์ (ก่อน 2 ไม่มีลมพิเศษกับฝน)
+// extra = ข้อมูลหลุมเพิ่ม เช่น zones · rev = รุ่นไฟล์ (ก่อน 2 ไม่มีลมพิเศษกับฝน ก่อน 3 ไม่มีสิ่งปลูกสร้าง) · รุ่น 3 มีกำแพงไม้กว้าง 60y สูง 30y หลังธง 15y
 window.fakeMap = async (extra = {}, rev = 2) => {
   const D = 152.4 * 3.2, H = -3.1 * 3.2 * 1.094, q = 256, V = [], T = [], K = [];
   const quad = (x0, z0, x1, z1, y0, y1, k) => { const n = V.length; V.push([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]); T.push(n, n + 1, n + 2, n, n + 2, n + 3); K.push(k, k); };
@@ -45,8 +45,12 @@ window.fakeMap = async (extra = {}, rev = 2) => {
   const raw = new Blob([new Uint32Array([j.length]), j, new Int32Array(nums), new Uint8Array(K)]);
   const gz = await new Response(raw.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
   window.fakeHole = btoa(String.fromCharCode(...new Uint8Array(gz)));
-  const head = new TextEncoder().encode(JSON.stringify({ format: 1, rev, holes: [{ round: "t", hole: 7, model: "t", courses: ["TEE COURSE"], par: 3, off: 0, len: gz.byteLength }] }));
-  return new File(["PGM1", new Uint32Array([head.length]), head, gz], "x.pgmap");
+  let j2 = JSON.stringify({ mats: [["hardWood", 0.55, 0, 4]], models: [[1, 4, [[0, 2]]]], el: [[0, 0, 0, 0]] }); j2 += " ".repeat((4 - j2.length % 4) % 4);
+  const ints = new Int32Array([-96, 192, 0, -192, 0, 0, 96, 0, 0, 0, 0, 0, 0, 1, 1, -2, 2, 1]), b = new Uint8Array(ints.buffer), planes = new Uint8Array(b.length).map((_, i) => b[(i % ints.length) * 4 + Math.floor(i / ints.length)]);
+  const solid = await new Response(new Blob([new Uint32Array([j2.length]), j2, new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, H - 1, D + 48]), planes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(), n = rev > 2 ? solid.byteLength : 0;
+  window.fakeWall = btoa(String.fromCharCode(...new Uint8Array(solid)));
+  const head = new TextEncoder().encode(JSON.stringify({ format: 1, rev, holes: [{ round: "t", hole: 7, model: "t", courses: ["TEE COURSE"], par: 3, ...(n && { obj: 0, objLen: n }), off: n, len: gz.byteLength }] }));
+  return new File(["PGM1", new Uint32Array([head.length]), head, ...(n ? [solid] : []), gz], "x.pgmap");
 };
 window.runTests = async () => {
   // การดึงพิกเซลจากจอเกมในเธรดของเกมทำให้ FPS ตก (v2.11.5) แผงต้องตัดภาพส่งไปอ่านในเธรดแยกเท่านั้น
@@ -188,6 +192,7 @@ window.runTests = async () => {
   await style(); is("สปินช็อต ยังไม่ตั้ง Spin", btn("style").textContent + " " + t(".x"), "สปินช็อต ตั้ง Spin ในเกมก่อน");
   await spinTo(10); is("สปินช็อต บอกปุ่มที่ต้องกดและผลถ้าสปินไม่ออก", rollText(), /^กด ↓ ค้างตอนตี ต้องติด Pangya · ตก(ก่อน|เลย)ธง [\d.]+y (สปินพาลงหลุม · (เล็งคลาดได้ ±\d\.\d\d°|ช่องแคบมาก เล็งคลาดเกิน \d\.\d{3}° ก็ไม่ลง)|หยุดห่างหลุม [\d.]+y) · ถ้าสปินไม่ออก /); is("สปินช็อต มีแรงตี", force() > 50, true); is("ปุ่มไม่ล้นแถบ (สปินช็อต)", strip(), true);
   await spinTo(0); await until(() => /^ตั้ง/.test(rollText())); is("เคยเห็น Spin แล้ว แนะนำค่าที่ต้องตั้ง", rollText(), /^ตั้ง (Back|Top)spin \d+ ก่อนตี · กด [↓↑] ค้าง/);
+  await style(); await until(() => /รุ่นเก่า/.test(t(".x"))); is("ลายพิเศษอยู่ในปุ่มเดียวกัน · แผนที่รุ่นเก่าบอกให้เลือกใหม่", btn("style").textContent + " " + t(".x"), "ลายพิเศษ แผนที่รุ่นเก่า เลือกไฟล์ใหม่"); is("ไม่จำลายพิเศษไว้ข้ามครั้ง", JSON.parse(localStorage.getItem("pangya-lite")).style < 3, true);
   await style(); is("วนกลับ Dunk ค่าเดิม", btn("style").textContent + force(), "Dunk" + straight); is("จำสไตล์", JSON.parse(localStorage.getItem("pangya-lite")).style, 0); is("มีแผนที่แล้วยังบอกระยะตี", ui(), /^2I\|\d+\.\dy/);
   await set(() => { q("pb-socket.club").setAttribute("label", "SW"); q("pb-bar").setAttribute("max", "80"); }); is("ตีไม่ถึง บอกจุดตก", g(), /^TEE COURSE 7 · ตีเต็มตามที่เล็ง ตกแฟร์เวย์ \d+y เหลือ \d+y$/);
   await set(() => { q("pb-socket.club").setAttribute("label", "9I"); q("pb-bar").setAttribute("max", "125"); }); is("ตกน้ำ เตือน", [g(), box.querySelector(".g").classList.contains("bad")].join(), /ตกน้ำ \d+y เหลือ \d+y,true$/);
@@ -263,6 +268,18 @@ window.runTests = async () => {
   await shot("80.00", "5.00", 60, "PW", 100); await ready(); is("ลมพิเศษ ไม่รู้ตำแหน่งลูก ต้องเตือน", t(".w"), "หลุมนี้มีลมพิเศษ ตัวเลขยังไม่ได้คิดรวม");
   pick(await fakeMap({}, 1)); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); is("ไฟล์แผนที่เก่า บอกให้เลือกใหม่", g(), /^TEE COURSE 7 · แผนที่เก่า เลือกไฟล์ใหม่/);
   pick(await fakeMap()); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready();
+  // ลายพิเศษ: หาเองจนครบ 3 ลายแล้วหยุด เลือกลายด้วยปุ่มเล็กข้างคำอธิบาย ตีแล้วกลับสไตล์เดิม
+  if (btn("rain").classList.contains("on")) btn("rain").click(); pick(await fakeMap({}, 3)); await wait(600); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); const nx = box.querySelector(".nx"), tall0 = box.querySelector(".p").offsetHeight, near0 = performance.now(), dunk0 = force(), all0 = ui() + t(".r") + t(".q");
+  is("ไม่ได้เปิดลายพิเศษ ไม่มีปุ่มเลือกลาย", getComputedStyle(nx).display, "none");
+  for (let i = 0; i < 3; i++) btn("style").click(); await until(() => t(".nx")); window.trickFirst = performance.now() - near0 | 0; is("ลายพิเศษ เจอก่อนแสดงก่อน", rollText(), /(อัด|ตก)\S*ที่ \d+y .*ลงหลุม · ต้องติด Pangya · เล็งคลาดได้ ±0\.\d+° \((ง่าย|ปานกลาง|ยาก|ยากมาก)\)/); is("แถบบนไม่ล้น (ลายพิเศษ)", strip(), true);
+  for (let i = 0; i < 4 && /หาต่อ/.test(rollText()); i++) await until(() => !/หาต่อ/.test(rollText())); window.trickAll = performance.now() - near0 | 0; is("หาครบ 3 ลายแล้วหยุด", t(".nx") + /หาต่อ/.test(rollText()), "1/3 ▸false");
+  const seen3 = []; for (let i = 0; i < 3; i++) { seen3.push(t(".nx") + t(".pw") + t(".d") + rollText()); nx.click(); } window.trickText = seen3; is("กดวนดูครบทุกลาย", [new Set(seen3).size, t(".nx")].join(), "3,1/3 ▸"); is("ปุ่มเลือกลายเล็ก แผงสูงขึ้นไม่เกินสามบรรทัด", [nx.offsetWidth <= 56, nx.offsetHeight <= 36, box.querySelector(".p").offsetHeight - tall0 < 90].join(), "true,true,true");
+  { const was = rollText(), pw0 = t(".pw"), need = t(".w"), c = /ใช้ไม้ (\S+)/.exec(need), max = { "1W": 230, "2W": 210, "3W": 190, "2I": 180, "3I": 170, "4I": 160, "5I": 150, "6I": 140, "7I": 130, "8I": 120, "9I": 110, PW: 100, SW: 80 }, ps = +(/Power Shot (\d)/.exec(need) || [0, 0])[1], sp = /(Back|Top)spin (\d+)/.exec(need), sk = /เลือก (\w+)/.exec(need);
+    await set(() => { if (c) q("pb-socket.club").setAttribute("label", c[1]); q("pb-bar").setAttribute("max", max[c ? c[1] : "2I"] + 25 + ps * 10 + (/W$/.test(c ? c[1] : "") && !/^[PS]/.test(c[1]) ? (JSON.parse(localStorage.getItem("pangya-lite")).pwr - 15) * 2 : 0)); q("pb-gauge").setAttribute("ps", ps); if (sp) q("pb-gauge").setAttribute("spin", (sp[1] === "Back" ? 1 : -1) * sp[2] / 30); if (/Spin 0/.test(need)) q("pb-gauge").setAttribute("spin", 0); if (sk) q(`[data-special="${sk[1].toLowerCase()}"]`).classList.add("chosen"); }, 700);
+    window.trickNeed = need; is("ทำตามที่บอกแล้ว ลายเดิม ไม่ค้นหาใหม่ ไม่เหลือคำสั่ง", [rollText() === was, t(".pw") === pw0, t(".w")].join(), "true,true,");
+    await set(() => { q("pb-gauge").setAttribute("ps", 0); q("pb-gauge").setAttribute("spin", 0); for (const e of document.querySelectorAll("[data-special]")) e.classList.remove("chosen"); }); }
+  await shot("80.00", "5.00", 60, "PW", 100); is("ลูกย้ายที่แล้ว กลับสไตล์เดิม", btn("style").textContent + getComputedStyle(nx).display, "Dunknone");
+  await shot("152.40", "-3.10", 60, "2I", 205); await ready(); is("กลับมาตีปกติ ค่าเดิม", force() === dunk0 || [all0, ui() + t(".r") + t(".q"), window.trickNeed].join("  →  "), true);
   // ปรับขนาดแผง: กว้างขึ้นจริง ไม่ล้นจอ และจำค่าไว้
   const wide = () => box.querySelector(".p").getBoundingClientRect(), w0 = wide().width, zoom = d => box.querySelector(`[data-a="size"][data-d="${d}"]`).click();
   const long = w => { const p = box.querySelector(".p"), s = box.querySelector(".s"), e = [".c1", ".k", ".pw", ".d", ".l", ".st"].map(x => box.querySelector(x)), was = e.map(x => x.textContent); e.forEach((x, i) => { x.textContent = ["2 PS", "1W", "306.0y", "ซ้าย 12.34°", "100%", "ปล่อยไหล"][i]; }); p.style.width = w; s.style.width = "max-content"; const need = s.offsetWidth; s.style.width = ""; const have = s.clientWidth; p.style.width = ""; e.forEach((x, i) => { x.textContent = was[i]; }); return need <= have || need + " > " + have; };
@@ -287,9 +304,10 @@ window.runTests = async () => {
   w.querySelector('[data-a="web"]').click(); await until(() => /ไม่ได้/.test(w.querySelector(".g").textContent)); is("โหลดไม่ได้ บอกให้รู้", w.querySelector(".g").textContent, /โหลดแผนที่จากเว็บไม่ได้/);
   is("ลองใหม่ก่อนแจ้ง", asked.length, 3); asked = []; await fakeMap();
   const D = 152.4 * 3.2, list = JSON.stringify({ tag: "t1", holes: [{ hole: 7, model: "t", courses: ["TEE COURSE"] }], pairs: [[0, 152.4, -3.1, [0, 0, 0], [0, -3.1 * 3.2 * 1.094, D]]] });
-  reply = u => ({ status: 200, response: /index\.json/.test(u) ? list : fakeHole });
+  reply = u => ({ status: 200, response: /index\.json/.test(u) ? list : /obj/.test(u) ? fakeWall : fakeHole });
   w.querySelector('[data-a="web"]').click(); await until(() => /ตกกรีน/.test(w.querySelector(".g").textContent)); is("โหลดจากเว็บ", w.querySelector(".g").textContent, "TEE COURSE 7 · ตกกรีน");
   is("โหลดเฉพาะสารบัญกับหลุมที่เล่น", asked.join(" "), /^https:\/\/xsign1995\.github\.io\/\S+\/maps\/index\.json\?\w+ https:\/\/xsign1995\.github\.io\/\S+\/maps\/holes\/0\.txt\?t1$/);
+  await ready(); for (let i = 0; i < 3; i++) w.querySelector('[data-a="style"]').click(); await until(() => w.querySelector(".nx").textContent); is("ลายพิเศษ โหลดกำแพงของหลุมนี้จากเว็บเมื่อใช้เท่านั้น", asked.slice(2).map(u => u.split("/").pop()).join() + /ลงหลุม/.test(w.querySelector(".q").textContent), "0.obj.txt?t1true"); w.querySelector('[data-a="style"]').click();
   // โหลดไฟล์หลุมพลาด: บอกสาเหตุ มีปุ่มลองใหม่ แล้วกลับมาใช้ได้
   const good = reply; reply = u => /index\.json/.test(u) ? good(u) : { status: 200, response: "MSwyLDM=" };
   w = await open("e"); is("โหลดหลุมพลาด บอกสาเหตุ", w.querySelector(".g").textContent, /^เปิดแผนที่ TEE COURSE 7 ไม่ได้ \(.+\)$/);

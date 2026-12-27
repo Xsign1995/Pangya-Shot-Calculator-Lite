@@ -460,5 +460,5 @@ const PGStyle = (() => {
       close() { clearInterval(guard); cur = null; drop(); for (const p of pool) if (p.worker) p.worker.terminate(); pool = []; }
     };
   }
-  return { find, spins, better, serve, runner, threads };
+  return { find, spins, better, serve, like, runner, threads };
 })();

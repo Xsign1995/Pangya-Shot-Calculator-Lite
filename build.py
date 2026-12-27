@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.14.2"
-UPDATED = "27&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
+VERSION = "2.15.0"
+UPDATED = "28&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -50,7 +50,7 @@ return o.subarray(0, o.length - pad);
 WORKER = """const PGSource = "(" + PGLite + ")()";
 if (typeof document === "undefined") {
 const say = m => postMessage(m), run = PGStyle.serve(say, 40, 0);
-self.onmessage = e => e.data.box ? PGLie.work(e.data, say) : run(e.data);
+self.onmessage = e => e.data.trick ? PGTrick.work(e.data, say) : e.data.box ? PGLie.work(e.data, say) : run(e.data);
 postMessage({});
 return;
 }
@@ -155,7 +155,7 @@ def build():
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
     src = lambda *names: "\n".join((HERE / "src" / n).read_text("utf-8") for n in names) + "\n"
-    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "lie.js") + WORKER + src("reader.js", "course.js", "aim.js", "panel.js")
+    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "objects.js", "trick.js", "lie.js") + WORKER + src("reader.js", "course.js", "aim.js", "panel.js")
     # ข้อมูลฐาน 85 อาจมี /* จึงใส่หลัง slim
     data = pack(digits)
     body = "(function PGLite() {\n" + slim(code).replace("PACKED;", data) + "\n})();"
