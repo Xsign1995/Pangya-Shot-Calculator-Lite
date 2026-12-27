@@ -1,10 +1,10 @@
 /* ลายพิเศษ: หาช็อตที่ลูกอัดกำแพง ภูเขา หรือพื้น แล้วเด้งหรือไหลลงหลุม จากจุดที่ลูกอยู่ตอนนี้ (คำนวณอย่างเดียว)
    แปลงจาก trickshot.py และ cpu_accel._k_shot ของโปรแกรม PC · ตรวจด้วย tools/test_trick.py
-   ยิงลูกจำลองรอบทิศทุกไม้ทุกสกิล แล้วละเอียดเฉพาะจุดที่ผ่านใกล้หลุม · ใช้เฉพาะแรงที่ชี้บนหลอดได้ · ครบ SHOW ลายแล้วหยุด
+   ยิงลูกจำลองรอบทิศทุกไม้ทุกสกิล แล้วละเอียดเฉพาะจุดที่ผ่านใกล้หลุม · ใช้เฉพาะแรงที่ชี้บนหลอดได้ · ครบ SHOW ลายแล้วหยุด · ลองครบทุกแบบแล้วได้ ENOUGH ลายก็พอ ไม่สุ่มหาซ้ำ
    มุมเล็ง + = ขวาของแนวธง (องศา) · spin + = backspin */
 const PGTrick = (() => {
   const Y = 3.2, RAD = Math.PI / 180, R = 0.14698039, G = 34.295295715332, MASS = 0.045926999, DRAG = 8e-5, DT = 0.02, CUP = 3 * R, STEEP = Math.cos(20 * RAD);
-  const SHOW = 3, STICK = { 1: ["1W", "2W", "3W", "2I", "4I", "6I"], 2: ["1W", "2W", "3W"], 3: ["1W", "2W", "3W"] };
+  const SHOW = 5, ENOUGH = 3, STICK = { 1: ["1W", "2W", "3W", "2I", "4I", "6I"], 2: ["1W", "2W", "3W"], 3: ["1W", "2W", "3W"] };
   const NEAR = 80 * Y, CLOSE = Y; // ผ่านใกล้หลุมไม่เกินนี้ = เอาไปละเอียดต่อ / ค้นหาซ้ำเมื่อมีลูกเฉียดหลุมไม่เกินนี้
   const COARSE = 160, MORE = 3200; // รอบแรก: ลูกต่อแบบ แล้วยิงเพิ่มเฉพาะแบบที่ลูกเข้าใกล้หลุม
   // รอบละเอียด: [เก็บกี่จุด, จุดละกี่ลูก, กระจายทิศ (องศา), กระจายแรง, ขนาดช่องที่ถือว่าซ้ำ องศา, แรง]
@@ -129,7 +129,7 @@ const PGTrick = (() => {
 
   // งานย่อยทั้งหมดตามลำดับ: ตีได้เลย → สปินช็อต → ต้องเปิด Power Shot 1 ช่อง (แล้วสปินช็อต) → 2 ช่อง · งานหนึ่ง = ไม้กลุ่มหนึ่งกับสกิลเดียว
   function jobs(q) {
-    const at = PGEngine.CLUBS.map((c, i) => i), pick = names => at.filter(i => names.includes(PGEngine.CLUBS[i].name)), m = Math.floor(q.max || 0), spins = [...new Set([q.spin, ...(q.I.curve ? [] : [0, m, -m].filter(s => Math.abs(s - q.spin) > 0.5))])];
+    const at = PGEngine.CLUBS.map((c, i) => i), pick = names => at.filter(i => names.includes(PGEngine.CLUBS[i].name)), m = Math.floor(q.max || 0), spins = [...new Set([q.spin, ...(q.max === null ? [] : [0, m, -m].filter(s => Math.abs(s - q.spin) > 0.5))])];
     const ps = q.I.ps, wood = at.slice(0, 3), plain = [wood, at.slice(3, 8), at.slice(8)], out = [];
     const add = (part, ss, clubs, shot, level) => { const list = []; for (const club of clubs) for (const spin of spins) if (!ss || Math.round(spin)) list.push({ club, shot, ps: level, spin, ss }); if (list.length) out.push({ part, list }); };
     for (const ss of [false, true]) {
@@ -265,7 +265,7 @@ const PGTrick = (() => {
     const twin = e => state.list.some(s => s.shot === e.shot && s.ss === e.ss && Math.abs(((s.deg - e.deg + 540) % 360 + 360) % 360 - 180) < SAME);
     // รอบถัดไป: สุ่มจุดใหม่เฉพาะงานที่มีลูกเฉียดหลุม
     function more() {
-      if (++cycle >= CYCLES || shots > LIMIT || performance.now() - t0 > PATIENCE) return false;
+      if (state.list.length >= ENOUGH || ++cycle >= CYCLES || shots > LIMIT || performance.now() - t0 > PATIENCE) return false;
       todo = plan.filter(j => j.near <= CLOSE); total += todo.length;
       return todo.length > 0;
     }
