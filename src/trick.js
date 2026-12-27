@@ -217,6 +217,18 @@ const PGTrick = (() => {
       const got = list.map(([k, rows]) => { tested.add(k); return widen(rows.reduce((a, b) => b.s < a.s ? b : a)); }).filter(b => b.r).map(gap).filter(w => w && w.width >= WIDTH).sort((a, b) => ease(b) - ease(a));
       for (const w of got) { if (same(w.d, w.c)) continue; const e = entry(w); if (e) { if (!e.spare) done.push(e); found(e); } }
     }
+    // ตรวจลายเดิมซ้ำด้วยค่าที่เปลี่ยนไป: ไม้ สกิล และ Spin เดิม ปรับแค่แรงกับทิศ · ไม่ลงแล้ว = null
+    if (job.again) {
+      const was = job.again, ok = w => w && w.width >= WIDTH ? w : null;
+      let w = ok(gap({ d: was.deg, p: was.pct, c: 0 }));
+      if (!w) {
+        let pool = [{ d: was.deg, p: was.pct, c: 0 }];
+        for (const [m, sd, sp] of [[500, 0.8, 0.01], [20, 0.12, 0.002], [20, 0.03, 0.001]]) pool = top(pool.flatMap(b => Array.from({ length: m }, () => ball(b.d + bell(sd), snap(Math.min(1, Math.max(low, b.p + bell(sp)))), 0))), 16, 0.05, 0.002);
+        for (const b of pool) if (!w && b.s === 0) w = ok(gap(widen(b)));
+      }
+      const e = w && entry(w);
+      return { n, near: best, e: e ? { ...e, id: was.id, spare: false } : null };
+    }
     const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true);
     let pool = [];
     const reach = {}, key = c => cs[c].club + "," + cs[c].shot;
@@ -237,11 +249,12 @@ const PGTrick = (() => {
     return { n, near: best };
   }
 
-  // ฝั่งเธรด: { trick, buf, obj, q } = สนามกับช็อต, { trick, job } = งาน · ส่ง { e } ทุกลายที่เจอ, { done } เมื่อจบ, { } = ยังทำอยู่
+  // ฝั่งเธรด: { trick, buf, obj, q } = สนามกับช็อต, { trick, job } = งาน, { trick, again } = ลายเดิมที่ต้องตรวจซ้ำ · ส่ง { e } ทุกลายที่เจอ, { done } เมื่อจบ, { } = ยังทำอยู่
   let C = null, Q = null;
   function work(m, send) {
     try {
       if (m.buf) { const H = PGMap.parse(m.buf); H.rain(m.q.wet); Q = m.q; C = field(H, m.obj ? PGObjects.parse(m.obj) : null, Q); }
+      if (m.again) { send({ again: m.again.map((e, i) => hunt(C, Q, { list: [{ club: e.club, shot: e.shot, ps: e.ps, spin: e.spin, ss: e.ss }], seed: 31 * (i + 1), seen: [], again: e }, () => { }, () => { }).e) }); return; }
       if (!m.job) return;
       let t = performance.now();
       send({ done: hunt(C, Q, m.job, e => send({ e }), () => { if (performance.now() - t > 500) { t = performance.now(); send({}); } }) });
@@ -253,13 +266,14 @@ const PGTrick = (() => {
     const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
     return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
   }
-  /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q) เริ่มใหม่ · state = { list, busy, done: 0-1, why, near } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
+  /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q, old) เริ่มใหม่ · old = { list, full: เคยค้นหาจบแล้ว, check: ค่าเปลี่ยน ต้องตรวจลายเดิมซ้ำ } เก็บลายเดิมและลำดับเดิมไว้
+     state = { list, busy, check: กำลังตรวจซ้ำ, done: 0-1, why, near } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
   function runner(source, changed, size = threads()) {
-    let pool = [], todo = [], spare = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [];
-    const state = { list: [], busy: false, done: 0, why: "", near: 1 / 0 };
-    function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = false; }
+    let pool = [], todo = [], spare = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null;
+    const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0 };
+    function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
     function finish() {
-      for (const e of spare.sort((a, b) => b.ease - a.ease)) if (state.list.length < SHOW && !twin(e)) state.list.push(e);
+      for (const e of spare.sort((a, b) => b.ease - a.ease)) if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids });
       close(); state.done = 1; changed();
     }
     const twin = e => state.list.some(s => s.shot === e.shot && s.ss === e.ss && Math.abs(((s.deg - e.deg + 540) % 360 + 360) % 360 - 180) < SAME);
@@ -272,13 +286,14 @@ const PGTrick = (() => {
     function next() {
       for (const p of pool) if (p.ready && !p.job) {
         p.job = todo.shift() || null; p.quiet = 0;
-        if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, deg }) => ({ shot, ss, deg })) } });
+        if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
+        else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, deg }) => ({ shot, ss, deg })) } });
       }
       if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
     }
     function lose(p) {
       p.w.terminate(); pool = pool.filter(x => x !== p);
-      if (p.job && !p.job.again) { p.job.again = true; todo.unshift(p.job); } // เธรดตายกลางงาน (มือถือปิดเพื่อประหยัดแรม): ให้ตัวอื่นทำต่อหนึ่งครั้ง
+      if (p.job && !p.job.tried) { p.job.tried = true; todo.unshift(p.job); } // เธรดตายกลางงาน (มือถือปิดเพื่อประหยัดแรม): ให้ตัวอื่นทำต่อหนึ่งครั้ง
       if (!pool.length && !state.list.length) state.why = "เปิดเธรดคำนวณไม่ได้";
       next();
     }
@@ -292,11 +307,17 @@ const PGTrick = (() => {
           p.quiet = 0;
           if (!p.ready) { p.ready = true; URL.revokeObjectURL(url); p.w.postMessage(m); next(); return; }
           if (data.fail) return lose(p);
-          if (data.e) {
-            if (twin(data.e)) return;
+          if (data.again) { // ลายที่ยังลงอยู่ในที่เดิม ปรับตัวเลขแล้ว
+            const old = p.job.old;
+            state.list = state.list.map(e => { const i = old.findIndex(o => o.id === e.id); return i < 0 ? e : data.again[i]; }).filter(Boolean); state.check = false; p.job = null;
+            if (!state.list.length && !todo.length && pool.length < 2) return fresh(); // ไม่เหลือเลย ค้นหาใหม่ทั้งหมด
+            if (state.list.length >= SHOW) return finish();
+            next(); if (state.busy) changed();
+          } else if (data.e) {
+            if (twin(data.e) || state.list.length >= SHOW) return;
             if (data.e.spare) { spare.push(data.e); return; }
-            state.list.push(data.e);
-            if (state.list.length >= SHOW) finish(); else changed();
+            state.list.push({ ...data.e, id: ++ids });
+            if (state.list.length >= SHOW && !state.check) finish(); else changed();
           } else if (data.done) {
             p.job.near = data.done.near; shots += data.done.n; state.near = Math.min(state.near, data.done.near); p.job = null;
             state.done = Math.min(0.99, ++count / total); next(); if (state.busy) changed();
@@ -308,11 +329,14 @@ const PGTrick = (() => {
     }
     return {
       state,
-      start(buf, obj, q) {
+      start(buf, obj, q, old) {
         close();
-        plan = jobs(q); todo = plan.slice(); total = plan.length; spare = []; count = shots = cycle = 0; t0 = performance.now();
-        Object.assign(state, { list: [], busy: true, done: 0, why: "", near: 1 / 0 });
-        for (let i = 0; i < size; i++) open({ trick: 1, buf, obj, q });
+        fresh = () => this.start(buf, obj, q);
+        const kept = old ? old.list.filter(e => q.max === null || Math.abs(e.spin) <= Math.max(q.max, Math.abs(q.spin)) + 0.5) : [], full = kept.length > 0 && old.full;
+        if (full && !old.check) { Object.assign(state, { list: kept, busy: false, done: 1, why: "" }); return; }
+        plan = jobs(q); todo = full ? [] : plan.slice(); if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length; spare = []; count = shots = cycle = 0; t0 = performance.now();
+        Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0 });
+        for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
         if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
         // นับรอบของตัวจับเวลา ไม่ใช่เวลาจริง: พับจอแล้วกลับมาไม่นับว่าเงียบ
         guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); }, 1000);

@@ -10,7 +10,7 @@
   // style: 0 = Dunk ตกที่ธง, 1 = ปล่อยไหล, 2 = สปินช็อต · ก่อน 2.11 มีแค่ปุ่มเผื่อกลิ้ง (auto)
   // 3 = ลายพิเศษ: ใช้กับลูกนี้ลูกเดียว ตีแล้วกลับไปสไตล์ที่ใช้อยู่ (usual) จึงไม่จำไว้ข้ามครั้ง
   let style = cfg.style < TRICK && STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0, usual = style;
-  let G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
+  let onTurn = false, G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
@@ -39,11 +39,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
 
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
   const F = [
-    ["smax", "Spin ของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve ของตัวละคร", 1, 0, 30, () => !putt()],
+    ["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => !putt()],
     ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
     ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
     ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
-    ["spin", "Spin (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
+    ["spin", "Spin ช็อตนี้ (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve ช็อตนี้ (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
   ];
   const putt = () => !!G && G.club === "PT";
   $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label><button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`).join("");
@@ -227,7 +227,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
   // ลายพิเศษ: คิดในเธรดแยกของตัวเอง ครบแล้วหรือออกจากโหมดก็ปิดเธรด · คืน { R, Z } หรือ { wait, note }
   const tricks = PGTrick.runner(PGSource, () => draw());
-  let trickOf = null, trickAt = 0, away = 0, pick = 0, solid = null; // ช็อตที่ค้นหาอยู่ / เข้าโหมดเมื่อไร / หมดตาเมื่อไร / ลายที่ดูอยู่ / สิ่งปลูกสร้างของหลุมนี้
+  let trickOf = null, trickAt = 0, away = 0, pick = 0, solid = null; // ช็อตที่ค้นหาอยู่ / เข้าโหมดเมื่อไร / หมดตาเมื่อไร / id ของลายที่ดูอยู่ (0 = ลายแรก) / สิ่งปลูกสร้างของหลุมนี้
   // โบนัสระยะ [ไม่เปิด, เปิด] Power Shot: การ์ดบางใบบวกเฉพาะตอนเปิด จำส่วนต่างไว้จากที่เคยเห็น
   let plainEx = null;
   function bonus(I) {
@@ -236,7 +236,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (plainEx !== null && I.ps < 3) { const d = Math.round((I.ex.ring - plainEx) * 10) / 10; if (d >= 0 && d < 40 && d !== (cfg.psx || 0)) { cfg.psx = d; save(); } }
     return I.ps ? [I.ex.ring, I.ex.ring] : [I.ex.ring, I.ex.ring + (cfg.psx || 0)];
   }
-  function leaveTrick() { tricks.stop(); trickOf = solid = null; pick = away = 0; if (style === TRICK) style = usual; }
+  // เลิกดูลาย: จำผลไว้กับตำแหน่งลูก กลับมาจากจุดเดิมได้ลายเดิม ลำดับเดิม
+  let trickWas = null, odd = 0;
+  const saved = check => ({ list: tricks.state.list, full: !tricks.state.busy && tricks.state.done === 1, check });
+  function leaveTrick() { if (trickOf && tricks.state.list.length) trickWas = { q: trickOf, old: saved(false) }; tricks.stop(); trickOf = solid = null; away = 0; if (style === TRICK) style = usual; }
   function tricky(I) {
     const C = course && course.state;
     if (!course) return { wait: "ลายพิเศษต้องมีแผนที่" };
@@ -251,13 +254,21 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
     if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" }; // กดวนผ่านไปสไตล์อื่น ไม่ต้องเริ่มค้นหา
     const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: spinRoom(I.curve), ring };
-    // เปลี่ยนไม้ สกิล Spin หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลม ความเอียง หรือโบนัสระยะเปลี่ยน = ค้นหาใหม่
-    const same = p => ({ ...p, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, ground: p.I.ground, distance: 0 } });
-    if (!trickOf || trickOf.max !== q.max || !PGStyle.like(same(trickOf), same(q), 0.3) || Math.abs(trickOf.ring[I.ps ? 1 : 0] - ring[I.ps ? 1 : 0]) > 0.05) { trickOf = q; pick = 0; tricks.start(C.hole.buf, solid.buf, q); }
-    const { list, busy, done, why } = tricks.state, e = list[pick = Math.min(pick, Math.max(0, list.length - 1))], more = busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+    // เปลี่ยนไม้ สกิล Spin หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลูกอยู่ที่เดิมแต่ค่าอื่นเปลี่ยน (อ่าน % พื้นได้ทีหลัง, วัดหลอดแรงใหม่) = ตรวจลายเดิมซ้ำ ไม่ทิ้ง
+    const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps ? 1 : 0;
+    const sat = p => Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 0.3, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
+    const equal = p => p.max === q.max && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old); };
+    if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
+    else if (!sat(trickOf)) { pick = 0; go(); }
+    else if (equal(trickOf)) odd = 0;
+    else if (++odd > 2) { // ค่าเปลี่ยนจริง ไม่ใช่อ่านพลาดรอบเดียว · กลับไปเป็นค่าก่อนหน้า = ได้ลายชุดนั้นคืนทันที
+      const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickOf, old: saved(false) }, back = trickWas && sat(trickWas.q) && equal(trickWas.q) ? trickWas.old : saved(true);
+      go(back); if (now) trickWas = now;
+    }
+    const { list, busy, check, done, why } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
     if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%` } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : "ลองทุกไม้ ทุกสกิล สปินช็อต และ Power Shot 1-2 ช่องแล้ว" };
     const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
-    return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, n: list.length, more } };
+    return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more } };
   }
   const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
   // สิ่งที่ต้องเปลี่ยนในเกมก่อนตีลายนี้
@@ -475,10 +486,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
     }
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
-    for (const [k, , , , , when] of F) view.f[k] = !when(G) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "smax" || k === "cmax" ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
+    for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && k !== "smax" && k !== "cmax" || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "smax" || k === "cmax" ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-    [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${pick + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
+    [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
     [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.web = canLoad && !(course && course.full); view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.wet = wet;
     const s = JSON.stringify(view);
     if (s === drawn) return;
@@ -516,6 +527,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   function tick() {
     const now = performance.now();
     G = PGReader.read();
+    // ธงพ้นกล้อง (เปลี่ยนมุมมอง หรือหันไปทางอื่น) เกมซ่อนหมุดธง แต่ยังเป็นตาเรา: ใช้ค่าของช็อตเดิมต่อ
+    if (!G.turn && G.mine && onTurn && G.dist === lastDist) G.turn = true;
+    onTurn = G.turn;
     if (G.turn && G.dist !== null && G.dist !== lastDist) { // ช็อตใหม่: พื้นกับ Break ของลูกเดิมใช้ต่อไม่ได้
       man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
       if (style === TRICK) leaveTrick();
@@ -583,7 +597,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
     else if (b.dataset.a === "style") { if (style === TRICK) { leaveTrick(); style = 0; } else if (++style === TRICK) { trickAt = performance.now(); if (cfg.smax === undefined) open(true); } save(); draw(); }
-    else if (b.dataset.a === "next") { pick = (pick + 1) % Math.max(1, tricks.state.list.length); draw(); }
+    else if (b.dataset.a === "next") { const l = tricks.state.list, i = Math.max(0, l.findIndex(e => e.id === pick)); if (l.length) pick = l[(i + 1) % l.length].id; draw(); }
     else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); } // % ที่อ่านไว้ขัดกับที่ผู้เล่นบอก = ใช้ค่าจากแผนที่ · เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
     else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }

@@ -20,7 +20,7 @@ const PGAim = (() => {
   // มุมสูง: หา a = กล้องมองจุดที่ไกลจากลูกกี่หลา, h = สูงกี่หลาเหนือธง, s = เลื่อนข้างกี่หลา (ปุ่มดูกรีน)
   // zm = { z: พื้นตรงกากบาทสูงกว่าธงกี่หลา, sd: คลาดได้เท่าไร } หรือ null = ไม่ใช้ความสูงของกากบาท
   function high(v, off, dz, zm) {
-    const f = FOC * v.h, cx = v.x + v.w / 2, cy = v.y + v.h / 2, o = off * RAD, l = v.line, pts = [[v.pinX, v.pinY, v.dist * Math.cos(o), v.dist * Math.sin(o), 0, 0, v.dist * 1e-4]], zd = 0.01 + 0.001 * Math.abs(dz);
+    const f = FOC * v.h, cx = v.x + v.w / 2, cy = v.y + v.h / 2, o = off * RAD, l = v.line, pts = v.pinX === v.pinX ? [[v.pinX, v.pinY, v.dist * Math.cos(o), v.dist * Math.sin(o), 0, 0, v.dist * 1e-4]] : [], zd = 0.01 + 0.001 * Math.abs(dz);
     if (v.mark) pts.push([v.mark.x, v.mark.y, v.mark.r, 0, zm ? zm.z : 0, zm ? zm.sd : 300, 0]);
     if (l && l.x1 > v.x - 63 && l.x1 < v.x + v.w + 63 && l.y1 > v.y - 63 && l.y1 < v.y + v.h + 63) pts.push([l.x1, l.y1, 0, 0, -dz, zd, 0]); // ปลายเส้น = ลูก ถ้าไม่ถูกตัดที่ขอบจอ
     const len = l ? Math.hypot(l.x2 - l.x1, l.y2 - l.y1) : 0, n = len > 20 ? [(l.y2 - l.y1) / len, (l.x2 - l.x1) / len] : null, c = n && -(n[0] * (l.x1 - cx) + n[1] * (cy - l.y1)) / f; // เส้นเล็งบนจอ: n0·x + n1·y + c = 0
@@ -147,6 +147,15 @@ const PGAim = (() => {
       const put = (A, w, z = 0) => { const d = TILT * A + N2 * c.h - z; return { x: mid + f * N * (w - c.s) / d, y: cy - f * (A + TILT * z) / d, d }; }; // z = สูงกว่าธงกี่หลา
       const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
       if (!(p.d > 0) || sd > 0.012 * v.h + 0.1 * Math.abs(p.x - axis)) return arrow(); // ยังไม่แน่พอ บอกแค่ทิศ ดีกว่าชี้ผิดที่
+      // ลายพิเศษหันออกข้างมาก: จุดที่ไกลเท่าธงอาจอยู่นอกแผนที่ จิ้มไม่ได้ · ใช้พื้นไกลสุดบนแนวเดียวกันที่อยู่ในจอ (ไกล = เล็งละเอียดกว่า) ห่าง OB และน้ำ
+      // และพื้นด้านข้างสูงต่ำไม่เท่าธง จึงใช้ความสูงจริงของพื้นตรงนั้น
+      const flat = ground ? ground(v.dist, -deg) : 0;
+      if (flat === null || Math.abs(deg) > 10 && ground) {
+        const spots = reach(world, deg, Math.max(v.dist, v.tap ? v.tap[0] + 12 : 0), mem), seen = spots.map(([r, z]) => [r, put(r * Math.cos(T) - c.a, r * Math.sin(T), z - dz)]).filter(([, k]) => k.d > 0 && k.y >= top && k.y <= end && Math.abs(k.x - mid) <= edge);
+        const k = v.tap && seen.find(([r]) => r > v.tap[0] + 2 && r < v.tap[1] - 2) || seen.find(([r]) => r <= v.dist) || seen[0]; // จิ้มตรงระยะที่เกมให้ไม้เดิมก่อน ถ้ามี
+        if (k) return out(k[1].x, k[1].y);
+        if (Math.abs(left) > 1) return { kind: "arrow", x: mid + dir * edge, y: my, u, ok: false, dir }; // จุดที่จิ้มได้ยังไม่อยู่ในจอ: หันตามลูกศรก่อน
+      }
       // จิ้มพื้น เกมหันไปที่จุดนั้นและเปลี่ยนไม้ตามระยะด้วย ทิศที่ต้องเล็งจึงย้าย: วางวงบนทิศเดิมตรงระยะที่จิ้มแล้วได้ไม้เดิม ถ้าจุดนั้นอยู่ในจอ
       const r = v.tap ? Math.max(v.tap[0] + 3, Math.min(v.tap[1] - 3, v.dist)) : v.dist;
       const was = mem.tap; mem.tap = false;
@@ -162,6 +171,18 @@ const PGAim = (() => {
     const cam = low(v, dz, off, mem, world, ground), at = a => project(v, cam, v.dist * Math.cos(a), v.dist * Math.sin(a), dz), p = at(o), t = at(L), dx = v.pinX - mid;
     if (p.d > 0 && Math.abs(dx) >= (mem.still || !mem.k ? 20 : 100) && Math.abs(dx) < v.w / 2 - 49) { const k = dx / p.x; if (k > 0.5 && k < 2) mem.k = k; } // ป้ายธงบนจอแก้ส่วนที่สูตรไม่รู้ เช่น ตัวละครตัวใหญ่
     return t.d > 0.5 ? out(mid + t.x * (mem.k || 1), t.y) : { kind: "arrow", x: mid + dir * edge, y: v.y + v.h / 2, u, ok, dir };
+  }
+  // [[ไกลกี่หลา, สูงกว่าลูกกี่หลา]] ของพื้นที่จิ้มได้บนแนว deg ไกลสุดก่อน ไม่เกิน dist · ห่างขอบ OB น้ำ และขอบแผนที่หนึ่งก้าว ถ้าไม่มีเลยใช้พื้นอะไรก็ได้
+  function reach(world, deg, dist, mem) {
+    const key = [deg, dist, world.phi, ...world.ball].join();
+    if (mem.far && mem.far.key === key) return mem.far.list;
+    const a = (world.phi + deg) * RAD, G = [], step = 4;
+    for (let r = dist + step; r > 0.1 * dist; r -= step) {
+      const x = world.ball[0] + Math.cos(a) * r * U, z = world.ball[2] - Math.sin(a) * r * U, g = world.hole.under(x, z, 1 / 0);
+      G.push([r, g && (g.y - world.ball[1]) / U, !!g && world.hole.safe(x, z) !== null]);
+    }
+    const inner = k => G.filter((g, i) => i && G.slice(i - 1, i + 2).every(n => k ? n[k] : n[1] !== null)), pick = [inner(2), inner(0), G.filter((g, i) => i && g[1] !== null)], list = pick.find(l => l.length) || [];
+    mem.far = { key, list }; return list;
   }
   function mount(id) {
     const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });

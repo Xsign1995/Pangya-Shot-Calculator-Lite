@@ -41,6 +41,7 @@ const PGReader = (() => {
     const deg = arrow ? pick(arrow.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null;
     return {
       game: !!hud,
+      mine: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying"), // เกมยังให้เราตีอยู่ แม้ธงพ้นกล้องจนเกมซ่อนหมุด (ตัวเลขระยะเดิมค้างอยู่ในหน้า)
       turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
       dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
       course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
@@ -55,15 +56,15 @@ const PGReader = (() => {
       shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
     };
   }
-  // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม (พิกัดของหน้าต่าง): กรอบจอเกม ปลายหมุดธง กากบาทกับเส้นเล็งของมุมสูง และป้ายสีเขียวบนแนวเล็ง · ไม่เห็นธง = null
+  // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม (พิกัดของหน้าต่าง): กรอบจอเกม ปลายหมุดธง กากบาทกับเส้นเล็งของมุมสูง และป้ายสีเขียวบนแนวเล็ง · ธงพ้นกล้อง = pinX, pinY เป็น NaN
   function sight() {
     const on = e => !!e && !e.hidden && e.style.display !== "none", num = (e, a) => { const t = e.getAttribute(a); return t ? +t : NaN; };
     const now = performance.now(), pin = q(".pin-mark"), a = q(".wind .arrow"), club = q("pb-socket.club");
-    if (now - frame.at >= FRESH || !(on(pin) && pin.getAttribute("transform"))) { const c = field(), l = q(".pin-distance"); frame = { at: now, f: c && c.getBoundingClientRect(), b: l && l.getBoundingClientRect() }; }
+    if (now - frame.at >= FRESH || on(pin) && !pin.getAttribute("transform")) { const c = field(), l = q(".pin-distance"); frame = { at: now, f: c && c.getBoundingClientRect(), b: l && l.getBoundingClientRect() }; }
     const { f, b } = frame;
-    if (!f || !(f.width > 0) || !b || !(b.width > 0)) return null;
+    if (!f || !(f.width > 0)) return null;
     const spot = e => { const m = on(e) && /^translate\((-?[\d.]+(?:e[-+]?\d+)?)[ ,]+(-?[\d.]+(?:e[-+]?\d+)?)\)$/.exec(e.getAttribute("transform") || ""); return m ? { x: f.left + +m[1], y: f.top + +m[2] } : null; };
-    const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 };
+    const yards = s => pick(text(s), /(\d+(?:\.\d+)?)\s*y/), tip = spot(pin) || (b && b.width > 0 ? { x: b.left + b.width / 2, y: b.top + b.height / 2 - 12 } : { x: NaN, y: NaN });
     const x = spot(q(".x-mark")), r = x && yards(".x-label"), l = q(".aim-line"), line = on(l) ? { x1: f.left + num(l, "x1"), y1: f.top + num(l, "y1"), x2: f.left + num(l, "x2"), y2: f.top + num(l, "y2") } : null;
     const g = q(".landing-mark:not(.air-note)"), gy = on(g) ? parseFloat(g.style.top) : NaN, gr = gy === gy ? yards(".landing-mark:not(.air-note) .landing-label") : null;
     const dist = pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), aerial = !!x || !!line || Math.abs(tip.y - f.top - 0.03 * f.height - 38) > 3; // มุมปกติเกมตรึงป้ายธงไว้บนจอที่ความสูงนี้
