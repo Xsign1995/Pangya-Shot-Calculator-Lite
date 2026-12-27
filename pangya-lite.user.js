@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.15.2
+// @version      2.16.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.15.2";
+const PGVersion = "2.16.0";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -1625,12 +1625,14 @@ return { parse };
 const PGTrick = (() => {
 const Y = 3.2, RAD = Math.PI / 180, R = 0.14698039, G = 34.295295715332, MASS = 0.045926999, DRAG = 8e-5, DT = 0.02, CUP = 3 * R, STEEP = Math.cos(20 * RAD);
 const SHOW = 5, ENOUGH = 3, STICK = { 1: ["1W", "2W", "3W", "2I", "4I", "6I"], 2: ["1W", "2W", "3W"], 3: ["1W", "2W", "3W"] };
-const NEAR = 80 * Y, CLOSE = Y;
+const NEAR = 80 * Y, CLOSE = Y, NEARLY = 5 * Y;
 const COARSE = 160, MORE = 3200;
 const ZOOM = [[220, 12, 2.5, 0.05, 3, 0.06], [130, 8, 0.9, 0.02, 1, 0.02], [70, 12, 0.3, 0.008, 0.5, 0.01], [40, 20, 0.1, 0.0025, 0.2, 0.004], [26, 24, 0.03, 0.001, 0.15, 0.003]];
 const WIDEN = 2, WIDEN_N = 40, WINDOWS = 10, EARLY = 3, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
 const WIDTH = 0.02, HARD = 0.04;
 const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
+const AROUND = 3, AROUND_N = 100;
+const HOPE = 3, FULL = 30;
 const CYCLES = 3, LIMIT = 400000, PATIENCE = 75000, QUIET = 12;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
@@ -1735,31 +1737,40 @@ const { ball, pin } = q, I = q.I, sky = H.sky(), b = Math.atan2(ball[0] - pin[0]
 return { H, O, S: O && O.state(), ball, cup: pin, b, dist, sky, floor: sky.bottom - 50, wind: [c * w.wx - s * w.wz, 0, s * w.wx + c * w.wz], gust: H.gust(I.wind) };
 }
 const name = c => PGEngine.CLUBS[c.club].name;
-const stats = (C, q, c) => ({ ...PGEngine.stats({ ...q.I, club: c.club, shot: c.shot, ps: c.ps, spin: c.spin, distance: C.dist, ex: { ...q.I.ex, ring: q.ring[c.ps ? 1 : 0] } }), ss: c.ss });
+const stats = (C, q, c) => ({ ...PGEngine.stats({ ...q.I, club: c.club, shot: c.shot, ps: c.ps, spin: c.spin, curve: c.curve, distance: C.dist, ex: { ...q.I.ex, ring: q.ring[c.ps ? 1 : 0] } }), ss: c.ss });
+const turn = (a, b) => Math.abs(((a - b + 540) % 360 + 360) % 360 - 180), alike = (a, b, da, db) => a.shot === b.shot && a.ss === b.ss && Math.sign(a.curve) === Math.sign(b.curve) && turn(da, db) < SAME;
+const pickOf = ({ club, shot, ps, spin, curve, ss, item }) => ({ club, shot, ps, spin, curve, ss, item });
 function jobs(q) {
-const at = PGEngine.CLUBS.map((c, i) => i), pick = names => at.filter(i => names.includes(PGEngine.CLUBS[i].name)), m = Math.floor(q.max || 0), spins = [...new Set([q.spin, ...(q.max === null ? [] : [0, m, -m].filter(s => Math.abs(s - q.spin) > 0.5))])];
+const at = PGEngine.CLUBS.map((c, i) => i), pick = names => at.filter(i => names.includes(PGEngine.CLUBS[i].name)), m = Math.floor(q.max || 0), b = Math.floor(q.bmax || 0), spots = [[q.spin, Math.round(q.I.curve) || 0]], bends = [];
+for (const [s, c] of [[0, 0], [m, 0], [-m, 0], [0, b], [0, -b]]) if ([...spots, ...bends].every(([x, y]) => Math.abs(s - x) > 0.5 || Math.abs(c - y) > 0.5)) (c ? bends : spots).push([s, c]);
 const ps = q.I.ps, wood = at.slice(0, 3), plain = [wood, at.slice(3, 8), at.slice(8)], out = [];
-const add = (part, ss, clubs, shot, level) => { const list = []; for (const club of clubs) for (const spin of spins) if (!ss || Math.round(spin)) list.push({ club, shot, ps: level, spin, ss }); if (list.length) out.push({ part, list }); };
-for (const ss of [false, true]) {
-for (const g of plain) add(ss ? 1 : 0, ss, g, 0, ps);
+const add = (part, ss, clubs, shot, level, at = part % 3 === 2 ? bends : spots, item = false) => { const list = []; for (const club of clubs) for (const [spin, curve] of at) if (!ss || Math.round(spin)) list.push({ club, shot, ps: level, spin, curve, ss, item }); if (list.length) out.push({ part, list }); };
+for (const [kind, ss] of [[0, false], [1, true], [2, false]]) {
+for (const g of plain) add(kind, ss, g, 0, ps);
 for (const level of ps > 1 ? [ps] : [1, 2]) {
-const part = (level === ps ? 0 : 2 * level) + (ss ? 1 : 0);
+const part = (level === ps ? 0 : 3 * level) + kind;
 if (level !== ps) add(part, ss, wood, 0, level);
 for (const k of [1, 2, 3]) add(part, ss, pick(STICK[k]), k, level);
 }
 }
+if (q.mast && m < FULL) for (const ss of [true, false]) {
+const at = [[FULL, 0], [-FULL, 0]], level = ps || 1;
+for (const g of plain) add(9, ss, g, 0, ps, at, true);
+if (level !== ps) add(9, ss, wood, 0, level, at, true);
+for (const k of [1, 2, 3]) add(9, ss, pick(STICK[k]), k, level, at, true);
+}
 return out.sort((a, b) => a.part - b.part);
 }
 function hunt(C, q, job, found, beat) {
-let n = 0, best = 1 / 0, seed = job.seed >>> 0 || 1;
+let n = 0, best = 1 / 0, thin = 0, seed = job.seed >>> 0 || 1;
 const rnd = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const bell = sd => sd * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
-const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], tested = new Set();
+const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], tested = new Set();
 const value = k => (k - q.cal.x0) / q.cal.px, step = p => Math.round(q.cal.x0 + q.cal.px * p), fit = v => v >= low && v <= 1;
 const snap = p => q.cal ? Math.min(1, Math.max(low, value(step(p)))) : p, powers = p => (q.cal ? [-1, 0, 1].map(d => Math.min(1, value(step(p) + d))) : [-0.002, 0, 0.002].map(d => p + d)).filter((v, i, all) => fit(v) && all.indexOf(v) === i);
 const fire = (d, p, c, quick, trace) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace); };
 const ball = (d, p, c, quick) => { const r = fire(d, p, c, quick), s = score(r); if (s < best) best = s; return { d, p, c, s, wall: r.solid > 0 || r.mat >= 0 }; };
-const same = (d, c) => done.some(e => e.shot === cs[c].shot && e.ss === cs[c].ss && Math.abs(((d - e.deg + 540) % 360 + 360) % 360 - 180) < SAME);
+const same = (d, c, list = done) => list.some(e => alike(e, cs[c], e.deg, d));
 function top(pool, n, da, dp) {
 const all = pool.filter(b => b.s <= NEAR).sort((a, b) => a.s - b.s), used = new Set(), out = [];
 const take = (rows, most) => { let k = 0; for (const b of rows) { if (k >= most) return; const cell = b.c + "," + Math.floor(b.d / da) + "," + Math.floor(b.p / dp); if (!used.has(cell)) { used.add(cell); out.push(b); k++; } } };
@@ -1785,7 +1796,7 @@ for (const p of powers(b.p)) { const m = run(b.d - SCAN, b.d + SCAN, SCAN_STEP, 
 const m = w && run(w.m[1] - SCAN_STEP, w.m[2] + SCAN_STEP, FINE, w.p);
 return m ? { width: m[0] * FINE, d: (m[1] + m[2]) / 2, p: w.p, c: b.c } : null;
 }
-const ease = w => { const c = cs[w.c]; return Math.min(w.width, 0.25) - (c.ss ? 0.02 : 0) - 0.03 * Math.max(0, c.ps - q.I.ps) - (Math.abs(c.spin - q.spin) > 0.5 ? 0.02 : 0) - (c.club !== q.I.club ? 0.01 : 0); };
+const ease = w => { const c = cs[w.c]; return Math.min(w.width, 0.25) - (c.ss ? 0.02 : 0) - 0.03 * Math.max(0, c.ps - q.I.ps) - (Math.abs(c.spin - q.spin) > 0.5 || Math.abs(c.curve - q.I.curve) > 0.5 ? 0.02 : 0) - (c.item ? 0.1 : 0) - (c.club !== q.I.club ? 0.01 : 0); };
 function entry(w) {
 const c = cs[w.c], T = [];
 for (const k of [-0.3, 0.3]) if (score(fire(w.d + k * w.width, w.p, w.c))) return null;
@@ -1807,15 +1818,16 @@ const g = shot(C, { ...P[w.c], ss: false }, -w.d * RAD, w.p);
 if (g.end === "hole" && g.steps === steps) return null;
 e.alt = { hole: g.end === "hole", danger: g.end === "hazard" || g.end === "none", left: g.at ? flat(g.at, C.cup) / Y : 0 };
 }
-e.spare = e.width < HARD || kind === "ground" && Math.abs(e.deg) < PLAIN[0] && off < PLAIN[1] && !c.shot;
+const way = p => Math.atan2(p[0] - C.ball[0], p[2] - C.ball[2]) / RAD, side = c.curve ? turn(way(land), way(C.cup)) : Math.abs(e.deg);
+e.spare = e.width < HARD || kind === "ground" && side < PLAIN[0] && off < PLAIN[1] && !c.shot;
 return e;
 }
 function harvest(pool, most) {
 const cells = new Map();
 for (const b of pool) if (b.s <= (most === EARLY ? 0 : 1)) { const k = b.c + "," + Math.floor(b.d / 0.5) + "," + Math.floor(b.p / 0.01); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
 const list = [...cells].filter(([k, [b]]) => !tested.has(k) && !same(b.d, b.c)).sort((a, b) => b[1].length - a[1].length).slice(0, most);
-const got = list.map(([k, rows]) => { tested.add(k); return widen(rows.reduce((a, b) => b.s < a.s ? b : a)); }).filter(b => b.r).map(gap).filter(w => w && w.width >= WIDTH).sort((a, b) => ease(b) - ease(a));
-for (const w of got) { if (same(w.d, w.c)) continue; const e = entry(w); if (e) { if (!e.spare) done.push(e); found(e); } }
+const got = list.map(([k, rows]) => { tested.add(k); return widen(rows.reduce((a, b) => b.s < a.s ? b : a)); }).filter(b => b.r).map(gap).filter(w => { if (w && w.width < WIDTH) thin = Math.max(thin, w.width); return w && w.width >= WIDTH; }).sort((a, b) => ease(b) - ease(a));
+for (const w of got) { if (same(w.d, w.c)) continue; const e = entry(w); if (e) { mine.push(e); if (!e.spare) done.push(e); found(e); } }
 }
 if (job.again) {
 const was = job.again, ok = w => w && w.width >= WIDTH ? w : null;
@@ -1833,7 +1845,7 @@ let pool = [];
 const reach = {}, key = c => cs[c].club + "," + cs[c].shot;
 for (let c = 0; c < cs.length; c++) for (let i = 0; i < COARSE; i++) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
 const w = cs.map((_, c) => reach[key(c)] > NEAR ? 0 : 0.3), sum = () => w.reduce((a, b) => a + b, 0);
-if (!sum()) return { n, near: best };
+if (!sum()) return { n, near: best, thin };
 for (const b of pool) if (w[b.c]) w[b.c] += Math.exp(-Math.min(b.s, 1e4) / (15 * Y));
 const all = sum();
 w.forEach((v, c) => { for (let i = Math.round(v / all * MORE); i > 0; i--) pool.push(any(c)); });
@@ -1845,13 +1857,27 @@ for (const b of pool.slice()) for (let i = 0; i < m; i++) { const p = Math.min(1
 harvest(pool, EARLY);
 }
 harvest(pool, WINDOWS);
-return { n, near: best };
+const dirs = new Map();
+for (const b of pool) if (b.s === 0 && !same(b.d, b.c) && !same(b.d, b.c, mine)) { const k = Math.sign(cs[b.c].curve) + "," + cs[b.c].ss + "," + Math.floor(b.d / SAME); if (!dirs.has(k)) dirs.set(k, []); dirs.get(k).push(b); }
+let near = [];
+for (const rows of [...dirs.values()].sort((a, b) => b.length - a.length).slice(0, AROUND)) {
+const mid = rows.map(b => b.d).sort((a, b) => a - b)[rows.length >> 1], as = cs[rows[0].c];
+cs.forEach((c, i) => { if (w[i] && c.ss === as.ss && Math.sign(c.curve) === Math.sign(as.curve)) for (let k = 0; k < AROUND_N; k++) near.push(ball(mid + bell(0.6), low + rnd() * (1 - low), i)); });
+}
+if (near.length) {
+for (const [keep, m, sd, sp, da, dp] of ZOOM.slice(1)) {
+near = top(near, keep, da, dp);
+for (const b of near.slice()) for (let i = 0; i < m; i++) { const p = Math.min(1, Math.max(low, b.p + bell(sp))); near.push(ball(b.d + bell(sd), sp <= 0.003 ? snap(p) : p, b.c)); }
+}
+harvest(near, WINDOWS);
+}
+return { n, near: best, thin };
 }
 let C = null, Q = null;
 function work(m, send) {
 try {
 if (m.buf) { const H = PGMap.parse(m.buf); H.rain(m.q.wet); Q = m.q; C = field(H, m.obj ? PGObjects.parse(m.obj) : null, Q); }
-if (m.again) { send({ again: m.again.map((e, i) => hunt(C, Q, { list: [{ club: e.club, shot: e.shot, ps: e.ps, spin: e.spin, ss: e.ss }], seed: 31 * (i + 1), seen: [], again: e }, () => { }, () => { }).e) }); return; }
+if (m.again) { send({ again: m.again.map((e, i) => hunt(C, Q, { list: [pickOf(e)], seed: 31 * (i + 1), seen: [], again: e }, () => { }, () => { }).e) }); return; }
 if (!m.job) return;
 let t = performance.now();
 send({ done: hunt(C, Q, m.job, e => send({ e }), () => { if (performance.now() - t > 500) { t = performance.now(); send({}); } }) });
@@ -1864,23 +1890,24 @@ return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
 }
 function runner(source, changed, size = threads()) {
 let pool = [], todo = [], spare = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null;
-const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0 };
+const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0 };
 function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
 function finish() {
 for (const e of spare.sort((a, b) => b.ease - a.ease)) if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids });
 close(); state.done = 1; changed();
 }
-const twin = e => state.list.some(s => s.shot === e.shot && s.ss === e.ss && Math.abs(((s.deg - e.deg + 540) % 360 + 360) % 360 - 180) < SAME);
+const twin = e => state.list.some(s => alike(s, e, s.deg, e.deg));
 function more() {
-if (state.list.length >= ENOUGH || ++cycle >= CYCLES || shots > LIMIT || performance.now() - t0 > PATIENCE) return false;
-todo = plan.filter(j => j.near <= CLOSE); total += todo.length;
+const k = state.thin && !state.list.length && !spare.length ? HOPE : 1;
+if (state.list.length >= ENOUGH || ++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
+todo = plan.filter(j => j.near <= (k > 1 ? NEARLY : CLOSE)); total += todo.length;
 return todo.length > 0;
 }
 function next() {
 for (const p of pool) if (p.ready && !p.job) {
 p.job = todo.shift() || null; p.quiet = 0;
 if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
-else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, deg }) => ({ shot, ss, deg })) } });
+else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })) } });
 }
 if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
 }
@@ -1912,7 +1939,7 @@ if (data.e.spare) { spare.push(data.e); return; }
 state.list.push({ ...data.e, id: ++ids });
 if (state.list.length >= SHOW && !state.check) finish(); else changed();
 } else if (data.done) {
-p.job.near = data.done.near; shots += data.done.n; state.near = Math.min(state.near, data.done.near); p.job = null;
+p.job.near = data.done.near; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
 state.done = Math.min(0.99, ++count / total); next(); if (state.busy) changed();
 }
 };
@@ -1925,10 +1952,10 @@ state,
 start(buf, obj, q, old) {
 close();
 fresh = () => this.start(buf, obj, q);
-const kept = old ? old.list.filter(e => q.max === null || Math.abs(e.spin) <= Math.max(q.max, Math.abs(q.spin)) + 0.5) : [], full = kept.length > 0 && old.full;
+const kept = old ? old.list.filter(e => (e.item ? q.mast : Math.abs(e.spin) <= Math.max(q.max, Math.abs(q.spin)) + 0.5) && Math.abs(e.curve) <= Math.max(q.bmax, Math.abs(q.I.curve)) + 0.5) : [], full = kept.length > 0 && old.full;
 if (full && !old.check) { Object.assign(state, { list: kept, busy: false, done: 1, why: "" }); return; }
 plan = jobs(q); todo = full ? [] : plan.slice(); if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length; spare = []; count = shots = cycle = 0; t0 = performance.now();
-Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0 });
+Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0 });
 for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
 if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
 guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); }, 1000);
@@ -2709,7 +2736,7 @@ try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
 let style = cfg.style < TRICK && STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0, usual = style;
 let onTurn = false, G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax, mast: cfg.mast })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -2733,8 +2760,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
 <div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><div class="ver"></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 $(".ver").textContent = "v" + PGVersion;
+const BODY = ["smax", "cmax", "mast"];
 const F = [
-["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => !putt()],
+["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["mast", "พก Spin Mastery (ลายพิเศษ)", 1, 0, 1, () => !putt()],
 ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
 ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
 ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
@@ -2920,10 +2948,10 @@ C.hole.objects().then(b => { s.buf = b; if (!b) s.why = canLoad ? "แผนท�
 if (solid.why) return { wait: solid.why };
 if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
 if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" };
-const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: spinRoom(I.curve), ring };
-const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps ? 1 : 0;
+const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.smax, bmax: cfg.cmax || 0, mast: !!cfg.mast, ring };
+const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0, curve: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps ? 1 : 0;
 const sat = p => Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 0.3, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
-const equal = p => p.max === q.max && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old); };
+const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old); };
 if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
 else if (!sat(trickOf)) { pick = 0; go(); }
 else if (equal(trickOf)) odd = 0;
@@ -2931,13 +2959,19 @@ else if (++odd > 2) {
 const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickOf, old: saved(false) }, back = trickWas && sat(trickWas.q) && equal(trickWas.q) ? trickWas.old : saved(true);
 go(back); if (now) trickWas = now;
 }
-const { list, busy, check, done, why } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
-if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%` } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : "ลองทุกไม้ ทุกสกิล สปินช็อต และ Power Shot 1-2 ช่องแล้ว" };
+const { list, busy, check, done, why, near: miss, thin } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่องแล้ว` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
 const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
 return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more } };
 }
 const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
-const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), Math.abs(I.spin - e.spin) > 0.5 && "ตั้ง " + (Math.round(e.spin) ? spinText(e.spin) : "Spin 0")].filter(Boolean);
+function spot(e, I) {
+if (Math.abs(I.spin - e.spin) <= 0.5 && Math.abs(I.curve - e.curve) <= 0.5) return "";
+const c = Math.round(e.curve), curve = c && `Curve ${c > 0 ? "ซ้าย" : "ขวา"} ${Math.abs(c)}`;
+if (!c) return Math.round(e.spin) ? "ตั้ง " + spinText(e.spin) : Math.round(I.curve) ? "ตั้งจุดตีกลางลูก" : "ตั้ง Spin 0";
+return "ตั้ง " + (Math.round(e.spin) ? `${spinText(e.spin)} กับ ${curve}` : `${curve} (เลื่อนจุดตีไป${c > 0 ? "ขวา" : "ซ้าย"}สุด)`);
+}
+const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), e.item && Math.abs(I.spin - e.spin) > 0.5 && "ใช้ Spin Mastery" + (e.ps ? " (Power Shot จากเกจ)" : ""), spot(e, I)].filter(Boolean);
 function trickLine(Z) {
 const e = Z.trick, w = e.width, at = `ที่ ${e.at.toFixed(0)}y `;
 const what = e.kind === "wall" ? `อัด${SOLID[e.hard] || "สิ่งปลูกสร้าง"}${at}แล้วเด้ง` : e.kind === "hill" ? `อัดเนิน${at}แล้วเด้ง` : e.kind === "ice" ? `ตก${at}ไหลน้ำแข็ง ${e.slide.toFixed(0)}y ` : `ตก${at}แล้วไหล`;
@@ -3136,7 +3170,7 @@ if (R) view.r.push("แรง " + (pw * 100).toFixed(1) + "%");
 if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
 }
 const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
-for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && k !== "smax" && k !== "cmax" || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "smax" || k === "cmax" ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
+for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && !BODY.includes(k) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "mast" ? cfg.mast ? "พก" : "ไม่พก" : BODY.includes(k) ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
 [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
@@ -3193,7 +3227,7 @@ draw();
 function step(k, d) {
 const [, , size, lo, hi] = F.find(f => f[0] === k);
 if (k === "ground" || k === "brk") { man[k] = k === "ground" ? ground() : brk(); own[k] = true; }
-if (k === "smax" || k === "cmax") {
+if (BODY.includes(k)) {
 cfg[k] = cfg[k] === undefined ? k === "smax" && spinSeen || Math.max(0, d) : Math.min(hi, Math.max(lo, cfg[k] + d));
 trickAt = performance.now(); save(); draw(); return;
 }

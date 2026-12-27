@@ -11,7 +11,7 @@
   // 3 = ลายพิเศษ: ใช้กับลูกนี้ลูกเดียว ตีแล้วกลับไปสไตล์ที่ใช้อยู่ (usual) จึงไม่จำไว้ข้ามครั้ง
   let style = cfg.style < TRICK && STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0, usual = style;
   let onTurn = false, G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax, mast: cfg.mast })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -37,9 +37,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const $ = s => root.querySelector(s), P = $(".p");
   $(".ver").textContent = "v" + PGVersion;
 
+  const BODY = ["smax", "cmax", "mast"]; // ค่าของตัวละคร: ตั้งครั้งเดียว ไม่ขึ้นกับหลุม
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
   const F = [
-    ["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => !putt()],
+    ["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["mast", "พก Spin Mastery (ลายพิเศษ)", 1, 0, 1, () => !putt()],
     ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
     ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
     ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
@@ -253,11 +254,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (solid.why) return { wait: solid.why };
     if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
     if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" }; // กดวนผ่านไปสไตล์อื่น ไม่ต้องเริ่มค้นหา
-    const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: spinRoom(I.curve), ring };
-    // เปลี่ยนไม้ สกิล Spin หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลูกอยู่ที่เดิมแต่ค่าอื่นเปลี่ยน (อ่าน % พื้นได้ทีหลัง, วัดหลอดแรงใหม่) = ตรวจลายเดิมซ้ำ ไม่ทิ้ง
-    const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps ? 1 : 0;
+    const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.smax, bmax: cfg.cmax || 0, mast: !!cfg.mast, ring };
+    // เปลี่ยนไม้ สกิล Spin Curve หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลูกอยู่ที่เดิมแต่ค่าอื่นเปลี่ยน (อ่าน % พื้นได้ทีหลัง, วัดหลอดแรงใหม่) = ตรวจลายเดิมซ้ำ ไม่ทิ้ง
+    const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0, curve: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps ? 1 : 0;
     const sat = p => Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 0.3, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
-    const equal = p => p.max === q.max && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old); };
+    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old); };
     if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
     else if (!sat(trickOf)) { pick = 0; go(); }
     else if (equal(trickOf)) odd = 0;
@@ -265,14 +266,21 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickOf, old: saved(false) }, back = trickWas && sat(trickWas.q) && equal(trickWas.q) ? trickWas.old : saved(true);
       go(back); if (now) trickWas = now;
     }
-    const { list, busy, check, done, why } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
-    if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%` } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : "ลองทุกไม้ ทุกสกิล สปินช็อต และ Power Shot 1-2 ช่องแล้ว" };
+    const { list, busy, check, done, why, near: miss, thin } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+    if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่องแล้ว` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
     const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
     return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more } };
   }
   const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
+  // จุดตีที่ต้องตั้ง · เลื่อนจุดตีไปสุดทางหนึ่ง อีกค่ากลับเป็น 0 เอง จึงบอกคำสั่งเดียว
+  function spot(e, I) {
+    if (Math.abs(I.spin - e.spin) <= 0.5 && Math.abs(I.curve - e.curve) <= 0.5) return "";
+    const c = Math.round(e.curve), curve = c && `Curve ${c > 0 ? "ซ้าย" : "ขวา"} ${Math.abs(c)}`;
+    if (!c) return Math.round(e.spin) ? "ตั้ง " + spinText(e.spin) : Math.round(I.curve) ? "ตั้งจุดตีกลางลูก" : "ตั้ง Spin 0";
+    return "ตั้ง " + (Math.round(e.spin) ? `${spinText(e.spin)} กับ ${curve}` : `${curve} (เลื่อนจุดตีไป${c > 0 ? "ขวา" : "ซ้าย"}สุด)`);
+  }
   // สิ่งที่ต้องเปลี่ยนในเกมก่อนตีลายนี้
-  const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), Math.abs(I.spin - e.spin) > 0.5 && "ตั้ง " + (Math.round(e.spin) ? spinText(e.spin) : "Spin 0")].filter(Boolean);
+  const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), e.item && Math.abs(I.spin - e.spin) > 0.5 && "ใช้ Spin Mastery" + (e.ps ? " (Power Shot จากเกจ)" : ""), spot(e, I)].filter(Boolean);
   function trickLine(Z) {
     const e = Z.trick, w = e.width, at = `ที่ ${e.at.toFixed(0)}y `;
     const what = e.kind === "wall" ? `อัด${SOLID[e.hard] || "สิ่งปลูกสร้าง"}${at}แล้วเด้ง` : e.kind === "hill" ? `อัดเนิน${at}แล้วเด้ง` : e.kind === "ice" ? `ตก${at}ไหลน้ำแข็ง ${e.slide.toFixed(0)}y ` : `ตก${at}แล้วไหล`;
@@ -486,7 +494,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
     }
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
-    for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && k !== "smax" && k !== "cmax" || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "smax" || k === "cmax" ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
+    for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && !BODY.includes(k) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "mast" ? cfg.mast ? "พก" : "ไม่พก" : BODY.includes(k) ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
     view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
     [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
@@ -546,7 +554,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   function step(k, d) {
     const [, , size, lo, hi] = F.find(f => f[0] === k);
     if (k === "ground" || k === "brk") { man[k] = k === "ground" ? ground() : brk(); own[k] = true; }
-    if (k === "smax" || k === "cmax") { // กดครั้งแรก = เริ่มจากค่าที่เคยเห็น
+    if (BODY.includes(k)) { // กดครั้งแรก = เริ่มจากค่าที่เคยเห็น
       cfg[k] = cfg[k] === undefined ? k === "smax" && spinSeen || Math.max(0, d) : Math.min(hi, Math.max(lo, cfg[k] + d));
       trickAt = performance.now(); save(); draw(); return; // กดค้างอยู่ รอให้หยุดก่อนค่อยค้นหา
     }
