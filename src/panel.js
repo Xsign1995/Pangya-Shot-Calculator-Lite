@@ -28,7 +28,7 @@
 .w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
 .g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.t{display:flex}.t .g{flex:1;min-width:0}.nx{display:none;flex:none;align-self:flex-start;min-width:46px;min-height:34px;margin:0 0 8px 14px;padding:0 6px;font-size:13px;font-variant-numeric:tabular-nums;border-radius:8px}.on>.nx{display:block}.on>.g{padding-left:8px}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
 .r{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;font-variant-numeric:tabular-nums}
-.f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.f .tg{width:172px;background:#ffffff1f;color:#c9dbe8}.f .tg output{width:auto}.f .tg.on{background:#1450d2;color:#fff}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .ver{margin-top:8px;text-align:right;font-size:11px;line-height:1;color:#9fc4dc}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
@@ -47,7 +47,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     ["spin", "Spin ช็อตนี้ (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve ช็อตนี้ (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
   ];
   const putt = () => !!G && G.club === "PT";
-  $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label><button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`).join("");
+  $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label>` + (k === "mast" ? `<button class="tg" data-a="mast" aria-label="${t}"><output></output></button></div>` : `<button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`)).join("");
 
   const val = k => G && G[k] !== null && G[k] !== undefined ? G[k] : man[k];
   // พื้นกับความเอียง: ที่ผู้เล่นปรับเอง > ที่อ่านจากหน้าปัด > ค่าตั้งต้น
@@ -521,6 +521,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
     for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
     for (const k in view.f) { const e = $(`[data-f="${k}"]`); e.style.display = view.f[k] === null ? "none" : ""; e.querySelector("output").textContent = view.f[k] ?? ""; }
+    $(".tg").classList.toggle("on", !!cfg.mast); $(".tg").setAttribute("aria-pressed", !!cfg.mast);
   }
   // มุมสูง: จิ้มพื้นแล้วเกมหันเล็งให้และเปลี่ยนเป็นไม้สั้นที่สุดที่ถึงจุดนั้น (ระยะมาตรฐาน Power 15 ไม่คิดโบนัสและ Power Shot)
   const STOCK = E.CLUBS.map((c, i) => ({ name: c.name, r: E.rangeOf({ club: i, distance: 999, ps: 0, pwr: 15, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } }) })).sort((a, b) => a.r - b.r);
@@ -611,6 +612,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (b.dataset.a === "next") { const l = tricks.state.list, i = Math.max(0, l.findIndex(e => e.id === pick)); if (l.length) pick = l[(i + 1) % l.length].id; draw(); }
     else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); } // % ที่อ่านไว้ขัดกับที่ผู้เล่นบอก = ใช้ค่าจากแผนที่ · เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
     else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
+    else if (b.dataset.a === "mast") { cfg.mast = cfg.mast ? 0 : 1; trickAt = performance.now(); save(); draw(); }
     else if (b.dataset.a === "way") { cfg.noWay = !cfg.noWay; save(); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
     else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
