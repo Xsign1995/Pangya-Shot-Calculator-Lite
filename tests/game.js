@@ -119,7 +119,7 @@ window.runTests = async () => {
   await view(0, { along: 102, height: 347 }); // พื้นเรียบตามเดิม: ให้แผงวัดความสูงใหม่ก่อนซูมเข้า
   for (const d of [0.263, 0.137, -0.263, 0.0437, 0.336, -0.0712]) { const r = need + d, at = look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); spots.push(A.x - at(need).x); }
   spots.shift(); // เทสต์เปลี่ยนลมกลางช็อต แผงต้องเห็นมุมแรกก่อนจึงรู้ลมใหม่
-  is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < (hudWind ? 6 : 2), Math.max(...spots.map(Math.abs)) < (hudWind ? 7 : 4)] /* เกมเลิกเขียนลูกศรลม เหลือมุมเล็งทศนิยม 2 ตำแหน่ง: คลาดได้ 0.005 องศา */.join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
+  is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < 2, Math.max(...spots.map(Math.abs)) < 4].join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
   // เหลืออีกนิดเดียว วงต้องยังห่างเส้นตามจริง ไม่ดูดไปทับ (ผู้ใช้แจ้ง 2026-12-23: เล็ง 0.12 ต้องเล็ง 0.14 แต่วงทับเส้น) · องศาบนแผงปัดเศษ จึงเผื่อ 0.006
   { const res = []; for (const d of [0.02, -0.02]) { const r = need + d, at = look(r, tight), per = Math.abs(at(need).x - mid) / 0.02; await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); res.push(A.ring && A.green && Math.abs(A.x - at(need).x) < 0.006 * per + 1); } is("เป้าเล็ง: เหลืออีก 0.02 องศา วงยังไม่ทับเส้น", res.join(), "true,true"); }
   q(".wind .arrow").style.transform = wide1; q(".aim-readout strong").textContent = "เล็งตรงธง"; await wait(600);
@@ -304,6 +304,12 @@ window.runTests = async () => {
     const m = q("#pangya-lite-aim").shadowRoot, w = m.querySelector(".w"), on = () => w.style.display !== "none", d = () => w.querySelector(".l.a").getAttribute("d") || "", n = s => (s.match(/[ML]/g) || []).length;
     await wait(300); const one = d(); window.trickWay = [one.slice(0, 160), (w.querySelector(".l.r").getAttribute("d") || "").slice(0, 160)]; is("เส้นวิถี: วาดลายที่ดูอยู่ ไม่บังการกด", [on(), n(one) >= 5, /NaN|undefined|Infinity/.test(w.innerHTML), getComputedStyle(w).pointerEvents].join(), "true,true,false,none");
     nx.click(); await wait(300); is("เส้นวิถี: เปลี่ยนตามลาย", d() !== one || many === 1, true); for (let i = 1; i < many; i++) nx.click(); await wait(300); is("เส้นวิถี: กดวนกลับมาได้เส้นเดิม", d() === one, true);
+    // ลูกศรขึ้นค้าง: ก่อนตี = เกมยกกล้อง เส้นขยับตาม · แถบแรงวิ่งแล้ว = คำสั่งสปิน กล้องอยู่ที่เดิม เส้นต้องไม่ลอย
+    const key = (n, c = "ArrowUp") => dispatchEvent(new KeyboardEvent(n, { code: c })), hud = document.querySelector(".shot-hud"), rest = d(), down = [];
+    for (const c of ["ArrowUp", "ArrowDown"]) { hud.dataset.stage = "rising"; await wait(100); key("keydown", c); await wait(400); hud.dataset.stage = "returning"; await wait(400); down.push(d() === rest); key("keyup", c); hud.dataset.stage = "idle"; await wait(200); }
+    is("เส้นวิถี: กดลูกศรค้างตอนตีสปินช็อต เส้นไม่ลอย", down.join(), "true,true");
+    key("keydown"); await wait(500); const up = d(); key("keyup"); hud.dataset.stage = "rising"; await until(() => d() === rest); const back = d(); /* กล้องค่อย ๆ เลื่อนกลับแบบเกม */ hud.dataset.stage = "idle"; await wait(200);
+    is("เส้นวิถี: ยกกล้องก่อนตี เส้นตาม และกลับที่เดิมเมื่อเริ่มตี", [up !== rest, back === rest].join(), "true,true");
     const b = q("#pangya-lite").shadowRoot.querySelector('[data-a="way"]'); b.click(); await wait(300); const off = on(); b.click(); await wait(300); is("เส้นวิถี: ซ่อนและแสดงได้", [off, on(), b.style.display].join(), "false,true,"); }
   { // มุมแผนที่: เป้าของลายพิเศษอยู่ที่ปลายเส้นเล็งของไม้ที่ถือ (205y) บนทิศที่ต้องหัน หันตรงแล้วทับกากบาท · พื้นแผนที่ทดสอบสั้นกว่า = ขอบแผนที่บนแนวเดียวกัน
     const dg = (t(".d")[0] === "ซ" ? -1 : 1) * parseFloat(t(".d").slice(4).trim() || t(".d").slice(5)) || (t(".d")[0] === "ซ" ? -1 : 1) * parseFloat(/[\d.]+/.exec(t(".d"))[0]), high = { along: 102, height: 347 }, arrow = q(".wind .arrow").style.transform, say = q(".aim-readout strong").textContent;

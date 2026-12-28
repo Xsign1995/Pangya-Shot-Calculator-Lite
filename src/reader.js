@@ -169,9 +169,11 @@ const PGReader = (() => {
   }
   // ผู้เล่นกดลูกศรขึ้น/ลงเลื่อนกล้องตอนเล็ง: เกมไม่ได้เขียนไว้ที่ไหน จึงจับเวลาที่ปุ่มถูกกด (ฟังอย่างเดียว) · พัตต์ 25 หน่วย/วินาที มุมปกติ 30 สูงสุด 50 · หลาละ 3.2 หน่วย
   const cam = { key: "", held: new Set(), at: 0, v: 0, putt: false, max: 0 };
+  // ระหว่างแถบแรงวิ่ง (data-stage ไม่ใช่ idle) ลูกศรขึ้น/ลงเป็นคำสั่งสปิน เกมวางกล้องกลับที่เดิมและไม่ขยับ
   function slide() {
+    const hud = q(".shot-hud"), swing = !!hud && !/^(idle)?$/.test(hud.dataset.stage || "");
     const now = performance.now(), d = [...cam.held], dir = d.some(k => !/^Arrow/.test(k)) ? 0 : +cam.held.has("ArrowUp") - +cam.held.has("ArrowDown");
-    cam.v = Math.min(cam.max, Math.max(0, cam.v + dir * (cam.putt ? 25 : 30) / 3.2 * (now - cam.at) / 1000)); cam.at = now;
+    cam.v = Math.min(cam.max, Math.max(0, cam.v + dir * (cam.putt ? 25 : 30) / 3.2 * (now - cam.at) / 1000)); cam.at = now; if (swing) cam.v = 0;
   }
   function press(e) {
     if (e.type === "blur") { slide(); cam.held.clear(); }

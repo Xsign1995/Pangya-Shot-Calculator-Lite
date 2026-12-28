@@ -164,7 +164,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ลมจากภาพหน้าปัด: ลูกศรชี้เทียบทิศที่กล้องหัน จึงใช้เฉพาะตอนหยุดหันจนกล้องตามทัน แล้วใช้ค่ากลางของหลายครั้ง
   // V = { aim: มุมเล็งที่เห็นล่าสุด, still: หยุดหันเมื่อไร, list: [ทิศเทียบธง, หยุดมานานแค่ไหน], ws, say: ความเร็วที่เพิ่งอ่าน (ต้องเห็นซ้ำ), next, at, was: ค่าก่อนหน้า, odd: ไม่ตรงติดกันกี่ครั้ง, arrow: ลูกศรล่าสุด ใช้หามุมเล็งเมื่อเกมไม่แสดงมุมเล็ง }
   let V = null, tol = 0;
-  const calmDown = now => { V = { aim: G ? G.aim : null, still: now, list: [], ws: V && V.ws !== null && G && G.dist === V.dist ? V.ws : null, dist: G ? G.dist : null, say: null, next: 0, at: now, was: null, odd: 0, arrow: null }; tol = 0; };
+  const calmDown = now => { V = { aim: G ? G.aim : null, still: now, list: [], ws: V && V.ws !== null && G && G.dist === V.dist ? V.ws : null, dist: G ? G.dist : null, say: null, next: 0, at: now, was: null, odd: 0, arrow: null, firm: false }; tol = 0; };
   const middle = a => { const b = a.map(v => turned(v, a[0])).sort((x, y) => x - y), n = b.length; return a[0] + (b[(n - 1) >> 1] + b[n >> 1]) / 2; };
   function gust(r, aim, now) { // r = { ws, deg } หรือ null
     const S = V;
@@ -175,10 +175,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     S.was = rel;
     if (!same) return; // กล้องยังตามไม่ทัน หรืออ่านพลาด
     if (tol === 0 && wind !== null && Math.abs(turned(rel, wind)) < 0.6) { S.odd = 0; S.list.push([rel, calm]); return; } // ลมที่คิดกลับจากแผนที่ตรงเป๊ะแล้ว ไม่ต้องแก้
-    if (wind !== null && S.list.length > 2 && Math.abs(turned(rel, wind)) > 1) { if (++S.odd < 3) return; S.list = []; S.odd = 0; } // ลมเปลี่ยนจริง (ไอเทมหันลม)
+    if (wind !== null && S.list.length > 2 && Math.abs(turned(rel, wind)) > 1) { if (++S.odd < 3) return; S.list = []; S.odd = 0; S.firm = false; } // ลมเปลี่ยนจริง (ไอเทมหันลม)
     S.list.push([rel, calm]);
-    const late = S.list.filter(v => v[1] > 1200), use = (late.length > 1 ? late : S.list).slice(-9), at = middle(use.map(v => v[0])), wide = use.length > 5 ? 0.08 : use.length > 2 ? 0.14 : 0.25;
-    if (wind === null || use.length < 2 || Math.abs(turned(wind, at)) > wide / 2 || wide < tol) { wind = Math.round(turned(at, 0) * 100) / 100; tol = wide; }
+    // ค่าแรกใช้ไปก่อน แก้ให้ละเอียดครั้งเดียวเมื่ออ่านครบ แล้วล็อกไว้ (firm): ลมขยับทีละนิด ทิศที่ต้องเล็งก็ขยับ วงเป้าจะหนีตอนผู้เล่นกำลังเล็ง
+    const late = S.list.filter(v => v[1] > 900), full = late.length > 4, at = middle((full ? late : S.list).slice(-9).map(v => v[0])), set = t => { wind = Math.round(turned(at, 0) * 100) / 100; tol = t; };
+    if (wind === null || S.list.length < 2) set(0.25);
+    else if (full && !S.firm) { S.firm = true; if (Math.abs(turned(wind, at)) > 0.02) set(0.08); else tol = 0.08; }
+    else if (full && Math.abs(turned(wind, at)) > 0.3) set(0.08);
   }
   // มุมเล็งที่เชื่อได้ ณ ตอนนี้ · เกมไม่แสดงมุมเล็ง = เริ่มตาเกมเล็งตรงธงให้ หรือธงอยู่กลางจอ
   const aimed = now => G.aim !== null ? G.aim : G.facing || since && now - since < 1500 ? 0 : null;
@@ -188,7 +191,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (G.aim !== S.aim) { S.aim = G.aim; S.still = now; S.was = null; }
     if (aim === null && wind === null) { S.was = null; return; }
     if (now < S.next || now - S.still < 300) return;
-    const done = S.ws === 0 || S.list.length > 5 || tol === 0 && wind !== null && S.list.length > 2;
+    const done = S.ws === 0 || S.firm || tol === 0 && wind !== null && S.list.length > 2;
     if (G.live) { S.next = now + 150; if (G.live.deg !== null) S.arrow = G.live.deg; if (aim !== null) gust(G.live, aim, now); return; }
     if (scan.busy()) return;
     const box = G.dial && PGWind.place(G.dial, PGReader.vane(), G.top);
