@@ -203,7 +203,9 @@ def build():
     for i, u in (("bm", link),):
         page, n = re.subn(r'(<a id="%s"[^>]*? href=")[^"]*(")' % i, lambda m: m[1] + html.escape(u, quote=True) + m[2], page)
         assert n == 1, "ไม่พบลิงก์บุ๊กมาร์ก " + i
-    for find, new in ((r'(<p id="bmVer">).*?(</p>)', f"Bookmarklet และ Userscript เวอร์ชัน <b>{VERSION}</b> · อัปเดต <b>{UPDATED}</b>"),
+    # ขนาดไฟล์แผนที่ตามที่เบราว์เซอร์แสดงตอนดาวน์โหลด
+    size = f"{(HERE / 'maps' / 'pangya.pgmap').stat().st_size / 2 ** 20:.1f} MB"
+    for find, new in ((r'(<span id="mapSize">).*?(</span>)', size), (r'(<p id="bmVer">).*?(</p>)', f"Bookmarklet และ Userscript เวอร์ชัน <b>{VERSION}</b> · อัปเดต <b>{UPDATED}</b>"),
                       (r'(id="jsGet"[^>]* download=")[^"]*(")', f"pangya-lite-{VERSION}.user.js")):
         page, n = re.subn(find, lambda m: m[1] + new + m[2], page)
         assert n == 1, find
