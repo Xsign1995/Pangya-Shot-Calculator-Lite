@@ -70,11 +70,11 @@ window.runTests = async () => {
   const press = (k, d) => { const b = row(k).querySelector(`[data-d="${d}"]`); for (const n of ["pointerdown", "pointerup"]) b.dispatchEvent(new PointerEvent(n, { bubbles: true, composed: true })); };
   const is = (name, got, want) => out.push({ name, pass: want instanceof RegExp ? want.test(got) : typeof want === "function" ? want(got) : got === want, got });
   const set = async (f, ms = 450) => { f(); await wait(ms); };
-  const ready = async () => { for (let i = 0; i < 40 && /กำลังอ่าน/.test(ui()); i++) await wait(200); await wait(1800); };
+  const ready = async () => { for (let i = 0; i < 40 && /กำลังอ่าน/.test(ui()); i++) await wait(200); await wait(1800); await until(() => !/ไปก่อน/.test(t(".w"))); }; // เครื่องหนักอ่าน % ช้ากว่า 8 วินาทีได้
   const until = async f => { for (let i = 0; i < 75 && !f(); i++) await wait(200); };
   const near = (a, b) => x => Math.abs(x - a) <= b;
   const nums = s => s.match(/[\d.]+/g).map(Number), close = (a, b) => nums(a).slice(0, 3).every((x, i) => Math.abs(x - nums(b)[i]) <= 0.3);
-  await ready(); await until(() => !/กำลังอ่านพื้น/.test(ui())); const own = t(".w"), shown = row("pwr").style.display; press("pwr", 1); await wait(200);
+  await ready(); await until(() => !/กำลังอ่านพื้น/.test(ui())); const own = t(".w"), shown = row("pwr").style.display; press("pwr", 1); await wait(200); await until(() => !/ไปก่อน/.test(t(".w")));
   is("ยังไม่รู้ Power รวม เตือนตอนถือเหล็ก และให้กรอกเองได้", [own, shown, t(".w")].join("|"), /^ยังไม่รู้ Power รวม.*\|\|$/);
   const weak = parseFloat(t(".pw")), hold = (c, m) => set(() => { q("pb-socket.club").setAttribute("label", c); q("pb-bar").setAttribute("max", m); }, 700);
   await hold("1W", 289); await hold("2I", 205); is("Power รวมจากระยะไม้ wood กับเหล็ก (title ของเกมบอกแค่ 15)", t(".r"), /Power 32/); is("Power มากขึ้น เหล็กใช้แรงน้อยลง", weak - parseFloat(t(".pw")), v => v > 1 && v < 12);
@@ -333,6 +333,13 @@ window.runTests = async () => {
     window.trickAgain = [dirs, now, jobs.length]; is("พื้นเปลี่ยน 1% ตรวจลายเดิมซ้ำ ไม่ค้นหาใหม่", [jobs.length, now.some(d => dirs.some(e => Math.abs(d - e) < 0.6))].join(), "1,true");
     // เลือกสกิล: เกมเปิด Power Shot ให้เอง และการ์ดบางใบบวกระยะเพิ่มเฉพาะตอนเปิด (+10 ที่นี่) · หันเล็งแล้วรู้ทิศลมละเอียดขึ้น · ลายต้องเป็นชุดเดิม
     const way = () => all().match(/(ซ้าย|ขวา) [\d.]+|ตรงธง/g).map(s => s === "ตรงธง" ? 0 : (s[0] === "ซ" ? -1 : 1) * s.split(" ")[1]), calm = async () => { await wait(1500); await until(() => t(".nx") && !/ตรวจซ้ำ|หาต่อ|กำลัง/.test(rollText())); }, near = (a, b) => a.length === b.length && a.every((d, i) => Math.abs(d - b[i]) < 0.6), skill = q('[data-special="tomahawk"]').classList;
+    // ไล่ไม้ขึ้นลงระหว่างตั้งค่าตามลาย: เกมเปลี่ยนชื่อไม้ก่อนระยะไม้ แผงต้องไม่คิดว่าระยะไม้เปลี่ยนแล้วทิ้งลาย · ลมขยับนิดเดียวก็ไม่ตรวจใหม่
+    { await calm(); jobs.length = 0; const before = all(), pb = { "1W": 289, "2W": 269, "3W": 249, "2I": 205, "3I": 195, "4I": 185, "5I": 175, "6I": 165, "7I": 155, "8I": 145, "9I": 135, PW: 125, SW: 105 }, list = Object.keys(pb), gone = []; let hidden = 0; const eye = setInterval(() => { if (!t(".nx")) hidden++; }, 20);
+      for (const [gap, late] of [[300, 100], [450, 30], [650, 150]]) for (const c of [...list.slice(3), "2I", "3W", "2W", "1W", "2I"]) { q("pb-socket.club").setAttribute("label", c); setTimeout(() => q("pb-bar").setAttribute("max", pb[c]), late); await wait(gap); }
+      await wait(900); clearInterval(eye); is("ลายพิเศษ: ไล่ไม้ขึ้นลง ลายเดิมอยู่ครบ ไม่คำนวณใหม่", [all() === before, jobs.length, hidden].join(), "true,0,0");
+      q(".wind .arrow").style.transform = "rotate(60.1deg)"; await wait(4000); is("ลายพิเศษ: ลมละเอียดขึ้นนิดเดียว ตัวเลขไม่ขยับ", [all() === before, jobs.length].join(), "true,0"); q(".wind .arrow").style.transform = "rotate(60deg)"; await wait(2000);
+      const mine = way()[0]; q(".wind .speed").textContent = "9m"; await until(() => /ลม 9m/.test(t(".r"))); await wait(1200); await until(() => !/ตรวจซ้ำ/.test(rollText())); await wait(300); const told = /ลายที่ดูอยู่ไม่ลงหลุมแล้ว เพราะความเร็วลมเปลี่ยน/.test(t(".w") + rollText()); window.trickTold = [told, mine, t(".d"), t(".w")];
+      is("ลายพิเศษ: ลมเปลี่ยนจริง ลายที่ดูอยู่ยังลงหรือบอกว่าทำไมหาย", told || Math.abs(way()[0] - mine) < 3, true); q(".wind .speed").textContent = "5m"; await until(() => /ลม 5m/.test(t(".r"))); await wait(1200); await calm(); }
     const ways = way(); jobs.length = 0; await set(() => { q("pb-gauge").setAttribute("ps", 1); q("pb-bar").setAttribute("max", 225); skill.add("chosen"); }); await calm(); const used = way(), again = jobs.length; await set(() => { q("pb-gauge").setAttribute("ps", 0); q("pb-bar").setAttribute("max", 205); skill.remove("chosen"); }); await calm(); const undone = way();
     await set(() => { q(".wind .arrow").style.transform = "rotate(60.06deg)"; }); await calm(); const turned = way(); window.trickSkill = [ways, used, undone, turned, again]; is("กดสกิลหรือหันเล็ง ลายเป็นชุดเดิม", [near(ways, used), near(ways, undone), near(ways, turned), again <= 1].join(), "true,true,true,true"); window.Worker = W0; }
   await shot("80.00", "5.00", 60, "PW", 100); is("ลูกย้ายที่แล้ว กลับสไตล์เดิม", btn("style").textContent + getComputedStyle(nx).display, "Dunknone"); is("เส้นวิถี: ไม่มีในสไตล์อื่น", [q("#pangya-lite-aim").shadowRoot.querySelector(".w").style.display, q("#pangya-lite").shadowRoot.querySelector('[data-a="way"]').style.display].join(), "none,none");

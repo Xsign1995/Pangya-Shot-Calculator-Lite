@@ -200,10 +200,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     scan.read(G.dial, (r, ms, cost) => {
       const t = performance.now();
       // รู้ลมพอใช้แล้ว: เว้นห่างให้ตัวอ่านพื้นได้เธรดก่อน ตัวเลข % หันมาให้เห็นแค่ครึ่งวินาที
-      S.next = t + Math.max(done && S.ws !== null ? at === null ? 600 : 1500 : S.ws !== null && S.list.length > 2 ? 500 : 150, Math.min(400, ms), 40 * cost);
+      S.next = t + Math.max(done && S.ws !== null ? at === null ? 600 : 1500 : S.ws !== null && S.list.length > 2 && lie && lie.pct === null ? 500 : 150, Math.min(400, ms), 40 * cost);
       if (S !== V || !G || G.dist !== dist || G.aim !== at) return;
       if (r && r.deg !== null && (S.arrow === null || Math.abs(turned(r.deg, S.arrow)) > 0.15)) S.arrow = r.deg; // ขยับนิดเดียว = อ่านแกว่ง ไม่ใช่หัน
       if (aim !== null) gust(r, aim, t);
+      if (G.turn) watchLie(t); // เธรดว่างแล้ว อ่านพื้นต่อทันที ไม่ต้องรอรอบหน้า
     }, box);
   }
   function windNow(now) {
@@ -286,14 +287,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   function bonus(I) {
     const now = I.ex.ring, levels = (base, up) => [0, 1, 2, 3].map(k => k === I.ps ? now : k ? base + up : base);
     if (G.rng === null) return levels(now, 0);
+    if (!steady) return levels(I.ps ? plainEx ?? now - (cfg.psx || 0) : now, cfg.psx || 0);
     if (!I.ps) plainEx = I.ex.ring;
     else if (plainEx !== null && I.ps === 1) { const d = Math.round((I.ex.ring - plainEx) * 10) / 10; if (d >= 0 && d < 40 && d !== (cfg.psx || 0)) { cfg.psx = d; save(); } }
     return levels(I.ps ? plainEx ?? now - (cfg.psx || 0) : now, cfg.psx || 0);
   }
   // เลิกดูลาย: จำผลไว้กับตำแหน่งลูก กลับมาจากจุดเดิมได้ลายเดิม ลำดับเดิม
-  let trickWas = null, odd = 0;
+  let trickWas = null, odd = 0, oddAt = -1, reads = 0, steady = false, pair = "", fallen = null; // steady = ชื่อไม้ ระยะไม้ และ Power Shot เหมือนรอบก่อน: ตอนสลับไม้ เกมเปลี่ยนชื่อก่อนระยะ อ่านคาบเกี่ยวกันจะเข้าใจว่าไม้ทุกอันไกลขึ้นหรือสั้นลง // fallen = { id: ลายที่ดูอยู่ก่อนตรวจซ้ำ, why: ค่าที่เปลี่ยน, at: ตรวจแล้วไม่ลงตั้งแต่เมื่อไร }
+  // ลมนิ่งพอจะเริ่มค้นหาแล้วไหม: ค้นด้วยลมที่ยังอ่านไม่ครบ พอปรับละเอียดทีหลัง ลายแคบ ๆ จะตกไปกลางทางที่ผู้เล่นกำลังตั้งค่า
+  const windSet = () => G.arrow !== null || !G.ws || tol === 0 && wind !== null || !!V && V.firm;
+  // ค่าที่เปลี่ยนระหว่างสองช็อต ไว้บอกผู้เล่นว่าทำไมลายเดิมไม่ลงแล้ว
+  const changes = (a, b, ps) => [a.I.wind !== b.I.wind && "ความเร็วลม", Math.abs(turned(a.I.windDeg, b.I.windDeg)) > 0.02 && "ทิศลม", a.I.ground !== b.I.ground && "พื้น", a.wet !== b.wet && "ฝน", (Math.abs(a.I.slope - b.I.slope) > 0.1 || Math.hypot(...a.ball.map((v, i) => v - b.ball[i])) > 1.6) && "ตำแหน่งลูก", (a.I.pwr !== b.I.pwr || Math.abs(a.ring[ps] - b.ring[ps]) > 0.05) && "ระยะไม้", (a.max !== b.max || a.bmax !== b.bmax || a.mast !== b.mast) && "ค่าสปินของตัวละคร"].filter(Boolean).join(" ") || "ค่าในเกม";
   const saved = check => ({ list: tricks.state.list, full: !tricks.state.busy && tricks.state.done === 1, check });
-  function leaveTrick() { if (trickOf && tricks.state.list.length) trickWas = { q: trickOf, old: saved(false) }; tricks.stop(); trickOf = solid = null; away = 0; if (style === TRICK) style = usual; }
+  function leaveTrick() { if (trickOf && tricks.state.list.length) trickWas = { q: trickOf, old: saved(false) }; tricks.stop(); trickOf = solid = fallen = null; away = 0; if (style === TRICK) style = usual; }
   function tricky(I) {
     const C = course && course.state;
     if (!course) return { wait: "ลายพิเศษต้องมีแผนที่" };
@@ -307,24 +313,33 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (solid.why) return { wait: solid.why };
     if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
     if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" }; // กดวนผ่านไปสไตล์อื่น ไม่ต้องเริ่มค้นหา
+    if (!trickOf && !(trickWas && trickWas.q.at === G.dist + "," + G.hgt) && !windSet() && performance.now() - trickAt < 6000) return { wait: "กำลังอ่านลมให้แน่ใจก่อน" };
     const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.smax, bmax: cfg.cmax || 0, mast: !!cfg.mast, ring, at: G.dist + "," + G.hgt };
     // เปลี่ยนไม้ สกิล Spin Curve หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลูกอยู่ที่เดิมแต่ค่าอื่นเปลี่ยน (อ่าน % พื้นได้ทีหลัง, วัดหลอดแรงใหม่) = ตรวจลายเดิมซ้ำ ไม่ทิ้ง
     const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0, curve: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps || 0;
     // ลูกยังอยู่ที่เดิม = ระยะกับความสูงที่เกมแสดงเท่าเดิม · ตำแหน่งบนแผนที่ขยับได้นิดหน่อยเมื่อรู้ทิศลมละเอียดขึ้นตอนหัน ถือเป็นช็อตเดิม แค่ตรวจลายซ้ำ
     const sat = p => p.at === q.at && Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 6.4, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
-    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old, q.first); };
+    // ลมกับตำแหน่งลูกที่ละเอียดขึ้นนิดเดียว (ไม่ถึงที่อ่านคลาดได้): ใช้ค่าตอนเริ่มค้นหาต่อ ตัวเลขของลายไม่ขยับระหว่างที่ผู้เล่นกำลังทำตาม
+    const tiny = p => Math.abs(turned(p.I.windDeg, q.I.windDeg)) <= 0.15 && Math.abs(turned(p.phi, q.phi)) <= 0.15 && Math.hypot(...p.ball.map((v, i) => v - q.ball[i])) <= 1.6 && near(p.I.slope, q.I.slope, 0.3) && near(p.I.slopeFwd, q.I.slopeFwd, 0.0026) ? { ...p, ball: q.ball, phi: q.phi, I: { ...p.I, windDeg: q.I.windDeg, slope: q.I.slope, slopeFwd: q.I.slopeFwd } } : p;
+    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(tiny(p)), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old, q.first); };
+    if (!trickOf && !steady) return { wait: "กำลังเตรียมลายพิเศษ" };
     if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
     else if (!sat(trickOf)) { pick = 0; go(); }
     else if (equal(trickOf)) odd = 0;
-    else if (++odd > 2) { // ค่าเปลี่ยนจริง ไม่ใช่อ่านพลาดรอบเดียว · กลับไปเป็นค่าก่อนหน้า = ได้ลายชุดนั้นคืนทันที
-      const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickOf, old: saved(false) }, back = trickWas && sat(trickWas.q) && equal(trickWas.q) ? trickWas.old : saved(true);
+    else if (!steady || oddAt === reads || (oddAt = reads, ++odd < 4)) { /* นับเป็นรอบที่อ่านเกม ไม่ใช่รอบที่วาด: เธรดส่งผลมาก็วาดซ้ำจากค่าเดิม ตอนสลับไม้ค่าที่คาบเกี่ยวรอบเดียวเคยถูกนับครบจนทิ้งลาย */ }
+    else { // ค่าเปลี่ยนจริง ไม่ใช่อ่านพลาดรอบเดียว · กลับไปเป็นค่าก่อนหน้า = ได้ลายชุดนั้นคืนทันที
+      const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickOf, old: saved(false) }, back = trickWas && sat(trickWas.q) && equal(trickWas.q) ? trickWas.old : saved(true), was = tricks.state.list.find(e => e.id === pick) || tricks.state.list[0];
+      fallen = was ? { id: was.id, why: changes(trickOf, q, ps), at: 0 } : null;
       go(back); if (now) trickWas = now;
     }
     const { list, busy, check, done, why, near: miss, thin, wide } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+    if (fallen && !check && !fallen.at) { if (list.some(e => e.id === fallen.id)) fallen = null; else fallen.at = performance.now(); }
+    const sorry = fallen && fallen.at && performance.now() - fallen.at < 15000 ? `ลายที่ดูอยู่ไม่ลงหลุมแล้ว เพราะ${fallen.why}เปลี่ยน` : "";
+    if (!e && sorry && busy) return { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: sorry };
     if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่องแล้ว` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
     tricks.state.hold = e.id; // ลายที่ดูอยู่ ห้ามแทนด้วยลายที่ช่องกว้างกว่า
     const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
-    return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more } };
+    return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more, sorry } };
   }
   const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
   // จุดตีที่ต้องตั้ง · เลื่อนจุดตีไปสุดทางหนึ่ง อีกค่ากลับเป็น 0 เอง จึงบอกคำสั่งเดียว
@@ -402,7 +417,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       finder.stop();
       if (!A.R) return A;
       const need = trickNeeds(A.Z.trick, I);
-      return { ...A, warn: need.length ? "ก่อนตี: " + need.join(" · ") : pwrWarn(I) || check };
+      return { ...A, warn: (A.Z.sorry ? A.Z.sorry + " · " : "") + (need.length ? "ก่อนตี: " + need.join(" · ") : pwrWarn(I) || check) };
     }
     if (style) {
       const A = styled(I);
@@ -592,7 +607,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
   function tick() {
     const now = performance.now();
-    G = PGReader.read();
+    G = PGReader.read(); reads++;
+    { const k = [G.club, G.rng, G.ps].join(); steady = k === pair; pair = k; }
     // ธงพ้นกล้อง (เปลี่ยนมุมมอง หรือหันไปทางอื่น) เกมซ่อนหมุดธง แต่ยังเป็นตาเรา: ใช้ค่าของช็อตเดิมต่อ
     if (!G.turn && G.mine && onTurn && G.dist === lastDist) G.turn = true;
     onTurn = G.turn;
