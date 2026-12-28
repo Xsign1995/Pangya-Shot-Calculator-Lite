@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.16.0
+// @version      2.16.1
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.16.0";
+const PGVersion = "2.16.1";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -541,14 +541,15 @@ const g = m.under(x, z, 1 / 0);
 if (!g || /^(water|outOfBounds|hazard|none)$/.test(m.kinds[m.kind[g.t]][0]) || wet.some(([p, y]) => g.y < y && inside(p, x, z)) || m.out(x, z)) return null;
 return g.y;
 };
-let pl = null, two = null, wall = null, near = null;
+let pl = null, two = null, wall = null, near = null, span = null;
 const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
 function planes() {
-near = new Float32Array(4 * N); pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
+near = new Float32Array(4 * N); span = new Float32Array(2 * N); pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
 for (let i = 0, k = 0; i < N; i++, k += 9) {
 const ux = t[k + 3] - t[k], uy = t[k + 4] - t[k + 1], uz = t[k + 5] - t[k + 2], vx = t[k + 6] - t[k], vy = t[k + 7] - t[k + 1], vz = t[k + 8] - t[k + 2];
 const a = uy * vz - uz * vy, b = uz * vx - ux * vz, c = ux * vy - uy * vx, L = Math.sqrt(a * a + b * b + c * c), q = L > 1e-12 ? (b < 0 ? -1 : 1) / L : 0;
 two[i] = b < 0 ? 1 : 0;
+span[2 * i] = Math.min(t[k + 1], t[k + 4], t[k + 7]); span[2 * i + 1] = Math.max(t[k + 1], t[k + 4], t[k + 7]);
 const sharp = (o, p, q) => { let d = 0, P = 0, Q = 0; for (let j = 0; j < 3; j++) { const e = t[k + p + j] - t[k + o + j], f = t[k + q + j] - t[k + o + j]; d += e * f; P += e * e; Q += f * f; } const s = Math.sqrt((1 - d / Math.sqrt(P * Q)) / 2); return s > 1e-6 ? 0.0501 / s : 1e9; };
 const e = 0.01 + Math.max(sharp(0, 3, 6), sharp(3, 6, 0), sharp(6, 0, 3));
 for (let a = 0; a < 3; a += 2) { near[i * 4 + a] = Math.min(t[k + a], t[k + a + 3], t[k + a + 6]) - e; near[i * 4 + a + 1] = Math.max(t[k + a], t[k + a + 3], t[k + a + 6]) + e; }
@@ -556,13 +557,41 @@ pl.set([a * q, b * q, c * q, -(a * q * t[k] + b * q * t[k + 1] + c * q * t[k + 2
 }
 for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) if (pl[list[j] * 4 + 1] < 0.5 || two[list[j]]) wall[c] = 1;
 }
+const EDGE = 0.06;
+let ts = start, tl = list, tx = nx, tz = nz, tc = cell;
+const spot = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / tc)));
+m.refine = () => {
+if (tc < cell) return;
+if (!pl) planes();
+const f = Math.max(cell / 8, 1), X = Math.floor((hi[0] - lo[0]) / f) + 1, Z = Math.floor((hi[1] - lo[1]) / f) + 1, A = new Float64Array(9), at = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / f)));
+const each = put => {
+for (let i = 0, k = 0; i < N; i++, k += 9) {
+for (let j = 0; j < 9; j += 3) {
+const x = t[k + j], z = t[k + j + 2], n = (j + 3) % 9, o = (j + 6) % 9, ex = t[k + n] - x, ez = t[k + n + 2] - z, L = Math.sqrt(ex * ex + ez * ez) || 1, d = (ex * (t[k + o + 2] - z) - ez * (t[k + o] - x)) / L, s = Math.abs(d) < 1e-3 ? 0 : d < 0 ? -1 / L : 1 / L;
+A[j] = -ez * s; A[j + 1] = ex * s; A[j + 2] = (ez * x - ex * z) * s + EDGE;
+}
+const big = (a, q) => { const u = Math.min(t[k + a], t[k + a + 3], t[k + a + 6]), v = Math.max(t[k + a], t[k + a + 3], t[k + a + 6]), o = lo[q]; return [Math.max(near[i * 4 + a], o + Math.floor((u - o) / cell) * cell), Math.min(near[i * 4 + a + 1], o + (Math.floor((v - o) / cell) + 1) * cell)]; }, [x0, x1] = big(0, 0), [z0, z1] = big(2, 1);
+for (let c = at(z0, lo[1], Z), c1 = at(z1, lo[1], Z); c <= c1; c++) for (let b = at(x0, lo[0], X), b1 = at(x1, lo[0], X); b <= b1; b++) {
+const x = lo[0] + b * f, z = lo[1] + c * f;
+let ok = true;
+for (let j = 0; j < 9 && ok; j += 3) ok = A[j] * (A[j] > 0 ? x + f : x) + A[j + 1] * (A[j + 1] > 0 ? z + f : z) + A[j + 2] >= -1e-6;
+if (ok) put(c * X + b, i);
+}
+}
+}, s = new Int32Array(X * Z + 1);
+each(c => s[c + 1]++);
+for (let i = 0; i < X * Z; i++) s[i + 1] += s[i];
+const pos = s.slice(), l = new Int32Array(s[X * Z]);
+each((c, i) => { l[pos[c]++] = i; });
+ts = s; tl = l; tx = X; tz = Z; tc = f;
+};
 m.up = i => { if (!pl) planes(); return [pl[i * 4], pl[i * 4 + 1], pl[i * 4 + 2]]; };
 m.under = (x, z, below, eps = -1e-6) => {
-const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell);
+const b = Math.floor((x - lo[0]) / tc), c = Math.floor((z - lo[1]) / tc);
 let best = -1, by = 0;
-if (b < 0 || c < 0 || b >= nx || c >= nz) return null;
-for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
-const i = list[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
+if (b < 0 || c < 0 || b >= tx || c >= tz) return null;
+for (let j = ts[c * tx + b], e = ts[c * tx + b + 1]; j < e; j++) {
+const i = tl[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
 if (Math.abs(d) < 1e-9) continue;
 const u = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, v = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, w = 1 - u - v;
 if (u < eps || v < eps || w < eps) continue;
@@ -582,17 +611,18 @@ if (!pl) planes();
 const mg = 0.0501 + 2 * rad, mc = 0.05 + rad, y0 = Math.min(a[1], b[1]) - mg, y1 = Math.max(a[1], b[1]) + mg;
 const x0 = Math.min(a[0], b[0]) - rad, x1 = Math.max(a[0], b[0]) + rad, z0 = Math.min(a[2], b[2]) - rad, z1 = Math.max(a[2], b[2]) + rad;
 let best = null;
-for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= col(Math.max(a[2], b[2]) + mc, lo[1], nz); c++)
-for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= col(Math.max(a[0], b[0]) + mc, lo[0], nx); e++)
-for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
-const i = list[j], k = i * 9, p = i * 4;
+const c1 = spot(Math.max(a[2], b[2]) + mc, lo[1], tz), e0 = spot(Math.min(a[0], b[0]) - mc, lo[0], tx), e1 = spot(Math.max(a[0], b[0]) + mc, lo[0], tx);
+for (let c = spot(Math.min(a[2], b[2]) - mc, lo[1], tz); c <= c1; c++)
+for (let e = e0; e <= e1; e++)
+for (let j = ts[c * tx + e], z = ts[c * tx + e + 1]; j < z; j++) {
+const i = tl[j], k = i * 9, p = i * 4;
 if (x1 < near[p] || x0 > near[p + 1] || z1 < near[p + 2] || z0 > near[p + 3]) continue;
-if (Math.min(t[k + 1], t[k + 4], t[k + 7]) > y1 || Math.max(t[k + 1], t[k + 4], t[k + 7]) < y0) continue;
+if (span[2 * i] > y1 || span[2 * i + 1] < y0) continue;
 const X = pl[p], Y = pl[p + 1], Z = pl[p + 2], S = X * a[0] + Y * a[1] + Z * a[2] + pl[p + 3], C = X * b[0] + Y * b[1] + Z * b[2] + pl[p + 3];
 const w = Y >= 0.5 ? 0 : rad * (1 - Y), T = rad * (1 + Y), down = S >= -1e-4;
 if (down ? !(C - w < -1e-4 && C < S) : !(two[i] && C + T > 1e-4 && C > S)) continue;
 const s = down ? S - w : S + T, f = down ? C - w : C + T, g = (down ? s <= 0 : s >= 0) ? 0 : s / (Math.abs(s - f) > 1e-12 ? s - f : 1);
-if (best && g >= best.t) continue;
+if (best && (g > best.t || g === best.t && (tc === cell || i >= best.tri))) continue;
 const o = down ? w : -T, q = [a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g], r = [q[0] - X * o, q[1] - Y * o, q[2] - Z * o], sg = two[i] ? -1 : 1;
 let ok = true;
 for (let h = 0; h < 9 && ok; h += 3) {
@@ -1625,15 +1655,17 @@ return { parse };
 const PGTrick = (() => {
 const Y = 3.2, RAD = Math.PI / 180, R = 0.14698039, G = 34.295295715332, MASS = 0.045926999, DRAG = 8e-5, DT = 0.02, CUP = 3 * R, STEEP = Math.cos(20 * RAD);
 const SHOW = 5, ENOUGH = 3, STICK = { 1: ["1W", "2W", "3W", "2I", "4I", "6I"], 2: ["1W", "2W", "3W"], 3: ["1W", "2W", "3W"] };
-const NEAR = 80 * Y, CLOSE = Y, NEARLY = 5 * Y;
-const COARSE = 160, MORE = 3200;
-const ZOOM = [[220, 12, 2.5, 0.05, 3, 0.06], [130, 8, 0.9, 0.02, 1, 0.02], [70, 12, 0.3, 0.008, 0.5, 0.01], [40, 20, 0.1, 0.0025, 0.2, 0.004], [26, 24, 0.03, 0.001, 0.15, 0.003]];
-const WIDEN = 2, WIDEN_N = 40, WINDOWS = 10, EARLY = 3, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
+const NEAR = 80 * Y;
+const COARSE = 160, MORE = 1200;
+const RACE = [[1, 24, 0.15, 0.003, 1 / 0], [3, 12, 0.05, 0.001, 3 * Y], [4, 10, 0.022, 0.0006, Y]];
+const WARM = 15 * Y, KEEP = 60, AGAIN = 200, SPREAD = 2.5, WORK = [1500, 5000];
+const WIDEN = 2, WIDEN_N = 40, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
 const WIDTH = 0.02, HARD = 0.04;
+const FEW = 20, HOT = 600;
+const TIGHT = 2;
 const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
-const AROUND = 3, AROUND_N = 100;
-const HOPE = 3, FULL = 30;
-const CYCLES = 3, LIMIT = 400000, PATIENCE = 75000, QUIET = 12;
+const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30;
+const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
 const pa = [0, 0, 0], pb = [0, 0, 0];
@@ -1733,6 +1765,7 @@ return o;
 }
 const score = r => r.skip ? 1e9 : r.end === "hole" ? 0 : r.near;
 function field(H, O, q) {
+H.refine();
 const { ball, pin } = q, I = q.I, sky = H.sky(), b = Math.atan2(ball[0] - pin[0], pin[2] - ball[2]), c = Math.cos(b), s = Math.sin(b), dist = flat(ball, pin) / Y, w = PGEngine.stats({ ...I, distance: dist });
 return { H, O, S: O && O.state(), ball, cup: pin, b, dist, sky, floor: sky.bottom - 50, wind: [c * w.wx - s * w.wz, 0, s * w.wx + c * w.wz], gust: H.gust(I.wind) };
 }
@@ -1750,35 +1783,27 @@ for (const g of plain) add(kind, ss, g, 0, ps);
 for (const level of ps > 1 ? [ps] : [1, 2]) {
 const part = (level === ps ? 0 : 3 * level) + kind;
 if (level !== ps) add(part, ss, wood, 0, level);
-for (const k of [1, 2, 3]) add(part, ss, pick(STICK[k]), k, level);
+for (const k of [3, 1, 2]) add(part, ss, pick(STICK[k]), k, level);
 }
 }
 if (q.mast && m < FULL) for (const ss of [true, false]) {
 const at = [[FULL, 0], [-FULL, 0]], level = ps || 1;
 for (const g of plain) add(9, ss, g, 0, ps, at, true);
 if (level !== ps) add(9, ss, wood, 0, level, at, true);
-for (const k of [1, 2, 3]) add(9, ss, pick(STICK[k]), k, level, at, true);
+for (const k of [3, 1, 2]) add(9, ss, pick(STICK[k]), k, level, at, true);
 }
 return out.sort((a, b) => a.part - b.part);
 }
 function hunt(C, q, job, found, beat) {
-let n = 0, best = 1 / 0, thin = 0, seed = job.seed >>> 0 || 1;
+let n = 0, best = 1 / 0, thin = 0, holes = 0, seed = job.seed >>> 0 || 1;
 const rnd = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const bell = sd => sd * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
-const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], tested = new Set();
+const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], held = [], tested = new Set();
 const value = k => (k - q.cal.x0) / q.cal.px, step = p => Math.round(q.cal.x0 + q.cal.px * p), fit = v => v >= low && v <= 1;
 const snap = p => q.cal ? Math.min(1, Math.max(low, value(step(p)))) : p, powers = p => (q.cal ? [-1, 0, 1].map(d => Math.min(1, value(step(p) + d))) : [-0.002, 0, 0.002].map(d => p + d)).filter((v, i, all) => fit(v) && all.indexOf(v) === i);
 const fire = (d, p, c, quick, trace) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace); };
 const ball = (d, p, c, quick) => { const r = fire(d, p, c, quick), s = score(r); if (s < best) best = s; return { d, p, c, s, wall: r.solid > 0 || r.mat >= 0 }; };
 const same = (d, c, list = done) => list.some(e => alike(e, cs[c], e.deg, d));
-function top(pool, n, da, dp) {
-const all = pool.filter(b => b.s <= NEAR).sort((a, b) => a.s - b.s), used = new Set(), out = [];
-const take = (rows, most) => { let k = 0; for (const b of rows) { if (k >= most) return; const cell = b.c + "," + Math.floor(b.d / da) + "," + Math.floor(b.p / dp); if (!used.has(cell)) { used.add(cell); out.push(b); k++; } } };
-const walls = all.filter(b => b.wall);
-if (walls.length && walls.length < all.length) take(walls, n >> 1);
-take(all, n - out.length);
-return out;
-}
 function widen(b) {
 let { d, p, c } = b, r = 0;
 for (let k = 0; k < WIDEN; k++) {
@@ -1819,59 +1844,88 @@ if (g.end === "hole" && g.steps === steps) return null;
 e.alt = { hole: g.end === "hole", danger: g.end === "hazard" || g.end === "none", left: g.at ? flat(g.at, C.cup) / Y : 0 };
 }
 const way = p => Math.atan2(p[0] - C.ball[0], p[2] - C.ball[2]) / RAD, side = c.curve ? turn(way(land), way(C.cup)) : Math.abs(e.deg);
-e.spare = e.width < HARD || kind === "ground" && side < PLAIN[0] && off < PLAIN[1] && !c.shot;
+e.tight = e.width < HARD; e.spare = e.tight || kind === "ground" && side < PLAIN[0] && off < PLAIN[1] && !c.shot;
 return e;
 }
-function harvest(pool, most) {
-const cells = new Map();
-for (const b of pool) if (b.s <= (most === EARLY ? 0 : 1)) { const k = b.c + "," + Math.floor(b.d / 0.5) + "," + Math.floor(b.p / 0.01); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
-const list = [...cells].filter(([k, [b]]) => !tested.has(k) && !same(b.d, b.c)).sort((a, b) => b[1].length - a[1].length).slice(0, most);
-const got = list.map(([k, rows]) => { tested.add(k); return widen(rows.reduce((a, b) => b.s < a.s ? b : a)); }).filter(b => b.r).map(gap).filter(w => { if (w && w.width < WIDTH) thin = Math.max(thin, w.width); return w && w.width >= WIDTH; }).sort((a, b) => ease(b) - ease(a));
-for (const w of got) { if (same(w.d, w.c)) continue; const e = entry(w); if (e) { mine.push(e); if (!e.spare) done.push(e); found(e); } }
+function race(b) {
+let all = [b];
+for (const [keep, m, sd, sp, quit] of RACE) {
+if (all[0].s === 0) break;
+if (all[0].s > quit) return null;
+const add = [];
+for (const a of all.slice(0, keep)) for (let i = 0, far = a.s / (C.dist * Y); i < m; i++) {
+const wide = i % 3 ? 0 : far, r = ball(a.d + bell(Math.max(sd, 35 * wide)), snap(Math.min(1, Math.max(low, a.p + bell(Math.max(sp, 0.3 * wide))))), a.c);
+add.push(r);
+if (r.s === 0) return r;
+}
+all = all.concat(add).sort((a, b) => a.s - b.s);
+}
+return all[0].s === 0 ? all[0] : null;
+}
+function settle(b) {
+const k = b.c + "," + Math.floor(b.d / 0.1) + "," + Math.floor(b.p / 0.002);
+if (tested.has(k)) return;
+tested.add(k);
+const m = widen(b), w = m.r ? gap(m) : null;
+if (!w) return;
+if (w.width < WIDTH) { thin = Math.max(thin, w.width); return; }
+if (w.width < HARD) held.push(w); else report(w);
+}
+function report(w) {
+if (same(w.d, w.c) || same(w.d, w.c, mine)) return;
+const e = entry(w);
+if (e) { mine.push(e); if (!e.spare) done.push(e); found(e); }
 }
 if (job.again) {
 const was = job.again, ok = w => w && w.width >= WIDTH ? w : null;
 let w = ok(gap({ d: was.deg, p: was.pct, c: 0 }));
 if (!w) {
 let pool = [{ d: was.deg, p: was.pct, c: 0 }];
-for (const [m, sd, sp] of [[500, 0.8, 0.01], [20, 0.12, 0.002], [20, 0.03, 0.001]]) pool = top(pool.flatMap(b => Array.from({ length: m }, () => ball(b.d + bell(sd), snap(Math.min(1, Math.max(low, b.p + bell(sp)))), 0))), 16, 0.05, 0.002);
+for (const [m, sd, sp] of [[500, 0.8, 0.01], [20, 0.12, 0.002], [20, 0.03, 0.001]]) pool = pool.flatMap(b => Array.from({ length: m }, () => ball(b.d + bell(sd), snap(Math.min(1, Math.max(low, b.p + bell(sp)))), 0))).sort((a, b) => a.s - b.s).slice(0, 16);
 for (const b of pool) if (!w && b.s === 0) w = ok(gap(widen(b)));
 }
 const e = w && entry(w);
 return { n, near: best, e: e ? { ...e, id: was.id, spare: false } : null };
 }
-const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true);
-let pool = [];
-const reach = {}, key = c => cs[c].club + "," + cs[c].shot;
+const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
+let warm = (job.warm || []).map(([d, p, c, s]) => ({ d, p, c, s })), queue = [];
+if (job.warm) alive.push(...job.alive);
+else {
+const pool = [], reach = {}, key = c => cs[c].club + "," + cs[c].shot;
 for (let c = 0; c < cs.length; c++) for (let i = 0; i < COARSE; i++) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
-const w = cs.map((_, c) => reach[key(c)] > NEAR ? 0 : 0.3), sum = () => w.reduce((a, b) => a + b, 0);
-if (!sum()) return { n, near: best, thin };
+cs.forEach((_, c) => { if (reach[key(c)] <= NEAR) alive.push(c); });
+if (!alive.length) return { n, near: best, thin, warm: [], alive };
+const w = cs.map(() => 0);
+for (const c of alive) w[c] = 0.3;
 for (const b of pool) if (w[b.c]) w[b.c] += Math.exp(-Math.min(b.s, 1e4) / (15 * Y));
-const all = sum();
+const all = w.reduce((a, b) => a + b, 0);
 w.forEach((v, c) => { for (let i = Math.round(v / all * MORE); i > 0; i--) pool.push(any(c)); });
-harvest(pool, EARLY);
-for (const [keep, m, sd, sp, da, dp] of ZOOM) {
-pool = top(pool, keep, da, dp);
-if (!pool.length) break;
-for (const b of pool.slice()) for (let i = 0; i < m; i++) { const p = Math.min(1, Math.max(low, b.p + bell(sp))); pool.push(ball(b.d + bell(sd), sp <= 0.003 ? snap(p) : p, b.c, sd > 2)); }
-harvest(pool, EARLY);
+pool.sort((a, b) => a.s - b.s);
+queue = pool.filter(b => b.s <= WARM);
+if (!queue.length) for (const b of pool.slice(0, 30)) if (b.s <= NEAR) for (let i = 0; i < 12; i++) { const r = ball(b.d + bell(SPREAD), Math.min(1, Math.max(low, b.p + bell(0.05))), b.c, true); if (r.s <= WARM) queue.push(r); }
+const hot = job.hot || [];
+if (hot.length && queue.length < FEW) for (let i = 0; i < HOT; i++) { const b = ball(hot[Math.floor(rnd() * hot.length)] + bell(SPREAD), low + rnd() * (1 - low), alive[Math.floor(rnd() * alive.length)], true); if (b.s <= WARM) queue.push(b); }
+queue.sort((a, b) => a.s - b.s);
+warm = queue.slice(0, KEEP);
 }
-harvest(pool, WINDOWS);
-const dirs = new Map();
-for (const b of pool) if (b.s === 0 && !same(b.d, b.c) && !same(b.d, b.c, mine)) { const k = Math.sign(cs[b.c].curve) + "," + cs[b.c].ss + "," + Math.floor(b.d / SAME); if (!dirs.has(k)) dirs.set(k, []); dirs.get(k).push(b); }
-let near = [];
-for (const rows of [...dirs.values()].sort((a, b) => b.length - a.length).slice(0, AROUND)) {
-const mid = rows.map(b => b.d).sort((a, b) => a - b)[rows.length >> 1], as = cs[rows[0].c];
-cs.forEach((c, i) => { if (w[i] && c.ss === as.ss && Math.sign(c.curve) === Math.sign(as.curve)) for (let k = 0; k < AROUND_N; k++) near.push(ball(mid + bell(0.6), low + rnd() * (1 - low), i)); });
+const stop = n + WORK[job.warm ? 1 : 0];
+for (let idle = 0; n < stop && idle < 3 && warm.length;) {
+if (!queue.length) {
+for (let i = 0; i < AGAIN; i++) {
+const a = warm[Math.floor(rnd() * warm.length)], b = ball(a.d + bell(SPREAD), i % 2 ? low + rnd() * (1 - low) : Math.min(1, Math.max(low, a.p + bell(0.05))), i % 2 ? alive[Math.floor(rnd() * alive.length)] : a.c, true);
+if (b.s <= WARM) { queue.push(b); if (warm.length < KEEP) warm.push(b); }
 }
-if (near.length) {
-for (const [keep, m, sd, sp, da, dp] of ZOOM.slice(1)) {
-near = top(near, keep, da, dp);
-for (const b of near.slice()) for (let i = 0; i < m; i++) { const p = Math.min(1, Math.max(low, b.p + bell(sp))); near.push(ball(b.d + bell(sd), sp <= 0.003 ? snap(p) : p, b.c)); }
+queue = queue.filter(b => !same(b.d, b.c)).sort((a, b) => a.s - b.s);
+idle = queue.length ? 0 : idle + 1;
+continue;
 }
-harvest(near, WINDOWS);
+const b = queue.shift();
+if (same(b.d, b.c) || same(b.d, b.c, mine)) continue;
+const hit = race(b);
+if (hit) { holes++; settle(hit); }
 }
-return { n, near: best, thin };
+for (const w of held.sort((a, b) => ease(b) - ease(a))) report(w);
+return { n, near: best, thin, holes, warm: warm.map(b => [b.d, b.p, b.c, b.s]), alive };
 }
 let C = null, Q = null;
 function work(m, send) {
@@ -1883,31 +1937,38 @@ let t = performance.now();
 send({ done: hunt(C, Q, m.job, e => send({ e }), () => { if (performance.now() - t > 500) { t = performance.now(); send({}); } }) });
 } catch (e) { send({ fail: true }); }
 }
-const THREADS = [[12, 6], [8, 4], [4, 2]];
+const THREADS = [[16, 8], [12, 6], [8, 4], [4, 2]];
 function threads() {
 const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
 return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
 }
 function runner(source, changed, size = threads()) {
-let pool = [], todo = [], spare = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null;
+let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null;
 const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0 };
 function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
+const show = e => { if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids }); };
 function finish() {
-for (const e of spare.sort((a, b) => b.ease - a.ease)) if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids });
+for (const e of spare.sort((a, b) => b.ease - a.ease)) show(e);
 close(); state.done = 1; changed();
 }
 const twin = e => state.list.some(s => alike(s, e, s.deg, e.deg));
 function more() {
-const k = state.thin && !state.list.length && !spare.length ? HOPE : 1;
+for (const e of spare.sort((a, b) => b.ease - a.ease)) show(e);
+spare = [];
+const k = state.thin && !state.list.length ? HOPE : 1;
 if (state.list.length >= ENOUGH || ++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
-todo = plan.filter(j => j.near <= (k > 1 ? NEARLY : CLOSE)); total += todo.length;
+const rate = j => (j.holes + 0.3) / (j.n + 3000);
+const live = plan.filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
+todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
+for (const j of plan) j.cold = false;
+for (const j of live.filter(j => !todo.includes(j)).sort((a, b) => a.n - b.n).slice(0, few)) { j.cold = true; todo.push(j); }
 return todo.length > 0;
 }
 function next() {
 for (const p of pool) if (p.ready && !p.job) {
 p.job = todo.shift() || null; p.quiet = 0;
 if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
-else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })) } });
+else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
 }
 if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
 }
@@ -1935,12 +1996,14 @@ if (state.list.length >= SHOW) return finish();
 next(); if (state.busy) changed();
 } else if (data.e) {
 if (twin(data.e) || state.list.length >= SHOW) return;
-if (data.e.spare) { spare.push(data.e); return; }
-state.list.push({ ...data.e, id: ++ids });
+if (data.e.spare && !(data.e.tight && state.list.filter(e => e.tight).length < TIGHT)) { spare.push(data.e); return; }
+show(data.e);
 if (state.list.length >= SHOW && !state.check) finish(); else changed();
 } else if (data.done) {
-p.job.near = data.done.near; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
-state.done = Math.min(0.99, ++count / total); next(); if (state.busy) changed();
+p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
+count++;
+state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + shots / (2 * LIMIT * (state.thin && !state.list.length ? HOPE : 1)) : count / (2 * total)));
+next(); if (state.busy) changed();
 }
 };
 p.w.onerror = e => { e.preventDefault(); if (pool.includes(p)) lose(p); };
@@ -1954,7 +2017,7 @@ close();
 fresh = () => this.start(buf, obj, q);
 const kept = old ? old.list.filter(e => (e.item ? q.mast : Math.abs(e.spin) <= Math.max(q.max, Math.abs(q.spin)) + 0.5) && Math.abs(e.curve) <= Math.max(q.bmax, Math.abs(q.I.curve)) + 0.5) : [], full = kept.length > 0 && old.full;
 if (full && !old.check) { Object.assign(state, { list: kept, busy: false, done: 1, why: "" }); return; }
-plan = jobs(q); todo = full ? [] : plan.slice(); if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length; spare = []; count = shots = cycle = 0; t0 = performance.now();
+plan = jobs(q); todo = full ? [] : plan.slice(); if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
 Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0 });
 for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
 if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }

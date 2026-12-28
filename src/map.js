@@ -163,14 +163,15 @@ const PGMap = (() => {
       return g.y;
     };
     // ชนพื้นแบบเกม (กติกาเดียวกับ terrain.py ของโปรแกรม PC) · ระนาบหันขึ้นเสมอ ด้านเดิมหันลง = ชนได้จากข้างใต้ด้วย
-    let pl = null, two = null, wall = null, near = null; // near = กรอบแนวราบที่ลูกจะชนสามเหลี่ยมนี้ได้ [x ต่ำสุด, สูงสุด, z ต่ำสุด, สูงสุด]
+    let pl = null, two = null, wall = null, near = null, span = null; // near = กรอบแนวราบที่ลูกจะชนสามเหลี่ยมนี้ได้ [x ต่ำสุด, สูงสุด, z ต่ำสุด, สูงสุด]
     const col = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
     function planes() {
-      near = new Float32Array(4 * N); pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
+      near = new Float32Array(4 * N); span = new Float32Array(2 * N); pl = new Float64Array(4 * N); two = new Uint8Array(N); wall = new Uint8Array(nx * nz);
       for (let i = 0, k = 0; i < N; i++, k += 9) {
         const ux = t[k + 3] - t[k], uy = t[k + 4] - t[k + 1], uz = t[k + 5] - t[k + 2], vx = t[k + 6] - t[k], vy = t[k + 7] - t[k + 1], vz = t[k + 8] - t[k + 2];
         const a = uy * vz - uz * vy, b = uz * vx - ux * vz, c = ux * vy - uy * vx, L = Math.sqrt(a * a + b * b + c * c), q = L > 1e-12 ? (b < 0 ? -1 : 1) / L : 0;
         two[i] = b < 0 ? 1 : 0;
+        span[2 * i] = Math.min(t[k + 1], t[k + 4], t[k + 7]); span[2 * i + 1] = Math.max(t[k + 1], t[k + 4], t[k + 7]);
         // sweep เผื่อขอบ 0.05 · ที่มุมแหลมจึงยื่นออกไปได้ถึง 0.05 / sin(ครึ่งมุม)
         const sharp = (o, p, q) => { let d = 0, P = 0, Q = 0; for (let j = 0; j < 3; j++) { const e = t[k + p + j] - t[k + o + j], f = t[k + q + j] - t[k + o + j]; d += e * f; P += e * e; Q += f * f; } const s = Math.sqrt((1 - d / Math.sqrt(P * Q)) / 2); return s > 1e-6 ? 0.0501 / s : 1e9; };
         const e = 0.01 + Math.max(sharp(0, 3, 6), sharp(3, 6, 0), sharp(6, 0, 3));
@@ -179,14 +180,45 @@ const PGMap = (() => {
       }
       for (let c = 0; c < nx * nz; c++) for (let j = start[c]; j < start[c + 1]; j++) if (pl[list[j] * 4 + 1] < 0.5 || two[list[j]]) wall[c] = 1;
     }
+    /* ตารางที่ under กับ sweep ใช้ · refine() = เปลี่ยนเป็นช่องเล็กลง 8 เท่า ช่องหนึ่งเก็บเฉพาะสามเหลี่ยมที่พาดผ่านช่องนั้นจริง (เผื่อขอบเท่าที่ sweep ยอมให้)
+       ผลเหมือนตารางเดิม ลูกที่ไหลบนน้ำแข็งคิดเร็วขึ้นราวหนึ่งในสาม · ใช้เวลาสร้างหลายสิบ ms จึงเรียกเฉพาะในเธรดที่ยิงลูกจำนวนมาก (ลายพิเศษ) */
+    const EDGE = 0.06;
+    let ts = start, tl = list, tx = nx, tz = nz, tc = cell;
+    const spot = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / tc)));
+    m.refine = () => {
+      if (tc < cell) return;
+      if (!pl) planes();
+      const f = Math.max(cell / 8, 1), X = Math.floor((hi[0] - lo[0]) / f) + 1, Z = Math.floor((hi[1] - lo[1]) / f) + 1, A = new Float64Array(9), at = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / f)));
+      const each = put => {
+        for (let i = 0, k = 0; i < N; i++, k += 9) {
+          for (let j = 0; j < 9; j += 3) { // เส้นตรงของแต่ละด้าน: ในสามเหลี่ยม (เผื่อขอบ) = ไม่ติดลบทั้งสามด้าน · ตั้งฉากจนเป็นเส้น = ใช้แค่กรอบ
+            const x = t[k + j], z = t[k + j + 2], n = (j + 3) % 9, o = (j + 6) % 9, ex = t[k + n] - x, ez = t[k + n + 2] - z, L = Math.sqrt(ex * ex + ez * ez) || 1, d = (ex * (t[k + o + 2] - z) - ez * (t[k + o] - x)) / L, s = Math.abs(d) < 1e-3 ? 0 : d < 0 ? -1 / L : 1 / L;
+            A[j] = -ez * s; A[j + 1] = ex * s; A[j + 2] = (ez * x - ex * z) * s + EDGE;
+          }
+          // กรอบที่ลูกจะชนได้ แต่ไม่เกินช่องใหญ่ที่สามเหลี่ยมนี้อยู่
+          const big = (a, q) => { const u = Math.min(t[k + a], t[k + a + 3], t[k + a + 6]), v = Math.max(t[k + a], t[k + a + 3], t[k + a + 6]), o = lo[q]; return [Math.max(near[i * 4 + a], o + Math.floor((u - o) / cell) * cell), Math.min(near[i * 4 + a + 1], o + (Math.floor((v - o) / cell) + 1) * cell)]; }, [x0, x1] = big(0, 0), [z0, z1] = big(2, 1);
+          for (let c = at(z0, lo[1], Z), c1 = at(z1, lo[1], Z); c <= c1; c++) for (let b = at(x0, lo[0], X), b1 = at(x1, lo[0], X); b <= b1; b++) {
+            const x = lo[0] + b * f, z = lo[1] + c * f;
+            let ok = true;
+            for (let j = 0; j < 9 && ok; j += 3) ok = A[j] * (A[j] > 0 ? x + f : x) + A[j + 1] * (A[j + 1] > 0 ? z + f : z) + A[j + 2] >= -1e-6;
+            if (ok) put(c * X + b, i);
+          }
+        }
+      }, s = new Int32Array(X * Z + 1);
+      each(c => s[c + 1]++);
+      for (let i = 0; i < X * Z; i++) s[i + 1] += s[i];
+      const pos = s.slice(), l = new Int32Array(s[X * Z]);
+      each((c, i) => { l[pos[c]++] = i; });
+      ts = s; tl = l; tx = X; tz = Z; tc = f;
+    };
     m.up = i => { if (!pl) planes(); return [pl[i * 4], pl[i * 4 + 1], pl[i * 4 + 2]]; };
     // สามเหลี่ยมชั้นสูงสุดที่ไม่สูงกว่า below: { t, y } หรือ null
     m.under = (x, z, below, eps = -1e-6) => {
-      const b = Math.floor((x - lo[0]) / cell), c = Math.floor((z - lo[1]) / cell);
+      const b = Math.floor((x - lo[0]) / tc), c = Math.floor((z - lo[1]) / tc);
       let best = -1, by = 0;
-      if (b < 0 || c < 0 || b >= nx || c >= nz) return null;
-      for (let j = start[c * nx + b]; j < start[c * nx + b + 1]; j++) {
-        const i = list[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
+      if (b < 0 || c < 0 || b >= tx || c >= tz) return null;
+      for (let j = ts[c * tx + b], e = ts[c * tx + b + 1]; j < e; j++) {
+        const i = tl[j], k = i * 9, x1 = t[k], z1 = t[k + 2], x2 = t[k + 3], z2 = t[k + 5], x3 = t[k + 6], z3 = t[k + 8], d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
         if (Math.abs(d) < 1e-9) continue;
         const u = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, v = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, w = 1 - u - v;
         if (u < eps || v < eps || w < eps) continue;
@@ -208,17 +240,18 @@ const PGMap = (() => {
       const mg = 0.0501 + 2 * rad, mc = 0.05 + rad, y0 = Math.min(a[1], b[1]) - mg, y1 = Math.max(a[1], b[1]) + mg;
       const x0 = Math.min(a[0], b[0]) - rad, x1 = Math.max(a[0], b[0]) + rad, z0 = Math.min(a[2], b[2]) - rad, z1 = Math.max(a[2], b[2]) + rad;
       let best = null;
-      for (let c = col(Math.min(a[2], b[2]) - mc, lo[1], nz); c <= col(Math.max(a[2], b[2]) + mc, lo[1], nz); c++)
-        for (let e = col(Math.min(a[0], b[0]) - mc, lo[0], nx); e <= col(Math.max(a[0], b[0]) + mc, lo[0], nx); e++)
-          for (let j = start[c * nx + e]; j < start[c * nx + e + 1]; j++) {
-            const i = list[j], k = i * 9, p = i * 4;
+      const c1 = spot(Math.max(a[2], b[2]) + mc, lo[1], tz), e0 = spot(Math.min(a[0], b[0]) - mc, lo[0], tx), e1 = spot(Math.max(a[0], b[0]) + mc, lo[0], tx);
+      for (let c = spot(Math.min(a[2], b[2]) - mc, lo[1], tz); c <= c1; c++)
+        for (let e = e0; e <= e1; e++)
+          for (let j = ts[c * tx + e], z = ts[c * tx + e + 1]; j < z; j++) {
+            const i = tl[j], k = i * 9, p = i * 4;
             if (x1 < near[p] || x0 > near[p + 1] || z1 < near[p + 2] || z0 > near[p + 3]) continue;
-            if (Math.min(t[k + 1], t[k + 4], t[k + 7]) > y1 || Math.max(t[k + 1], t[k + 4], t[k + 7]) < y0) continue;
+            if (span[2 * i] > y1 || span[2 * i + 1] < y0) continue;
             const X = pl[p], Y = pl[p + 1], Z = pl[p + 2], S = X * a[0] + Y * a[1] + Z * a[2] + pl[p + 3], C = X * b[0] + Y * b[1] + Z * b[2] + pl[p + 3];
             const w = Y >= 0.5 ? 0 : rad * (1 - Y), T = rad * (1 + Y), down = S >= -1e-4;
             if (down ? !(C - w < -1e-4 && C < S) : !(two[i] && C + T > 1e-4 && C > S)) continue;
             const s = down ? S - w : S + T, f = down ? C - w : C + T, g = (down ? s <= 0 : s >= 0) ? 0 : s / (Math.abs(s - f) > 1e-12 ? s - f : 1);
-            if (best && g >= best.t) continue;
+            if (best && (g > best.t || g === best.t && (tc === cell || i >= best.tri))) continue; // เสมอกัน (ตรงขอบร่วม) = ชิ้นที่มาก่อน
             const o = down ? w : -T, q = [a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g], r = [q[0] - X * o, q[1] - Y * o, q[2] - Z * o], sg = two[i] ? -1 : 1;
             let ok = true;
             for (let h = 0; h < 9 && ok; h += 3) { // ต้องอยู่ในสามเหลี่ยม เผื่อขอบ 0.05
