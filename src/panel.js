@@ -88,7 +88,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   const ground = () => { const p = own.ground ? null : pct(); return p ? p.v : hint() ?? (!own.ground && under() || { pct: man.ground }).pct; };
   const fwd = () => { const s = slope(); return !s ? 0 : s.map ? s.fwd : Math.round(s.fwd / BRK * 10) / 10 * BRK; }; // ปัดเท่า Break: หน้าปัดแกว่งนิดเดียวไม่ต้องคิดช็อตใหม่
   const brk = () => { const s = own.brk ? null : slope(), k = s && s.map ? 100 : 10; return s ? Math.round(s.side / BRK * k) / k + 0 : man.brk; };
-  const offOf = g => g.aim !== null ? g.aim : wind !== null && g.arrow !== null ? ((g.arrow - wind + 540) % 360 + 360) % 360 - 180 : null, aimOff = () => offOf(G) ?? 0;
+  const offOf = g => { const a = g.arrow ?? (V && V.arrow); return g.aim !== null ? g.aim : wind !== null && a !== null ? ((a - wind + 540) % 360 + 360) % 360 - 180 : null; }, aimOff = () => offOf(G) ?? 0;
   // อ่านในเธรดแยก เกมจึงไม่สะดุด · เปิดเธรดไม่ได้ (scan.slow) = อ่านในหน้าเกม ต้องอ่านห่าง ๆ และเลิกเร็ว
   const scan = PGLie.scanner(PGSource), LIE_SLOW = 14000, lieStop = () => scan.slow() ? LIE_SLOW : LIE_STOP;
   function watchLie(now) {
@@ -161,11 +161,59 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     known = { lo, hi, zero, at: zero ?? (lo + hi) / 2, last };
     if (wind === null || !(Math.abs(turned(wind, known.at)) <= Math.max(known.at - lo, hi - known.at))) wind = known.at;
   }
+  // ลมจากภาพหน้าปัด: ลูกศรชี้เทียบทิศที่กล้องหัน จึงใช้เฉพาะตอนหยุดหันจนกล้องตามทัน แล้วใช้ค่ากลางของหลายครั้ง
+  // V = { aim: มุมเล็งที่เห็นล่าสุด, still: หยุดหันเมื่อไร, list: [ทิศเทียบธง, หยุดมานานแค่ไหน], ws, say: ความเร็วที่เพิ่งอ่าน (ต้องเห็นซ้ำ), next, at, was: ค่าก่อนหน้า, odd: ไม่ตรงติดกันกี่ครั้ง, arrow: ลูกศรล่าสุด ใช้หามุมเล็งเมื่อเกมไม่แสดงมุมเล็ง }
+  let V = null, tol = 0;
+  const calmDown = now => { V = { aim: G ? G.aim : null, still: now, list: [], ws: V && V.ws !== null && G && G.dist === V.dist ? V.ws : null, dist: G ? G.dist : null, say: null, next: 0, at: now, was: null, odd: 0, arrow: null }; tol = 0; };
+  const middle = a => { const b = a.map(v => turned(v, a[0])).sort((x, y) => x - y), n = b.length; return a[0] + (b[(n - 1) >> 1] + b[n >> 1]) / 2; };
+  function gust(r, aim, now) { // r = { ws, deg } หรือ null
+    const S = V;
+    if (!r || r.ws === null && r.deg === null) return;
+    if (r.ws !== null) { if (r.ws === S.say) S.ws = r.ws; S.say = r.ws; }
+    if (r.deg === null) return;
+    const rel = r.deg - aim, calm = now - S.still, same = S.was !== null && Math.abs(turned(rel, S.was)) < 0.6;
+    S.was = rel;
+    if (!same) return; // กล้องยังตามไม่ทัน หรืออ่านพลาด
+    if (tol === 0 && wind !== null && Math.abs(turned(rel, wind)) < 0.6) { S.odd = 0; S.list.push([rel, calm]); return; } // ลมที่คิดกลับจากแผนที่ตรงเป๊ะแล้ว ไม่ต้องแก้
+    if (wind !== null && S.list.length > 2 && Math.abs(turned(rel, wind)) > 1) { if (++S.odd < 3) return; S.list = []; S.odd = 0; } // ลมเปลี่ยนจริง (ไอเทมหันลม)
+    S.list.push([rel, calm]);
+    const late = S.list.filter(v => v[1] > 1200), use = (late.length > 1 ? late : S.list).slice(-9), at = middle(use.map(v => v[0])), wide = use.length > 5 ? 0.08 : use.length > 2 ? 0.14 : 0.25;
+    if (wind === null || use.length < 2 || Math.abs(turned(wind, at)) > wide / 2 || wide < tol) { wind = Math.round(turned(at, 0) * 100) / 100; tol = wide; }
+  }
+  // มุมเล็งที่เชื่อได้ ณ ตอนนี้ · เกมไม่แสดงมุมเล็ง = เริ่มตาเกมเล็งตรงธงให้ หรือธงอยู่กลางจอ
+  const aimed = now => G.aim !== null ? G.aim : G.facing || since && now - since < 1500 ? 0 : null;
+  function watchWind(now) {
+    if (!V) calmDown(now);
+    const S = V, aim = aimed(now);
+    if (G.aim !== S.aim) { S.aim = G.aim; S.still = now; S.was = null; }
+    if (aim === null && wind === null) { S.was = null; return; }
+    if (now < S.next || now - S.still < 300) return;
+    const done = S.ws === 0 || S.list.length > 5 || tol === 0 && wind !== null && S.list.length > 2;
+    if (G.live) { S.next = now + 150; if (G.live.deg !== null) S.arrow = G.live.deg; if (aim !== null) gust(G.live, aim, now); return; }
+    if (scan.busy()) return;
+    const box = G.dial && PGWind.place(G.dial, PGReader.vane(), G.top);
+    if (!box) { S.next = now + 500; return; }
+    const at = G.aim, dist = G.dist;
+    scan.read(G.dial, (r, ms, cost) => {
+      const t = performance.now();
+      // รู้ลมพอใช้แล้ว: เว้นห่างให้ตัวอ่านพื้นได้เธรดก่อน ตัวเลข % หันมาให้เห็นแค่ครึ่งวินาที
+      S.next = t + Math.max(done && S.ws !== null ? at === null ? 600 : 1500 : S.ws !== null && S.list.length > 2 ? 500 : 150, Math.min(400, ms), 40 * cost);
+      if (S !== V || !G || G.dist !== dist || G.aim !== at) return;
+      if (r && r.deg !== null && (S.arrow === null || Math.abs(turned(r.deg, S.arrow)) > 0.15)) S.arrow = r.deg; // ขยับนิดเดียว = อ่านแกว่ง ไม่ใช่หัน
+      if (aim !== null) gust(r, aim, t);
+    }, box);
+  }
   function windNow(now) {
-    if (G.arrow === null) return;
+    if (G.arrow === null) { watchWind(now); return; }
     if (G.aim !== null) narrow();
     else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; } // เริ่มตา: เกมเล็งตรงธงให้
     else if (!since && wind === null && G.facing) wind = G.arrow;
+  }
+  // รู้ตำแหน่งลูกแน่ชัด = รู้ลมตรงเป๊ะ (ทิศในโลกเป็นองศาเต็ม) ใช้แทนค่าที่อ่านจากภาพ
+  function exactWind() {
+    const C = course && course.state;
+    if (!tol || !G.turn || !C || !C.ball || C.wind === null || C.wind === undefined || wind === null || Math.abs(turned(C.wind, wind)) > tol + 0.3) return;
+    wind = C.wind; tol = 0;
   }
   // ไม้ที่สั้นที่สุดที่ตีถึงธงด้วยค่าปัจจุบัน (โบนัสระยะเท่าไม้ที่ถือ)
   let reachKey = "", reachClub = null, reachSpin = 0;
@@ -341,10 +389,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       if (up) return { over: true, warn: `PT ${R.range}y แรงไม่พอ เปลี่ยนเป็น PT ${up}y` };
       return { R, warn: R.pct > 1 ? "แรงไม่พอ ตีเต็มก็ไม่ถึงหลุม" : check || (R.map ? R.unsure ? "ยังไม่แน่ใจตำแหน่งลูก ทิศอาจคลาด" : "" : G.dist > 8 && !own.brk ? "ไม่รู้ความลาดตลอดทาง ทิศอาจคลาดมาก" : "") };
     }
-    if (G.ws === null) return { wait: "อ่านลมจากเกมไม่ได้" };
+    if (G.ws === null) return { wait: G.arrow === null && V && performance.now() - V.at < 9000 ? "กำลังอ่านลม" : "อ่านลมจากเกมไม่ได้" };
     const I = inputs();
     if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
-    if (G.ws > 0 && wind === null) return { wait: since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านค่าใหม่" };
+    if (G.ws > 0 && wind === null) return { wait: G.arrow === null ? V && performance.now() - V.at < 9000 ? "กำลังอ่านลม" : aimed(performance.now()) === null ? "เล็งตรงธงสักครู่ เพื่ออ่านลม" : "อ่านทิศลมจากเกมไม่ได้" : since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านค่าใหม่" };
     let R, Z, note = "", over = false;
     if (style === TRICK) {
       const A = tricky(I);
@@ -546,7 +594,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (!G.turn && G.mine && onTurn && G.dist === lastDist) G.turn = true;
     onTurn = G.turn;
     if (G.turn && G.dist !== null && G.dist !== lastDist) { // ช็อตใหม่: พื้นกับ Break ของลูกเดิมใช้ต่อไม่ได้
-      man.ground = 100; man.brk = 0; own = {}; wind = known = null; lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
+      man.ground = 100; man.brk = 0; own = {}; wind = known = null; calmDown(now); lie = { at: now, side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0, off: null }; since = first ? 0 : now; lastDist = G.dist;
       if (style === TRICK) leaveTrick();
     }
     if (style !== TRICK) { if (!G.turn) usual = style; }
@@ -555,7 +603,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const T = trips[trips.length - 1]; // ข้อความตอนลูกหยุดของทุกคนในห้อง: เก็บไว้หาช็อตของเราตอนถึงตา
     if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
     if (G.spin !== null) spinSeen = Math.max(spinSeen, Math.round(Math.abs(G.spin)));
-    if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
+    if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
+    if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
+    exactWind();
     draw();
   }
   function step(k, d) {
@@ -623,7 +673,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();
     else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
-    else if (G && G.arrow !== null) { known = null; wind = G.arrow - (G.aim || 0); since = 0; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
+    else if (G) { known = null; wind = G.arrow === null ? null : G.arrow - (G.aim || 0); since = 0; calmDown(performance.now()); V.ws = null; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
   });
   $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
   const onSize = () => place(cfg.x, cfg.y);

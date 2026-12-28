@@ -33,19 +33,27 @@ const PGReader = (() => {
     const p = q(".pin-distance"), b = p && p.getBoundingClientRect(), c = field(), w = c && c.getBoundingClientRect();
     return !!b && b.width > 0 && !!w && w.width > 0 && Math.abs(b.left + b.width / 2 - w.left - w.width / 2) < 4;
   }
+  // หน้าปัดลม: ก่อน 2026-12-29 เกมเขียนมุมเป็น deg เทียบทิศที่เล็ง · ตอนนี้เขียนเป็น rad เฉพาะช่วงที่ภาพ HUD ยังไม่พร้อม แล้วปล่อยค่าเก่าค้างไว้ จึงใช้ได้เมื่อไม่มีคลาส original เท่านั้น
+  // คืน { deg: แบบเดิม หรือ null, live: { ws, deg } ค่าที่หน้าเว็บเขียนอยู่ (มุมเทียบทิศที่กล้องหัน) หรือ null }
+  const aerialOn = () => { const l = q(".aim-line"); return !!l && !l.hidden && l.style.display !== "none"; }; // เส้นเล็งมีเฉพาะมุมสูง
+  function breeze(hud) {
+    const a = q(".wind .arrow"), t = a ? a.style.transform || "" : "", ws = pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), deg = pick(t, /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/);
+    if (deg !== null) return { ws, deg, live: null };
+    const rad = pick(t, /^rotate\((-?[\d.]+(?:e-?\d+)?)rad\)$/), top = aerialOn();
+    return { ws: null, deg: null, live: rad === null || !hud || hud.classList.contains("original") ? null : { ws, deg: top ? rad * 180 / Math.PI : Math.atan2(Math.sin(rad) * Math.sin(70 * Math.PI / 180), Math.cos(rad)) * 180 / Math.PI } };
+  }
   function read() {
-    const hud = q(".shot-hud"), pin = q(".pin-mark"), arrow = q(".wind .arrow");
+    const hud = q(".shot-hud"), pin = q(".pin-mark"), air = breeze(hud), calm = q(".wind-1m");
     const label = (q("pb-socket.club") || hud || document.body).getAttribute("label") || "";
     const putt = /^PT(?:\s+(\d+)y)?/.exec(label);
     const spin = attrNum("pb-gauge", "spin", 1), curve = attrNum("pb-gauge", "curve", 1), special = q(".tc-special"), on = special && special.querySelector(".chosen[data-special]");
-    const deg = arrow ? pick(arrow.style.transform || "", /^rotate\((-?[\d.]+(?:e-?\d+)?)deg\)$/) : null;
     return {
       game: !!hud,
       mine: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying"), // เกมยังให้เราตีอยู่ แม้ธงพ้นกล้องจนเกมซ่อนหมุด (ตัวเลขระยะเดิมค้างอยู่ในหน้า)
       turn: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying") && !!pin && shown(pin),
       dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
       course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
-      ws: pick(text(".wind .speed"), /^(\d+(?:\.\d+)?)\s*m$/), arrow: deg, aim: aim(), half, facing: facing(), dial: q(".original-hud"),
+      ws: air.ws, arrow: air.deg, live: air.live, calm: !!calm && !calm.hidden /* ไอเทมลม 1m */, aim: aim(), half, facing: facing(), top: aerialOn(), dial: q(".original-hud"),
       rng: attrNum("pb-bar", "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
       // ป้ายตอนลูกหยุด (ข้อความค้างอยู่แม้ป้ายซ่อนแล้ว): ระยะจากจุดที่ตี กับระยะถึงธง
@@ -79,17 +87,35 @@ const PGReader = (() => {
   // จอสัมผัส เกมยืดหลอดให้หนา 1.7 เท่าเองแม้ไม่ได้จัด · สูตรเดียวกับหน้าจัดหน้าจอของเกม
   const lim = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
   let gaugeKey = "", gaugeWas = null;
+  const stored = () => { try { return localStorage.getItem("pangyaweb.layout.v1"); } catch (e) { return null; } }; // null = ใช้ตำแหน่งตั้งต้น
+  function custom(raw, id, touch, iw, ih) { try { const D = JSON.parse(raw).devices[`${touch ? "touch" : "mouse"}.${!touch ? "desktop" : Math.min(iw, ih) < 600 ? "phone" : "tablet"}.${iw >= ih ? "landscape" : "portrait"}`]; return D.presets[D.active].elements[id] || {}; } catch (e) { return {}; } } // ไม่ได้จัดหน้าจอ = {}
+  // ที่ที่ผู้เล่นย้ายส่วนหนึ่งของ HUD ไป · B = กรอบเดิม C = กรอบหลังยืด { x, y: กลาง, w, h } k = ย่อขยาย → จุดกลางใหม่ (สูตรเดียวกับหน้าจัดหน้าจอของเกม)
+  function moved(set, B, C, k, iw, ih) {
+    const p = q(".hl-safe-probe"), r = p && p.getBoundingClientRect(), P = r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: 0, y: 0, w: iw, h: ih };
+    const side = { l: 0, c: 0.5, r: 1, t: 0, m: 0.5, b: 1 }, r1 = v => Math.round(v * 10) / 10;
+    const third = (v, a) => a[v < 1 / 3 ? 0 : v > 2 / 3 ? 2 : 1], at = set.at || (() => { const a = third((B.y - P.y) / P.h, "tmb") + third((B.x - P.x) / P.w, "lcr"), u = side[a[1]], v = side[a[0]]; return { anchor: a, dx: r1(B.x + B.w * (u - 0.5) - P.x - P.w * u), dy: r1(B.y + B.h * (v - 0.5) - P.y - P.h * v) }; })();
+    const keep = (v, n, a, m) => n >= m ? a + m / 2 : Math.min(a + m - n / 2, Math.max(a + n / 2, v)), u = side[at.anchor[1]], v = side[at.anchor[0]];
+    return { cx: keep(P.x + P.w * u + at.dx + C.w * k * (0.5 - u), C.w * k, P.x, P.w), cy: keep(P.y + P.h * v + at.dy + C.h * k * (0.5 - v), C.h * k, P.y, P.h) };
+  }
+  // แกนลูกศรลมบน canvas ของ HUD: { x, y: พิกเซลของหน้าเว็บนับจากมุมซ้ายบนของ canvas, u: พิกเซลต่อหน่วย (จอสูง 480) } หรือ null
+  function vane() {
+    const c = q(".original-hud"), b = c && c.getBoundingClientRect();
+    if (!b || b.width < 100 || b.height < 100) return null;
+    const iw = window.innerWidth, ih = window.innerHeight, s = Math.min(b.height / 480, b.width / 700), W = b.width / s, H = b.height / s, set = custom(stored(), "hud.wind", document.documentElement.classList.contains("touch"), iw, ih), k = lim(set.scale, 0.8, 1.8, 1);
+    let x = b.left + (W - 50) * s, y = b.top + (H - 57) * s;
+    if (set.at || k !== 1) {
+      const x0 = Math.max(0, W - 114), y0 = Math.max(0, H - 122), B = { x: b.left + (x0 + W) / 2 * s, y: b.top + (y0 + H) / 2 * s, w: (W - x0) * s, h: (H - y0) * s }, { cx, cy } = moved(set, B, B, k, iw, ih);
+      x = cx + k * (x - B.x); y = cy + k * (y - B.y);
+    }
+    return { x: x - b.left, y: y - b.top, u: s * k };
+  }
   function gauge() {
     const c = q(".original-hud"), b = c && c.getBoundingClientRect();
     if (!b || b.width < 100 || b.height < 100) return null;
     const touch = document.documentElement.classList.contains("touch"), club = q("pb-socket.club"), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), iw = window.innerWidth, ih = window.innerHeight;
-    let raw = null; try { raw = localStorage.getItem("pangyaweb.layout.v1"); } catch (e) { /* ใช้ตำแหน่งตั้งต้น */ }
-    const key = [b.left, b.top, b.width, b.height, iw, ih, touch, putt, raw].join();
+    const raw = stored(), key = [b.left, b.top, b.width, b.height, iw, ih, touch, putt, raw].join();
     if (key === gaugeKey) return gaugeWas;
-    let set = null;
-    try { const D = JSON.parse(raw).devices[`${touch ? "touch" : "mouse"}.${!touch ? "desktop" : Math.min(iw, ih) < 600 ? "phone" : "tablet"}.${iw >= ih ? "landscape" : "portrait"}`]; set = D.presets[D.active].elements["hud.bar"]; } catch (e) { /* ไม่ได้จัดหน้าจอ */ }
-    set = set || {};
-    const s = Math.min(b.height / 480, b.width / 700), W = b.width / s, H = b.height / s, Y = H - 62; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
+    const set = custom(raw, "hud.bar", touch, iw, ih), s = Math.min(b.height / 480, b.width / 700), W = b.width / s, H = b.height / s, Y = H - 62; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
     const L = touch ? Math.max(360, Math.min(W - 276, 0.6 * W)) : 360, w = lim(set.w, 0.8, 1.6, 1), h = lim(set.h, 0.8, 3, touch ? 1.7 : 1), thin = Math.min(w, h);
     let k = lim(set.scale, 0.8, 1.8, 1); if (k * thin < 0.8) k = Math.min(1.8, 0.8 / thin);
     const mid = putt ? Y - 0.5 : Y + 4.5, top = putt ? Y - 17 : Y - 6, end = Y + 26, tall = (y, f) => y < top ? y + (top - mid) * (f - 1) : y > end ? y + (end - mid) * (f - 1) : mid + (y - mid) * f;
@@ -97,11 +123,7 @@ const PGReader = (() => {
     const box = (g, f) => { const x0 = 90, x1 = Math.min(W, 155 + L * g), y0 = Math.max(0, tall(Y - 36, f)), y1 = Math.min(H, tall(Y + 47, f)); return { x: b.left + (x0 + x1) / 2 * s, y: b.top + (y0 + y1) / 2 * s, w: (x1 - x0) * s, h: (y1 - y0) * s }; };
     let X = x => b.left + x * s, V = y => b.top + tall(y, h) * s;
     if (set.at || k !== 1 || w !== 1 || h !== 1) {
-      const p = q(".hl-safe-probe"), r = p && p.getBoundingClientRect(), P = r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : { x: 0, y: 0, w: iw, h: ih };
-      const B = box(1, 1), C = box(w, h), side = { l: 0, c: 0.5, r: 1, t: 0, m: 0.5, b: 1 }, r1 = v => Math.round(v * 10) / 10;
-      const third = (v, a) => a[v < 1 / 3 ? 0 : v > 2 / 3 ? 2 : 1], at = set.at || (() => { const a = third((B.y - P.y) / P.h, "tmb") + third((B.x - P.x) / P.w, "lcr"), u = side[a[1]], v = side[a[0]]; return { anchor: a, dx: r1(B.x + B.w * (u - 0.5) - P.x - P.w * u), dy: r1(B.y + B.h * (v - 0.5) - P.y - P.h * v) }; })();
-      const keep = (v, n, a, m) => n >= m ? a + m / 2 : Math.min(a + m - n / 2, Math.max(a + n / 2, v)), u = side[at.anchor[1]], v = side[at.anchor[0]];
-      const cx = keep(P.x + P.w * u + at.dx + C.w * k * (0.5 - u), C.w * k, P.x, P.w), cy = keep(P.y + P.h * v + at.dy + C.h * k * (0.5 - v), C.h * k, P.y, P.h), X0 = X, V0 = V;
+      const C = box(w, h), { cx, cy } = moved(set, box(1, 1), C, k, iw, ih), X0 = X, V0 = V;
       X = x => cx + k * (X0(x) - C.x); V = y => cy + k * (V0(y) - C.y);
     }
     const x0 = X(140);
@@ -170,5 +192,5 @@ const PGReader = (() => {
     const b = v > 0 && v <= 1 && bar(), g = b && gauge();
     return g ? { x: (b.x0 + v * b.px + 0.5) / b.u, y0: g.y0, y1: g.y1 } : null; // + ครึ่งพิกเซล = กลางพิกเซลที่เมาส์ต้องชี้
   }
-  return { read, sight, bar, step, spot, watch };
+  return { read, sight, bar, step, spot, watch, vane };
 })();

@@ -1,4 +1,5 @@
 /* ใช้แผนที่กับค่าที่เกมแสดง: รู้หลุมจากแท่นที หาตำแหน่งลูกด้วยทิศลม และหาพื้นที่ลูกตก (คำนวณอย่างเดียว)
+   tol = ลมที่อ่านจากภาพคลาดได้กี่องศา (0 = ตรงเป๊ะ): ทิศในโลกเป็นองศาเต็ม จึงปัดแล้วคิดกลับเป็นลมที่ตรงเป๊ะได้เมื่อรู้ตำแหน่งลูกแน่ (state.wind)
    เกมวาดฉากโดยกลับเครื่องหมาย z ทิศในโลกจึงเป็น φ = atan2(-dz, dx) เพิ่มขึ้นเมื่อหันขวา · ลม = ทิศที่ลมพัดไปเทียบแนวธง (องศา, + = ขวา) */
 const PGCourse = (() => {
   const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06, BRK = 0.00875;
@@ -22,9 +23,10 @@ const PGCourse = (() => {
     }
     return [...by].map(([k, n]) => k + " " + n.sort((a, b) => a - b).join("/")).join(", ");
   }
+  const turned = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
   const bearing = (a, b) => Math.atan2(a[2] - b[2], b[0] - a[0]) / RAD;
   // ลมที่ชี้ธงพอดีมาจากไอเทมหันลม ใช้เป็นเข็มทิศไม่ได้
-  const usable = q => q.ws > 0 && q.wind !== null && Math.abs(((q.wind + 540) % 360 + 360) % 360 - 180) > 0.03;
+  const usable = q => q.ws > 0 && q.wind !== null && Math.abs(turned(q.wind, 0)) > 0.03 + (q.tol || 0);
 
   // ความเอียงของพื้นเทียบแนวธง เหมือนที่หน้าปัดแสดง: side + = ลาดลงขวา, fwd + = ลาดลงไปทางธง
   const tilt = (n, phi) => { const c = Math.cos(phi * RAD), s = Math.sin(phi * RAD); return { side: -n[0] * s - n[2] * c, fwd: n[0] * c - n[2] * s }; };
@@ -42,7 +44,8 @@ const PGCourse = (() => {
 
   // ตำแหน่งลูกโดยไม่ใช้ลม: ตอนลูกหยุดเกมเขียนระยะจากจุดที่ตี (trip) กับระยะถึงธง (dist) = วงกลมสองวงตัดกัน แล้วให้ความสูงกับความเอียงเลือก
   // ไล่ทุกจุดที่ปัดเศษแล้วได้ตัวเลขเดียวกัน · จุดที่เหลือต้องให้พื้นกับความเอียงเท่ากันหมด ไม่งั้นถือว่าไม่รู้ (null) · seen = { side, fwd } จากหน้าปัด หรือ null
-  function fix(q, seen) {
+  // near = { phi, tol }: ทิศไปธงต้องอยู่ในช่วงนี้ (จากลมที่อ่านได้คร่าว ๆ) หรือไม่ใส่
+  function fix(q, seen, near) {
     const H = q.hole, P = q.pin, F = q.from, d = q.dist * Y, D = q.trip * Y, w = Math.hypot(F[0] - P[0], F[2] - P[2]), e = 0.0051 * Y, got = [];
     if (!(d > 0.1 && D > 0.1 && w > 0.1)) return null;
     const cos = r => Math.min(1, Math.max(-1, (d * d + w * w - r * r) / (2 * d * w)));
@@ -52,6 +55,7 @@ const PGCourse = (() => {
       const t = base + side * (lo + (hi - lo) * i / n), x = P[0] + d * Math.cos(t), z = P[2] + d * Math.sin(t), y = P[1] - q.hgt * M, g = floor(H, x, y, z, 0.1);
       if (!g || H.out(x, z)) continue;
       const phi = bearing([x, 0, z], P), k = tilt(g.n, phi);
+      if (near && Math.abs(turned(phi, near.phi)) > near.tol) continue;
       if (Math.abs(g.y - y) > 0.006 * M + 0.02 + 0.06 * Math.hypot(g.n[0], g.n[2])) continue;
       if (seen && Math.hypot(k.side - seen.side, k.fwd - seen.fwd) > 1.5 * BRK) continue;
       got.push({ ball: [x, g.y, z], phi, k, kind: g.kind, miss: Math.abs(g.y - y) });
@@ -67,7 +71,7 @@ const PGCourse = (() => {
     const me = { state: null, update, choose, rain: v => { wet = v; if (cur && cur.hole) cur.hole.rain(v); } };
     let key = "", cur = null, seq = 0, wet = false;
     function update(q) { // { dist, hgt, wind, ws, course, no, lie: ที่หน้าปัดอ่านได้ หรือ null, tilt: เอียงจากหน้าปัด หรือ null, trips: ระยะที่ลูกเดินทางของช็อตที่หยุดห่างธงเท่านี้ }
-      const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.ws, page, !!q.lie, !!q.putt, !!q.tilt, (q.trips || []).join("/")].join();
+      const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.tol, q.ws, page, !!q.lie, !!q.putt, !!q.tilt, (q.trips || []).join("/")].join();
       if (k === key) return;
       key = k;
       const turn = q.dist + "," + q.hgt;
@@ -78,7 +82,7 @@ const PGCourse = (() => {
       if (hit.length) {
         const named = hit.filter(m => here(m[0]));
         if (named.length) hit = named;
-        if (usable(q)) { const w = hit.filter(m => { const a = bearing(m[3], m[4]) + q.wind; return Math.abs(a - Math.round(a)) < WHOLE; }); if (w.length) hit = w; }
+        if (usable(q)) { const w = hit.filter(m => { const a = bearing(m[3], m[4]) + q.wind; return Math.abs(a - Math.round(a)) < WHOLE + (q.tol || 0); }); if (w.length) hit = w; }
         const again = cur && hit.filter(m => cur.ids.includes(m[0]));
         if (again && again.length) hit = again;
         const groups = [];
@@ -114,7 +118,7 @@ const PGCourse = (() => {
       cur.pins.forEach((p, i) => {
         for (let north = 0; north < 360; north++) {
           const phi = north - q.wind, x = p[0] - d * Math.cos(phi * RAD), z = p[2] + d * Math.sin(phi * RAD), y = p[1] - q.hgt * M, g = floor(H, x, y, z, 0.15 + d * 0.0005);
-          if (!g || Math.abs(g.y - y) > 0.04 + d * 0.0002 * (1 + Math.hypot(g.n[0], g.n[2])) || /^(water|outOfBounds)$/.test(H.ground(x, z, y + 0.5))) continue;
+          if (!g || Math.abs(g.y - y) > 0.04 + d * 0.0002 * (1 + Math.hypot(g.n[0], g.n[2])) + d * (q.tol || 0) * RAD * Math.hypot(g.n[0], g.n[2]) || /^(water|outOfBounds)$/.test(H.ground(x, z, y + 0.5))) continue;
           const t = tilt(g.n, phi);
           if (Math.max(Math.abs(t.side - q.lie.side), Math.abs(t.fwd - q.lie.fwd)) > 0.8 * BRK || q.lie.pct !== null && g.kind[4] !== q.lie.pct) continue;
           got.push({ id: i * 360 + north, north, pin: p, x, z });
@@ -143,30 +147,40 @@ const PGCourse = (() => {
     function start(g, q, page) {
       const m = g[0], ids = g.map(x => x[0]), old = cur && cur.ids.includes(m[0]) ? cur : null;
       cur = { ids, name: old ? old.name : label(map.holes, g), page: page || old && old.page || "", tee: m[3], pin: m[4], north: old ? old.north : null, hole: old ? old.hole : null, at: m[3], prev: null, turn: q.dist + "," + q.hgt };
-      if (usable(q)) { const a = bearing(m[3], m[4]) + q.wind; if (Math.abs(a - Math.round(a)) < WHOLE) cur.north = Math.round(a); }
-      const c = cur, n = ++seq, done = () => { if (n === seq) { me.state = { name: c.name, hole: c.hole, ball: c.tee, pin: c.pin, phi: bearing(c.tee, c.pin), tee: true }; changed(); } };
+      if (usable(q)) { const a = bearing(m[3], m[4]) + q.wind; if (Math.abs(a - Math.round(a)) < WHOLE + (q.tol || 0)) cur.north = Math.round(a); }
+      const c = cur, n = ++seq, done = () => { if (n === seq) { me.state = { name: c.name, hole: c.hole, ball: c.tee, pin: c.pin, phi: bearing(c.tee, c.pin), tee: true, wind: sure(bearing(c.tee, c.pin)) }; changed(); } };
       if (c.hole) { done(); return; }
       me.state = { name: c.name, loading: true };
       loaded(m[0], c, n, done);
     }
+    // ลมเทียบแนวธงที่ตรงเป๊ะ เมื่อรู้ทิศลมในโลกกับตำแหน่งลูกแน่ชัด
+    const sure = phi => cur.north === null ? null : turned(cur.north - phi, 0);
     function place(q) {
       seq++;
       me.state = { name: cur.name, lost: true, gusty: gusty() };
       if (!cur.hole) return;
       const from = cur.prev, trips = from && q.trips || [], w = byWind(q), agree = w && trips.some(t => Math.abs(Math.hypot(w.ball[0] - from[0], w.ball[2] - from[2]) / Y - t) < 0.05);
-      let a = null; // ลมกับระยะที่ลูกเดินทางชี้จุดเดียวกัน = แน่นอน · ไม่มีลมหรือขัดกัน = ใช้ระยะที่ลูกเดินทาง
-      if (!agree) for (const trip of trips) { const at = { hole: cur.hole, pin: cur.pin, from, trip, dist: q.dist, hgt: q.hgt }; a = a || fix(at, null) || q.tilt && fix(at, q.tilt); }
-      if (a && cur.north === null && usable(q) && Math.abs(a.phi + q.wind - Math.round(a.phi + q.wind)) < WHOLE) cur.north = Math.round(a.phi + q.wind);
+      const tol = q.tol || 0, near = tol && cur.north !== null && usable(q) ? { phi: cur.north - q.wind, tol: tol + 0.1 } : undefined;
+      let a = null, exact = false; // ลมกับระยะที่ลูกเดินทางชี้จุดเดียวกัน = แน่นอน · ไม่มีลมหรือขัดกัน = ใช้ระยะที่ลูกเดินทาง
+      if (tol || !agree) for (const trip of trips) { const at = { hole: cur.hole, pin: cur.pin, from, trip, dist: q.dist, hgt: q.hgt }; a = a || fix(at, null, near) || q.tilt && fix(at, q.tilt, near); }
+      exact = !!a;
+      if (a && cur.north === null && usable(q) && Math.abs(a.phi + q.wind - Math.round(a.phi + q.wind)) < WHOLE + tol) cur.north = Math.round(a.phi + q.wind);
       a = a || w;
       if (!a) return;
       cur.at = a.ball;
-      me.state = { name: cur.name, hole: cur.hole, ball: a.ball, pin: cur.pin, phi: a.phi };
+      me.state = { name: cur.name, hole: cur.hole, ball: a.ball, pin: cur.pin, phi: a.phi, wind: exact ? sure(a.phi) : null };
     }
     function byWind(q) {
       if (cur.north === null || !usable(q)) return null;
       const phi = cur.north - q.wind, d = q.dist * Y, x = cur.pin[0] - d * Math.cos(phi * RAD), z = cur.pin[2] + d * Math.sin(phi * RAD), y = cur.pin[1] - q.hgt * M;
       // ความสูงพื้นต้องตรงกับที่เกมแสดง ไม่งั้นตำแหน่งผิด · เผื่อพื้นชันกับทศนิยมของทิศ
       const s = floor(cur.hole, x, y, z, 0.15 + d * 0.0005);
+      if (q.tol && !(s && Math.abs(s.y - y) < 0.045)) { // ลมคลาดนิดหน่อย: เลื่อนไปจุดใกล้สุดที่ความสูงตรงกับที่เกมแสดง
+        for (let i = 1; i <= 40; i++) for (const v of [-1, 1]) {
+          const f = phi + v * i / 40 * (q.tol + 0.05), a = cur.pin[0] - d * Math.cos(f * RAD), b = cur.pin[2] + d * Math.sin(f * RAD), g = floor(cur.hole, a, y, b, 0.045);
+          if (g && !cur.hole.out(a, b)) return { ball: [a, g.y, b], phi: f };
+        }
+      }
       return s && !cur.hole.out(x, z) ? { ball: [x, s.y, z], phi } : null;
     }
     return me;

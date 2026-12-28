@@ -215,17 +215,18 @@ const PGLie = (() => {
     return { side: N[0], fwd: N[2], pct: number(st), bar: paint(g) };
   }
   // ในหน้าเกม (ช้า ทำให้เกมสะดุด) ใช้เมื่อเปิดเธรดแยกไม่ได้เท่านั้น
-  function read(cv) { const b = place(cv); return b && parse({ ...b, d: pixels(cv, b.x0, b.y0, b.n) }); }
+  const solveBox = g => g.wind ? PGWind.parse(g) : parse(g);
+  function read(cv, b = place(cv)) { return b && solveBox({ ...b, d: pixels(cv, b.x0, b.y0, b.n) }); }
   // ฝั่งเธรดแยก: รับ { box, im: ภาพ หรือ d: พิกเซล } ส่ง { read: ผล } หรือ { blind } = เธรดนี้เปิดภาพไม่ได้
   function work(m, send) {
     let r = null;
     if (m.im && typeof OffscreenCanvas === "undefined") return send({ blind: true });
-    try { r = parse({ ...m.box, d: m.im ? pixels(m.im, 0, 0, m.box.n) : new Uint8ClampedArray(m.d) }); } catch (e) { if (m.im) return send({ blind: true }); }
+    try { r = solveBox({ ...m.box, d: m.im ? pixels(m.im, 0, 0, m.box.n) : new Uint8ClampedArray(m.d) }); } catch (e) { if (m.im) return send({ blind: true }); }
     if (m.im) m.im.close();
     send({ read: r });
   }
   // อ่านในเธรดแยก: เธรดของเกมแค่ตัดภาพลูกส่งไป ไม่ต้องรอพิกเซลและไม่ต้องคิด เกมจึงไม่สะดุด · source = โค้ดทั้งก้อน
-  // read(canvas, done) → done(ผล, ms ทั้งหมด, ms ที่เธรดของเกมเสียไป) · ผล null = มองไม่เห็นหน้าปัด, undefined = รอบนี้ใช้ไม่ได้ ลองใหม่
+  // read(canvas, done, กรอบ) กรอบ = หน้าปัดลม (PGWind.place) ไม่ใส่ = หน้าปัดพื้น → done(ผล, ms ทั้งหมด, ms ที่เธรดของเกมเสียไป) · ผล null = มองไม่เห็นหน้าปัด, undefined = รอบนี้ใช้ไม่ได้ ลองใหม่
   function scanner(source) {
     let w = null, job = null, tries = 0, how = typeof Worker !== "function" ? 0 : typeof createImageBitmap === "function" ? 2 : 1; // 2 = ส่งภาพ, 1 = ส่งพิกเซล, 0 = อ่านในหน้าเกม
     const finish = r => { const j = job; job = null; if (j) { clearTimeout(j.late); j.done(r, performance.now() - j.at, j.cost); } };
@@ -241,11 +242,11 @@ const PGLie = (() => {
     }
     return {
       busy: () => !!job, slow: () => !how,
-      read(cv, done) {
-        const b = place(cv), j = job = { done, at: performance.now(), cost: 0, late: setTimeout(fail, 5000) };
+      read(cv, done, b = place(cv)) {
+        const j = job = { done, at: performance.now(), cost: 0, late: setTimeout(fail, 5000) };
         if (!b) return finish(null);
         try {
-          if (!how) return finish(read(cv));
+          if (!how) return finish(read(cv, b));
           if (!w) open();
           const spend = f => { const t = performance.now(); f(); j.cost += performance.now() - t; };
           if (how > 1) { let cut; spend(() => { cut = createImageBitmap(cv, b.x0, b.y0, b.n, b.n); }); cut.then(im => { if (job === j && w) spend(() => w.postMessage({ box: b, im }, [im])); else im.close(); }).catch(() => { how = 1; if (job === j) finish(); }); }

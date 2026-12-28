@@ -1,4 +1,11 @@
 // หน้าปัดจำลองหมุนตัวเลขเหมือนเกม · lie = ความเอียงเทียบแนวไปธง, aim = มุมที่หันไป (องศา, + = ซ้าย)
+// game.html?hud = เกมรุ่น 2026-12-29: หน้าเว็บมีแต่ค่าลมเก่าค้าง (มุมเป็น rad) ค่าจริงวาดบน canvas · ข้อทดสอบเดิมตั้งลมที่ #air, #airs แทน .wind
+window.hudWind = /[?&]hud/.test(location.search);
+if (hudWind) {
+  document.querySelector(".shot-hud").classList.add("original"); document.querySelector(".wind .arrow").style.transform = "rotate(-2.2rad)"; document.querySelector(".wind .speed").textContent = "9m";
+  document.querySelector(".wind-slot").insertAdjacentHTML("beforeend", '<span class="wind-1m" hidden>Wind 1m</span>');
+  document.body.insertAdjacentHTML("beforeend", '<i id="air" style="transform:rotate(60deg)"></i><i id="airs" hidden>5m</i>');
+}
 window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
 {
   const cv = document.querySelector(".original-hud"), c = cv.getContext("2d");
@@ -8,6 +15,7 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
     const a = -game.aim * Math.PI / 180;
     game.spin -= 0.0314 * (game.speed || 3); // เกมหมุน 0.63 เรเดียน/วินาที ทดสอบเร็วกว่า 3 เท่าให้จบไว
     if (game.show) drawDial(c, k, 58 * k, cv.height - 58 * k, { side: game.side * Math.cos(a) - game.fwd * Math.sin(a), fwd: game.fwd * Math.cos(a) + game.side * Math.sin(a), pct: game.pct, paint: game.paint, spin: game.spin, font: "DialDigits" });
+    if (hudWind) { const q = s => document.querySelector(s), l = q(".aim-line"); drawWind(c, k, cv.width - 50 * k, cv.height - 57 * k, { deg: parseFloat(/-?[\d.]+/.exec(q("#air").style.transform)[0]) + (game.lag || 0), ws: parseFloat(q("#airs").textContent), roll: performance.now() / 1000 * 4.3, top: l.style.display !== "none", font: "DialDigits", color: game.windColor, calm: game.calm }); }
   };
   // แนบฟอนต์ไปด้วย (Comic Relief, OFL): มือถือไม่มี Comic Sans ตัวเลขจึงเพี้ยนจนแผงอ่านไม่ออก
   const face = new FontFace("DialDigits", "url(digits.woff2)"); document.fonts.add(face);
@@ -56,7 +64,7 @@ window.runTests = async () => {
   // การดึงพิกเซลจากจอเกมในเธรดของเกมทำให้ FPS ตก (v2.11.5) แผงต้องตัดภาพส่งไปอ่านในเธรดแยกเท่านั้น
   const CP = CanvasRenderingContext2D.prototype, draw0 = CP.drawImage; let touched = 0;
   CP.drawImage = function (c, ...a) { if (c.className === "original-hud") touched++; return draw0.call(this, c, ...a); };
-  const q = s => document.querySelector(s), out = window.progress = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const q = s => document.querySelector(hudWind ? { ".wind .arrow": "#air", ".wind .speed": "#airs" }[s] || s : s), out = window.progress = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const t = s => q("#pangya-lite").shadowRoot.querySelector(s).textContent;
   const ui = () => t(".x") ? t(".x") : [t(".k"), t(".pw"), t(".d"), t(".l"), t(".w")].join("|"), row = k => q("#pangya-lite").shadowRoot.querySelector(`[data-f="${k}"]`), num = k => +row(k).querySelector("output").textContent;
   const press = (k, d) => { const b = row(k).querySelector(`[data-d="${d}"]`); for (const n of ["pointerdown", "pointerup"]) b.dispatchEvent(new PointerEvent(n, { bubbles: true, composed: true })); };
@@ -73,6 +81,19 @@ window.runTests = async () => {
   const base = ui();
   is("อ่านครบและคำนวณได้", base, /^2I\|\d+\.\dy\|(ซ้าย|ขวา) \d\.\d\d°\|95%\|$/);
   is("Break จากหน้าปัด", num("brk"), near(4, 0.3));
+  if (hudWind) {
+    const real = s => document.querySelector(s), air = d => { q(".wind .arrow").style.transform = `rotate(${d}deg)`; }, blow = () => /ลม [^ไSฝ]*/.exec(t(".r"))?.[0], see = async v => { await until(() => blow() === v); return blow(); };
+    is("ลมจากภาพ HUD: ไม่ใช้ค่าเก่าที่ค้างในหน้าเว็บ", blow(), "ลม 5m 60°");
+    // หันซ้าย 20 องศา กล้องตามช้าแบบเกม: ลมเทียบธงต้องเท่าเดิมตลอด
+    const seen = new Set(); q(".aim-readout strong").textContent = "◀ 20.00°"; game.aim = 20; air(80); game.lag = -20; for (let i = 0; i < 50; i++) { await wait(50); game.lag *= 0.8; seen.add(blow()); } game.lag = 0; await wait(1500); seen.add(blow()); is("ลมจากภาพ HUD: กล้องตามช้าตอนหัน ลมไม่เปลี่ยน", [...seen].join(), "ลม 5m 60°");
+    q(".aim-readout strong").textContent = "เล็งตรงธง"; game.aim = 0; air(60);
+    game.calm = true; real(".wind-1m").hidden = false; await wait(400); is("ลมจากภาพ HUD: ไอเทมลม 1m", blow(), "ลม 1m 60°"); game.calm = false; real(".wind-1m").hidden = true;
+    air(-90); is("ลมจากภาพ HUD: ไอเทมหันลม อ่านทิศใหม่เอง", await see("ลม 5m 270°"), "ลม 5m 270°"); air(60); await see("ลม 5m 60°");
+    game.windColor = "#4fb3ff"; q(".wind .speed").textContent = "7m"; is("ลมจากภาพ HUD: เลขสีฟ้า", await see("ลม 7m 60°"), "ลม 7m 60°"); game.windColor = undefined; q(".wind .speed").textContent = "5m"; await see("ลม 5m 60°");
+    // ภาพ HUD ยังไม่พร้อม: เกมเขียนลงหน้าเว็บเป็น rad (มุมปกติบีบตามกล้องก้ม 70 องศา)
+    const a = -30 * Math.PI / 180, was = real(".wind .arrow").style.transform; real(".wind .speed").textContent = "3m"; real(".wind .arrow").style.transform = `rotate(${-Math.atan2(Math.sin(a), Math.cos(a) * Math.sin(70 * Math.PI / 180))}rad)`; real(".shot-hud").classList.remove("original");
+    is("ลมจากหน้าเว็บแบบ rad ตอนภาพ HUD ยังไม่พร้อม", await see("ลม 3m 30°"), "ลม 3m 30°"); real(".shot-hud").classList.add("original"); real(".wind .arrow").style.transform = was; real(".wind .speed").textContent = "9m"; await see("ลม 5m 60°"); await wait(1500);
+  }
   is("ระยะไม้อ่านเอง", row("rng").style.display + t(".r"), /^none.*ระยะไม้ 205y/);
   const turn = async (a, s) => { await set(() => { game.aim = a; q(".aim-readout strong").textContent = s; q(".wind .arrow").style.transform = `rotate(${60 + a}deg)`; }); };
   await turn(-10, "10.00° ขวา ▶"); is("หันเล็งขวา ผลเท่าเดิม", close(ui(), base), true);
@@ -98,7 +119,7 @@ window.runTests = async () => {
   await view(0, { along: 102, height: 347 }); // พื้นเรียบตามเดิม: ให้แผงวัดความสูงใหม่ก่อนซูมเข้า
   for (const d of [0.263, 0.137, -0.263, 0.0437, 0.336, -0.0712]) { const r = need + d, at = look(r, tight); await set(() => { q(".aim-readout strong").textContent = Math.abs(r) < 0.005 ? "เล็งตรงธง" : Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); spots.push(A.x - at(need).x); }
   spots.shift(); // เทสต์เปลี่ยนลมกลางช็อต แผงต้องเห็นมุมแรกก่อนจึงรู้ลมใหม่
-  is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < 2, Math.max(...spots.map(Math.abs)) < 4].join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
+  is("เป้าเล็ง: ซูมใกล้แล้วหันทีละนิด วงไม่ขยับหนี", [Math.max(...spots) - Math.min(...spots) < (hudWind ? 6 : 2), Math.max(...spots.map(Math.abs)) < (hudWind ? 7 : 4)] /* เกมเลิกเขียนลูกศรลม เหลือมุมเล็งทศนิยม 2 ตำแหน่ง: คลาดได้ 0.005 องศา */.join() + " " + spots.map(x => x.toFixed(1)), /^true,true/);
   // เหลืออีกนิดเดียว วงต้องยังห่างเส้นตามจริง ไม่ดูดไปทับ (ผู้ใช้แจ้ง 2026-12-23: เล็ง 0.12 ต้องเล็ง 0.14 แต่วงทับเส้น) · องศาบนแผงปัดเศษ จึงเผื่อ 0.006
   { const res = []; for (const d of [0.02, -0.02]) { const r = need + d, at = look(r, tight), per = Math.abs(at(need).x - mid) / 0.02; await set(() => { q(".aim-readout strong").textContent = Math.abs(r).toFixed(2) + (r > 0 ? "° ขวา ▶" : "° ◀ ซ้าย"); q(".wind .arrow").style.transform = `rotate(${60.0552 - r}deg)`; }, 1300); A = aimed(); res.push(A.ring && A.green && Math.abs(A.x - at(need).x) < 0.006 * per + 1); } is("เป้าเล็ง: เหลืออีก 0.02 องศา วงยังไม่ทับเส้น", res.join(), "true,true"); }
   q(".wind .arrow").style.transform = wide1; q(".aim-readout strong").textContent = "เล็งตรงธง"; await wait(600);
@@ -162,7 +183,8 @@ window.runTests = async () => {
   is("ไม่มีมุมเล็ง รออ่าน", ui(), /^กำลังอ่าน/);
   await ready(); is("ใช้ลมตอนเริ่มตา", close(ui(), base), true);
   await set(() => { game.aim = 30; q(".wind .arrow").style.transform = "rotate(90deg)"; }); is("หันเล็งภายหลัง ค่าไม่เปลี่ยน", close(ui(), base), true);
-  await set(() => { q(".wind .speed").textContent = "?"; }); is("อ่านลมไม่ได้", ui(), "อ่านลมจากเกมไม่ได้");
+  await set(() => { q(".wind .speed").textContent = "?"; }); if (!hudWind) is("อ่านลมไม่ได้", ui(), "อ่านลมจากเกมไม่ได้"); // ภาพอ่านไม่ออกชั่วครู่ ใช้ค่าเดิมของช็อตนี้ต่อ
+  if (hudWind) { game.aim = 0; q(".wind .arrow").style.transform = "rotate(60deg)"; await until(() => /ลม 5m 60°/.test(t(".r"))); await wait(3000); } // ธงจำลองไม่ขยับตามที่หัน แผงจึงคิดว่ายังเล็งธงและลมเปลี่ยน
   // Power Shot: เกมบอกจำนวนช่อง แถบบนต้องบอกตาม และแรงต้องเปลี่ยน
   q(".wind .speed").textContent = "5m"; const ps = async n => { await set(() => { q("pb-gauge").setAttribute("ps", n); q("pb-bar").setAttribute("max", 205 + n * 10); }); return [t(".c1"), parseFloat(t(".pw"))]; }, P0 = await ps(0), P1 = await ps(1), P2 = await ps(2), back = await ps(0);
   is("แถบบนบอกจำนวนช่อง PS", [P0, P1, P2, back].map(p => p[0]).join(), "ไม้,1 PS,2 PS,ไม้"); is("PS เปลี่ยนแรง", P0[1] < P1[1] && P1[1] < P2[1] && back[1] === P0[1], true);
@@ -205,7 +227,7 @@ window.runTests = async () => {
   await set(() => { special.classList.remove("chosen"); q("pb-gauge").setAttribute("ps", ps0); q(".pin-height").textContent = hgt0; q("pb-socket.club").setAttribute("label", club0); q("pb-bar").setAttribute("max", max0); });
   // ลูกที่ z = 200 เยื้องขวา/ซ้ายไม่มี: ทิศเดิม ลูกศรเดิม
   const z = 200, left = ((152.4 * 3.2 - z) / 3.2).toFixed(2), up = (-3.1 * (1 - (z - 20) / 320)).toFixed(2), tip = Math.sin(Math.atan(3.1 * 3.2 * 1.094 / 320)); // แฟร์เวย์ลาดลงไปทาง +z
-  await shot(left, up, 60, "9I", 125, 0, tip); is("รู้ตำแหน่งลูก ใช้ความเอียงจากแผนที่ทันที", row("brk").querySelector("small").textContent + num("brk"), "จากแผนที่0");
+  await shot(left, up, 60, "9I", 125, 0, tip); if (hudWind) await until(() => /แผนที่/.test(row("brk").querySelector("small").textContent)); is("รู้ตำแหน่งลูก ใช้ความเอียงจากแผนที่ทันที", row("brk").querySelector("small").textContent + num("brk"), "จากแผนที่0");
   await ready(); is("ช็อตสอง หาตำแหน่งด้วยลม", g(), "TEE COURSE 7 · ตกกรีน");
   // พัตต์บนกรีนที่รู้ตำแหน่ง: ใช้ความฝืดกับความลาดจากแผนที่ (กรีนจำลองฝืด 0.3 มากกว่าค่าปกติ 0.18)
   const flat = v => parseFloat(v), zp = 470, dp = ((152.4 * 3.2 - zp) / 3.2).toFixed(2);

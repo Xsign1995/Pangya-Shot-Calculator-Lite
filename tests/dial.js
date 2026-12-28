@@ -29,3 +29,23 @@ window.drawDial = (c, k, cx, cy, { side = 0, fwd = 0, pct = 100, spin = 0, font 
   } }
   if (point) { c.fillStyle = "#28f"; c.beginPath(); c.arc(cx, cy, 5 * k, 0, 7); c.fill(); }
 };
+// หน้าปัดลมแบบเกมรุ่น 2026-12-29: วงแหวนทึบ พื้นโปร่งแสง ลูกศร 3 มิติหมุนรอบแกน และเลขลมขอบดำ · u = พิกเซลต่อหน่วย (x, y) = แกนลูกศร
+// deg = ทิศลมเทียบทิศที่กล้องหัน (+ = ขวา) roll = หมุนรอบแกน (เรเดียน) top = มุมสูง · คำนวณแยกจาก src/wind.js
+window.drawWind = (c, u, x, y, { deg = 0, roll = 0, ws = 0, top = false, color = "#fff", font = "Arial Rounded MT Bold", calm = false }) => {
+  c.save(); c.translate(x, y); c.scale(u, u);
+  c.fillStyle = "rgba(48,48,48,.463)"; c.beginPath(); c.arc(0, 0, 33, 0, 7); c.fill(); c.strokeStyle = "#e1e1e1"; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, 37, 0, 7); c.stroke();
+  if (ws >= 0.1) {
+    const w = -deg * Math.PI / 180, T = 70 * Math.PI / 180, see = ([a, b, z]) => { const p = a * Math.cos(roll) - b * Math.sin(roll), h = a * Math.sin(roll) + b * Math.cos(roll), X = p * Math.cos(w) + z * Math.sin(w), Z = z * Math.cos(w) - p * Math.sin(w), k = 300 / (212.5 - (top ? h : h * Math.sin(T) + Z * Math.cos(T))); return [X * k, (top ? Z : Z * Math.sin(T) - h * Math.cos(T)) * k]; };
+    const loop = (z, pts) => [...pts.map(([a, b]) => [a, b, z]), ...pts.slice().reverse().map(([a, b]) => [-a, b, z]), ...pts.map(([a, b]) => [-a, -b, z]), ...pts.slice().reverse().map(([a, b]) => [a, -b, z])];
+    const face = p => { c.beginPath(); p.map(see).forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.fill(); c.stroke(); }, skin = (a, b) => a.forEach((_, i) => { const j = (i + 1) % a.length; face([a[i], a[j], b[j], b[i]]); });
+    const tail = loop(14.67, [[8.55, 1.12], [5.28, 3.38], [0, 4.03]]), neck = loop(-0.98, [[6.6, 0.98], [4.05, 2.74], [0, 3.21]]), wing = loop(-0.98, [[13.17, 0.2], [7.22, 2.01], [0, 3.21]]), tip = loop(-13.23, [[0, 0.95], [0, 0.95], [0, 0.95]]), end = tip.map(p => [0, p[1] * 0.2, -15.79]);
+    c.fillStyle = c.strokeStyle = "#1e96e1"; c.lineWidth = 0.05; face(tail); skin(tail, neck); face(wing); skin(wing, tip); skin(wing, end); skin(tip, end);
+  }
+  c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round"; c.strokeStyle = "#000"; c.fillStyle = color; c.lineWidth = 3;
+  if (calm) { c.font = "800 12px sans-serif"; c.fillStyle = "#1afd00"; c.textAlign = "right"; c.strokeText("Wind 1m", 34, 24); c.fillText("Wind 1m", 34, 24); }
+  else { // เลขสูง 12 กว้าง 8 ตัว m สูง 9.5 กว้าง 14 หน่วย ขอบล่างเท่ากัน (วัดจากภาพหน้าจอจริง)
+    const put = (ch, x0, x1, h) => { c.save(); c.font = `900 40px "${font}"`; c.textAlign = "left"; c.textBaseline = "alphabetic"; const m = c.measureText(ch), w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, a = m.actualBoundingBoxAscent, b = m.actualBoundingBoxDescent; c.translate(x0, 32); c.scale((x1 - x0) / w, h / (a + b)); c.translate(m.actualBoundingBoxLeft, -b); c.lineWidth = 9; c.strokeText(ch, 0, 0); c.fillText(ch, 0, 0); c.restore(); };
+    let p = 21; for (const ch of [...(Math.round(ws) + "")].reverse()) { const w = ch === "1" ? 4.5 : 8; put(ch, p - w, p, 12); p -= w + 1.8; } put("m", 23, 37, 9.5);
+  }
+  c.restore();
+};
