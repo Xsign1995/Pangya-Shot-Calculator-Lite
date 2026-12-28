@@ -229,13 +229,15 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // ลายพิเศษ: คิดในเธรดแยกของตัวเอง ครบแล้วหรือออกจากโหมดก็ปิดเธรด · คืน { R, Z } หรือ { wait, note }
   const tricks = PGTrick.runner(PGSource, () => draw());
   let trickOf = null, trickAt = 0, away = 0, pick = 0, solid = null; // ช็อตที่ค้นหาอยู่ / เข้าโหมดเมื่อไร / หมดตาเมื่อไร / id ของลายที่ดูอยู่ (0 = ลายแรก) / สิ่งปลูกสร้างของหลุมนี้
-  // โบนัสระยะ [ไม่เปิด, เปิด] Power Shot: การ์ดบางใบบวกเฉพาะตอนเปิด จำส่วนต่างไว้จากที่เคยเห็น
+  // โบนัสระยะของ Power Shot แต่ละระดับ [ไม่เปิด, 1 ช่อง, 2 ช่อง, ไอเทม]: การ์ดบางใบบวกเฉพาะตอนเปิด จำส่วนต่างไว้จากที่เคยเห็น
+  // ระดับที่เปิดอยู่ใช้ค่าที่อ่านได้ ระดับอื่นใช้ค่าที่จำไว้ · เลือกสกิล = เกมเปิด Power Shot ให้เอง ห้ามเอาโบนัสตอนเปิดไปใช้กับลายที่ไม่ได้เปิด
   let plainEx = null;
   function bonus(I) {
-    if (G.rng === null) return [I.ex.ring, I.ex.ring];
+    const now = I.ex.ring, levels = (base, up) => [0, 1, 2, 3].map(k => k === I.ps ? now : k ? base + up : base);
+    if (G.rng === null) return levels(now, 0);
     if (!I.ps) plainEx = I.ex.ring;
-    else if (plainEx !== null && I.ps < 3) { const d = Math.round((I.ex.ring - plainEx) * 10) / 10; if (d >= 0 && d < 40 && d !== (cfg.psx || 0)) { cfg.psx = d; save(); } }
-    return I.ps ? [I.ex.ring, I.ex.ring] : [I.ex.ring, I.ex.ring + (cfg.psx || 0)];
+    else if (plainEx !== null && I.ps === 1) { const d = Math.round((I.ex.ring - plainEx) * 10) / 10; if (d >= 0 && d < 40 && d !== (cfg.psx || 0)) { cfg.psx = d; save(); } }
+    return levels(I.ps ? plainEx ?? now - (cfg.psx || 0) : now, cfg.psx || 0);
   }
   // เลิกดูลาย: จำผลไว้กับตำแหน่งลูก กลับมาจากจุดเดิมได้ลายเดิม ลำดับเดิม
   let trickWas = null, odd = 0;
@@ -254,11 +256,12 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (solid.why) return { wait: solid.why };
     if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
     if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" }; // กดวนผ่านไปสไตล์อื่น ไม่ต้องเริ่มค้นหา
-    const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.smax, bmax: cfg.cmax || 0, mast: !!cfg.mast, ring };
+    const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.smax, bmax: cfg.cmax || 0, mast: !!cfg.mast, ring, at: G.dist + "," + G.hgt };
     // เปลี่ยนไม้ สกิล Spin Curve หรือเปิด Power Shot ตามที่ลายบอก = ช็อตเดิม · ลูกอยู่ที่เดิมแต่ค่าอื่นเปลี่ยน (อ่าน % พื้นได้ทีหลัง, วัดหลอดแรงใหม่) = ตรวจลายเดิมซ้ำ ไม่ทิ้ง
-    const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0, curve: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps ? 1 : 0;
-    const sat = p => Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 0.3, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
-    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old); };
+    const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0, curve: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps || 0;
+    // ลูกยังอยู่ที่เดิม = ระยะกับความสูงที่เกมแสดงเท่าเดิม · ตำแหน่งบนแผนที่ขยับได้นิดหน่อยเมื่อรู้ทิศลมละเอียดขึ้นตอนหัน ถือเป็นช็อตเดิม แค่ตรวจลายซ้ำ
+    const sat = p => p.at === q.at && Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 6.4, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
+    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(p), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old, q.first); };
     if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
     else if (!sat(trickOf)) { pick = 0; go(); }
     else if (equal(trickOf)) odd = 0;
