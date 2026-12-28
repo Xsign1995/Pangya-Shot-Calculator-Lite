@@ -14,19 +14,22 @@ const PGTrick = (() => {
   const WIDEN = 2, WIDEN_N = 40, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
   const WIDTH = 0.02, HARD = 0.04; // ช่องแคบกว่านี้ (องศา) ไม่แนะนำ / แคบกว่านี้ = ยากมาก แสดงเมื่อหาแบบที่ง่ายกว่าไม่ครบ
   const FEW = 20, HOT = 600; // จุดที่มีลุ้นน้อยกว่านี้ ยิงเพิ่มกี่ลูกในทิศที่งานอื่นพบ
+  const EXTRA = 2500, GAIN = 0.015; // ได้ลายพอแล้ว หาช่องที่กว้างกว่าต่ออีกกี่ ms / ง่ายขึ้นอย่างน้อยเท่านี้จึงแทนลายเดิม (คะแนน ease)
+  const CLIMB = 2; // ไล่หาช่องที่กว้างกว่าทีละกี่พิกเซลของหลอดแรง
   const TIGHT = 2; // ลายยากมาก แสดงทันทีได้กี่ลาย ที่เหลือเก็บไว้เติมเมื่อค้นหาครบรอบ (เดิมเก็บทุกลายจนค้นหาจบ หลุมยากจึงเหมือนหาไม่เจอ)
+  const WIDE = 0.08; // ช่องกว้างเท่านี้แล้ว ไม่หาช่องอื่นในทิศเดียวกันอีก
   const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
   const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30; // รอบถัดไป: ละเอียดต่อกี่งาน / สุ่มรอบทิศใหม่กี่งาน / ยังไม่ได้ลายเลยแต่พบช่องที่แคบเกินไป: หาต่อได้กี่เท่าของปกติ / Spin ที่ตั้งได้เมื่อใช้ Spin Mastery
   const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 
   /* ลูกหนึ่งช็อตตั้งแต่ออกจากไม้จนหยุด · C = สนาม (field) · P = ค่าของไม้ (PGEngine.stats) + ss: สปินช็อต · aim + = ซ้ายของแนวธง (เรเดียน)
-     quick = รอบคร่าว: ลูกที่ตกพื้นไม่ชันแล้ววิ่งออกจากหลุมไม่จำลองต่อ · คืน o ตัวเดิมทุกครั้ง:
+     air = อาร์เรย์เก็บตำแหน่งลูกทุกก้าวของการบิน · quick = รอบคร่าว: ลูกที่ตกพื้นไม่ชันแล้ววิ่งออกจากหลุมไม่จำลองต่อ · คืน o ตัวเดิมทุกครั้ง:
      end = hole/stop/hazard/none, near = ใกล้หลุมสุด (หน่วยฉาก), solid = ชนของแข็งกี่ครั้ง, mat = วัสดุแรกที่ชน, first = จุดแรกที่แตะ, land + ny = จุดตกและความชัน, kick = โดนแท่นดีดระหว่างบิน,
      skip = ลงแต่ไม่นับ (ลงจากอากาศตรง ๆ, ผ่านใบพัดหมุน, ลงก่อนสปินออก) */
   const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
   const pa = [0, 0, 0], pb = [0, 0, 0];
-  function shot(C, P, aim, pct, quick, trace) {
+  function shot(C, P, aim, pct, quick, trace, air) {
     const { H, O, S, ball, cup, gust, floor, wind } = C, { shot: kind, spin, td4, rise: lift, dive } = P, spike = kind === 2, cobra = kind === 3, sq = Math.sqrt(pct);
     const top = P.pf * sq * (kind === 1 || spike ? 1.3 : 1) * P.hold, curve = P.curve - (P.sx * Math.cos(aim) + P.sz * Math.sin(aim)) * (spike ? 0.15 : 0.5);
     const m = top * (Math.abs(curve) * 0.1 + 1), a = C.b + aim - P.curve * 0.349065847694874, ch = m * Math.cos(P.pitch), bend = curve * pct * P.bend, far = (P.full * sq - 100) * Y, drop = spike || cobra ? DT : td4 ? (0.5 - spin * 0.1) * DT : 0, wk = spike ? 0.01 : 0.02;
@@ -37,6 +40,7 @@ const PGTrick = (() => {
     o.end = "none"; o.near = 1e9; o.solid = 0; o.mat = -1; o.ny = 0; o.skip = false; o.steps = 0; o.at = null; o.kick = false;
     for (let n = 0; n < 3000; n++) {
       const px = x, py = y, pz = z;
+      if (air) air.push([x, y, z]);
       let low = false, up = false;
       if (!(spike && apex >= 0 && apex + 60 > count)) {
         let fx = 0, fy = 0, fz = 0;
@@ -94,6 +98,7 @@ const PGTrick = (() => {
         x = px + (x - px) * tm; y = py + (y - py) * tm; z = pz + (z - pz) * tm;
         o.end = "hole"; o.near = 0; o.skip = !o.solid || spun || P.ss;
         for (const v of o.solid ? [o.land] : [o.land, o.first]) { v[0] = x; v[1] = y; v[2] = z; }
+        if (air) air.push([x, y, z]);
         return o;
       }
       if (splash <= 1 && (!f || splash < f.t)) { o.end = "hazard"; return o; }
@@ -107,6 +112,7 @@ const PGTrick = (() => {
       }
     }
     if (!ended) return o;
+    if (air) air.push([x, y, z]);
     o.land[0] = x; o.land[1] = y; o.land[2] = z;
     if (!o.solid) { o.first[0] = x; o.first[1] = y; o.first[2] = z; }
     const dx = cup[0] - x, dz = cup[2] - z, k = Math.hypot(dx, dz);
@@ -129,6 +135,16 @@ const PGTrick = (() => {
     H.refine();
     const { ball, pin } = q, I = q.I, sky = H.sky(), b = Math.atan2(ball[0] - pin[0], pin[2] - ball[2]), c = Math.cos(b), s = Math.sin(b), dist = flat(ball, pin) / Y, w = PGEngine.stats({ ...I, distance: dist });
     return { H, O, S: O && O.state(), ball, cup: pin, b, dist, sky, floor: sky.bottom - 50, wind: [c * w.wx - s * w.wz, 0, s * w.wx + c * w.wz], gust: H.gust(I.wind) };
+  }
+  /* เส้นวิถีไว้วาดบนจอ: เก็บราว n จุดกับทุกจุดที่ลูกหักทิศ (ชน เด้ง) · แบบเดียวกับ hud.thin_path ของโปรแกรม PC */
+  function sketch(pts, n) {
+    const last = pts.length - 1, keep = new Set(), out = [];
+    for (let i = 0; i < n; i++) keep.add(Math.floor(i * last / (n - 1)));
+    for (let i = 1; i < last; i++) {
+      const u = pts[i].map((v, j) => v - pts[i - 1][j]), w = pts[i + 1].map((v, j) => v - pts[i][j]), a = Math.hypot(...u), b = Math.hypot(...w);
+      if (a > 1e-6 && b > 1e-6 && (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (a * b) < 0.98) keep.add(i);
+    }
+    return pts.filter((p, i) => keep.has(i)).map(p => p.map(v => Math.round(v * 100) / 100));
   }
   const name = c => PGEngine.CLUBS[c.club].name;
   const stats = (C, q, c) => ({ ...PGEngine.stats({ ...q.I, club: c.club, shot: c.shot, ps: c.ps, spin: c.spin, curve: c.curve, distance: C.dist, ex: { ...q.I.ex, ring: q.ring[c.ps ? 1 : 0] } }), ss: c.ss });
@@ -169,7 +185,7 @@ const PGTrick = (() => {
     const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], held = [], tested = new Set();
     const value = k => (k - q.cal.x0) / q.cal.px, step = p => Math.round(q.cal.x0 + q.cal.px * p), fit = v => v >= low && v <= 1;
     const snap = p => q.cal ? Math.min(1, Math.max(low, value(step(p)))) : p, powers = p => (q.cal ? [-1, 0, 1].map(d => Math.min(1, value(step(p) + d))) : [-0.002, 0, 0.002].map(d => p + d)).filter((v, i, all) => fit(v) && all.indexOf(v) === i);
-    const fire = (d, p, c, quick, trace) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace); };
+    const fire = (d, p, c, quick, trace, air) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace, air); };
     const ball = (d, p, c, quick) => { const r = fire(d, p, c, quick), s = score(r); if (s < best) best = s; return { d, p, c, s, wall: r.solid > 0 || r.mat >= 0 }; };
     const same = (d, c, list = done) => list.some(e => alike(e, cs[c], e.deg, d));
     // ขยับไปกลางกลุ่มที่ลงหลุม: ได้ช่องกว้างกว่าจุดแรกที่ลง
@@ -191,12 +207,23 @@ const PGTrick = (() => {
       const m = w && run(w.m[1] - SCAN_STEP, w.m[2] + SCAN_STEP, FINE, w.p);
       return m ? { width: m[0] * FINE, d: (m[1] + m[2]) / 2, p: w.p, c: b.c } : null;
     }
+    // ช่องกว้างขึ้นเมื่อแรงเปลี่ยนไปอีกหน่อยไหม: ไล่แรงที่ชี้ได้ทีละ CLIMB พิกเซลทั้งสองทาง ตามทิศกลางช่องที่เลื่อนไป
+    function climb(w) {
+      const dp = CLIMB / (q.cal ? q.cal.px : 1000), at = (d, p) => { let a = null, m = null; for (let i = 0; i <= 30; i++) { const ok = i < 30 && score(fire(d + (i - 15) * SCAN_STEP, p, w.c)) === 0; if (ok) a = a === null ? i : a; else if (a !== null) { if (!m || i - a > m[0]) m = [i - a, a]; a = null; } } return m && { d: d + (m[1] + (m[0] - 1) / 2 - 15) * SCAN_STEP, k: m[0] }; };
+      let top = null; const k0 = Math.round(w.width / SCAN_STEP);
+      for (const s of [1, -1]) {
+        let d = w.d, go = 0, k = k0;
+        for (let i = 1; i <= 8; i++) { const p = snap(w.p + s * i * dp); if (!fit(p)) break; const g = at(d + go, p); if (!g || g.k < 0.6 * k) break; go = g.d - d; d = g.d; k = Math.max(k, g.k); if (g.k > Math.max(k0, top ? top.k : 0)) top = { ...g, p }; }
+      }
+      const b = top && gap({ d: top.d, p: top.p, c: w.c });
+      return b && b.width > w.width ? b : w;
+    }
     const ease = w => { const c = cs[w.c]; return Math.min(w.width, 0.25) - (c.ss ? 0.02 : 0) - 0.03 * Math.max(0, c.ps - q.I.ps) - (Math.abs(c.spin - q.spin) > 0.5 || Math.abs(c.curve - q.I.curve) > 0.5 ? 0.02 : 0) - (c.item ? 0.1 : 0) - (c.club !== q.I.club ? 0.01 : 0); };
     // ลายที่จะแสดง หรือ null = ไม่ใช่ลายที่หา
     function entry(w) {
-      const c = cs[w.c], T = [];
+      const c = cs[w.c], T = [], A = [];
       for (const k of [-0.3, 0.3]) if (score(fire(w.d + k * w.width, w.p, w.c))) return null;
-      const r = fire(w.d, w.p, w.c, false, T);
+      const r = fire(w.d, w.p, w.c, false, T, A);
       if (score(r)) return null;
       const { H, O } = C, land = r.land.slice(), first = r.first.slice(), steps = r.steps, kick = r.kick, hard = r.mat >= 0 && O ? O.mats[r.mat][0] : null;
       // หักทิศแรง ๆ หลังตก = เด้งจากเนินหรือหน้าผา (สปินช็อตหักเพราะสปินเอง ดูแค่ความชันของจุดตก)
@@ -209,6 +236,9 @@ const PGTrick = (() => {
         a = p;
       }
       const kind = hard ? "wall" : slide >= ICE ? "ice" : steep ? "hill" : "ground", off = flat(land, C.cup) / Y, e = { ...c, kind, hard, kick, slide, run, deg: w.d, pct: w.p, width: w.width, at: flat(first, C.ball) / Y, off, full: P[w.c].full, ease: ease(w) };
+      const roll = [land]; // ทางหลังตก: จุดห่างกันอย่างน้อยครึ่งหลา จบที่หลุม
+      for (const p of T) { const q = roll[roll.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.5 * Y) roll.push([p[0], p[1], p[2]]); }
+      e.way = { hit: first.map(v => Math.round(v * 100) / 100), air: sketch(A, 41), roll: sketch([...roll, C.cup.slice()], 80) };
       if (kind === "ground" && off < FAR) return null;
       if (c.ss) { // ไม่ติด Pangya = สปินไม่ออก: ลูกไปจบที่ไหน · ลงที่ก้าวเดียวกันอยู่แล้ว = สปินไม่ได้ช่วย
         const g = shot(C, { ...P[w.c], ss: false }, -w.d * RAD, w.p);
@@ -246,9 +276,12 @@ const PGTrick = (() => {
       if (w.width < HARD) held.push(w); else report(w); // ช่องแคบ: รอจนจบงาน เผื่อไม้หรือ Spin อื่นในทิศเดียวกันกว้างกว่า
     }
     function report(w) {
-      if (same(w.d, w.c) || same(w.d, w.c, mine)) return;
+      if (same(w.d, w.c)) return;
+      const near = mine.findIndex(e => alike(e, cs[w.c], e.deg, w.d)); // ทิศเดียวกับที่เจอแล้วในงานนี้: ส่งเมื่อกว้างกว่าชัดเจน
+      if (near >= 0 && w.width < mine[near].width + GAIN) return;
+      w = climb(w);
       const e = entry(w);
-      if (e) { mine.push(e); if (!e.spare) done.push(e); found(e); }
+      if (e) { if (near >= 0) mine[near] = e; else mine.push(e); found(e); }
     }
     // ตรวจลายเดิมซ้ำด้วยค่าที่เปลี่ยนไป: ไม้ สกิล และ Spin เดิม ปรับแค่แรงกับทิศ · ไม่ลงแล้ว = null
     if (job.again) {
@@ -264,6 +297,7 @@ const PGTrick = (() => {
     }
     // รอบแรก: สุ่มรอบทิศ แล้วยิงเพิ่มเฉพาะแบบที่ลูกเข้าใกล้หลุม · รอบถัดไปเริ่มจากจุดที่มีลุ้นซึ่งจำไว้ (job.warm)
     const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
+    const mix = list => { const m = new Map(); return list.sort((a, b) => a.s - b.s).map(b => { const k = Math.floor(b.d / 6), n = m.get(k) || 0; m.set(k, n + 1); return [n, b]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]); };
     let warm = (job.warm || []).map(([d, p, c, s]) => ({ d, p, c, s })), queue = [];
     if (job.warm) alive.push(...job.alive);
     else {
@@ -275,9 +309,11 @@ const PGTrick = (() => {
       for (const c of alive) w[c] = 0.3;
       for (const b of pool) if (w[b.c]) w[b.c] += Math.exp(-Math.min(b.s, 1e4) / (15 * Y));
       const all = w.reduce((a, b) => a + b, 0);
-      w.forEach((v, c) => { for (let i = Math.round(v / all * MORE); i > 0; i--) pool.push(any(c)); });
+      w.forEach((v, c) => { for (let i = Math.round(v / all * MORE * (job.far ? 3 : 1)); i > 0; i--) pool.push(any(c)); });
       pool.sort((a, b) => a.s - b.s);
       queue = pool.filter(b => b.s <= WARM);
+      // ลูกที่อัดกำแพงหรือเนินแล้วยังผ่านไกลหลุม: ขยับเข้าหาก่อน ลายแบบนี้ช่องมักกว้าง แต่อยู่ทิศที่รอบปกติไม่ได้ลอง
+      if (job.far) { const add = []; for (const b of mix(pool.filter(b => b.s > WARM && b.s <= NEAR && (b.wall || Math.abs(b.d) > 6))).slice(0, 50)) for (let i = 0; i < 12; i++) { const r = ball(b.d + bell(SPREAD), Math.min(1, Math.max(low, b.p + bell(0.05))), b.c, true); if (r.s <= WARM) add.push(r); } queue = add.length ? add : queue; }
       if (!queue.length) for (const b of pool.slice(0, 30)) if (b.s <= NEAR) for (let i = 0; i < 12; i++) { const r = ball(b.d + bell(SPREAD), Math.min(1, Math.max(low, b.p + bell(0.05))), b.c, true); if (r.s <= WARM) queue.push(r); }
       // งานอื่นพบทิศที่ลูกไหลมาหาหลุมแล้ว: มักใช้ได้กับไม้และท่านี้ด้วย
       const hot = job.hot || [];
@@ -285,20 +321,22 @@ const PGTrick = (() => {
       queue.sort((a, b) => a.s - b.s);
       warm = queue.slice(0, KEEP);
     }
+    // สลับทิศ: ช่องละ 6 องศา ช่องละจุดวนไป ใกล้หลุมสุดก่อน · ทิศแปลก ๆ ที่ช่องกว้างจะได้ลองด้วย ไม่ใช่มีแต่ทิศใกล้ธง
+    queue = mix(queue);
     // ละเอียดทีละจุด ใกล้สุดก่อน · หมดแล้วหาจุดใหม่รอบทิศที่มีลุ้น ทั้งไม้เดิมแรงใกล้เดิม และไม้อื่นแรงอื่น
-    const stop = n + WORK[job.warm ? 1 : 0];
+    const stop = n + WORK[job.warm || job.far ? 1 : 0];
     for (let idle = 0; n < stop && idle < 3 && warm.length;) {
       if (!queue.length) {
         for (let i = 0; i < AGAIN; i++) {
           const a = warm[Math.floor(rnd() * warm.length)], b = ball(a.d + bell(SPREAD), i % 2 ? low + rnd() * (1 - low) : Math.min(1, Math.max(low, a.p + bell(0.05))), i % 2 ? alive[Math.floor(rnd() * alive.length)] : a.c, true);
           if (b.s <= WARM) { queue.push(b); if (warm.length < KEEP) warm.push(b); }
         }
-        queue = queue.filter(b => !same(b.d, b.c)).sort((a, b) => a.s - b.s);
+        queue = mix(queue.filter(b => !same(b.d, b.c)));
         idle = queue.length ? 0 : idle + 1;
         continue;
       }
       const b = queue.shift();
-      if (same(b.d, b.c) || same(b.d, b.c, mine)) continue;
+      if (same(b.d, b.c) || same(b.d, b.c, mine.filter(e => e.width >= WIDE))) continue;
       const hit = race(b);
       if (hit) { holes++; settle(hit); }
     }
@@ -326,10 +364,15 @@ const PGTrick = (() => {
   /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q, old) เริ่มใหม่ · old = { list, full: เคยค้นหาจบแล้ว, check: ค่าเปลี่ยน ต้องตรวจลายเดิมซ้ำ } เก็บลายเดิมและลำดับเดิมไว้
      state = { list, busy, check: กำลังตรวจซ้ำ, done: 0-1, why, near, thin } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
   function runner(source, changed, size = threads()) {
-    let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null;
-    const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0 };
-    function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
+    let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null, enough = 0, timer = 0;
+    const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0 };
+    function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
     const show = e => { if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids }); };
+    // ได้ลายพอแล้ว: หาช่องที่กว้างกว่าต่ออีกครู่เดียว
+    function polish() { if (enough) return; enough = performance.now(); state.wide = true; todo.unshift(...plan.filter(j => j.part < 3 || state.list.some(e => e.ps === j.list[0].ps && e.shot === j.list[0].shot)).filter(j => !j.alive || j.alive.length).slice(0, 12).map(j => ({ list: j.list, far: true, base: j }))); timer = setTimeout(() => { if (state.busy) finish(); }, EXTRA); }
+    // แทนลายที่ i ในที่เดิมเมื่อ e ง่ายกว่าชัดเจน · ไม่แตะลายที่ผู้เล่นเปิดดูอยู่ (state.hold)
+    function better(i, e) { const w = state.list[i]; if (w && !e.spare && w.id !== state.hold && e.ease >= w.ease + GAIN) { state.list[i] = { ...e, id: ++ids }; changed(); } }
+    const worst = () => state.list.reduce((m, e, i) => e.id !== state.hold && (m < 0 || e.ease < state.list[m].ease) ? i : m, -1);
     function finish() {
       for (const e of spare.sort((a, b) => b.ease - a.ease)) show(e);
       close(); state.done = 1; changed();
@@ -340,7 +383,8 @@ const PGTrick = (() => {
       for (const e of spare.sort((a, b) => b.ease - a.ease)) show(e);
       spare = [];
       const k = state.thin && !state.list.length ? HOPE : 1;
-      if (state.list.length >= ENOUGH || ++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
+      if (state.list.length >= ENOUGH) polish();
+      if (++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
       const rate = j => (j.holes + 0.3) / (j.n + 3000); // ท่าที่ลูกลงหลุมบ่อยต่อจำนวนลูกที่ยิงได้ทำก่อน
       const live = plan.filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
       todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
@@ -353,7 +397,7 @@ const PGTrick = (() => {
       for (const p of pool) if (p.ready && !p.job) {
         p.job = todo.shift() || null; p.quiet = 0;
         if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
-        else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
+        else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, far: p.job.far, seed: 7919 * (plan.indexOf(p.job.base || p.job) + 1) + (p.job.far ? 31 : 0) + 104729 * cycle, seen: (enough ? state.list.filter(e => e.width >= WIDE) : state.list).map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
       }
       if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
     }
@@ -380,10 +424,13 @@ const PGTrick = (() => {
             if (state.list.length >= SHOW) return finish();
             next(); if (state.busy) changed();
           } else if (data.e) {
-            if (twin(data.e) || state.list.length >= SHOW) return;
+            const e = data.e, i = state.list.findIndex(s => alike(s, e, s.deg, e.deg));
+            if (i >= 0) return better(i, e);
+            if (state.list.length >= SHOW) return better(worst(), e);
             if (data.e.spare && !(data.e.tight && state.list.filter(e => e.tight).length < TIGHT)) { spare.push(data.e); return; }
             show(data.e);
-            if (state.list.length >= SHOW && !state.check) finish(); else changed();
+            if (state.list.length >= SHOW && !state.check) polish();
+            changed();
           } else if (data.done) {
             p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
             count++;

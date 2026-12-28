@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.16.1
+// @version      2.17.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.16.1";
+const PGVersion = "2.17.0";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -1662,14 +1662,17 @@ const WARM = 15 * Y, KEEP = 60, AGAIN = 200, SPREAD = 2.5, WORK = [1500, 5000];
 const WIDEN = 2, WIDEN_N = 40, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
 const WIDTH = 0.02, HARD = 0.04;
 const FEW = 20, HOT = 600;
+const EXTRA = 2500, GAIN = 0.015;
+const CLIMB = 2;
 const TIGHT = 2;
+const WIDE = 0.08;
 const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
 const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30;
 const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
 const pa = [0, 0, 0], pb = [0, 0, 0];
-function shot(C, P, aim, pct, quick, trace) {
+function shot(C, P, aim, pct, quick, trace, air) {
 const { H, O, S, ball, cup, gust, floor, wind } = C, { shot: kind, spin, td4, rise: lift, dive } = P, spike = kind === 2, cobra = kind === 3, sq = Math.sqrt(pct);
 const top = P.pf * sq * (kind === 1 || spike ? 1.3 : 1) * P.hold, curve = P.curve - (P.sx * Math.cos(aim) + P.sz * Math.sin(aim)) * (spike ? 0.15 : 0.5);
 const m = top * (Math.abs(curve) * 0.1 + 1), a = C.b + aim - P.curve * 0.349065847694874, ch = m * Math.cos(P.pitch), bend = curve * pct * P.bend, far = (P.full * sq - 100) * Y, drop = spike || cobra ? DT : td4 ? (0.5 - spin * 0.1) * DT : 0, wk = spike ? 0.01 : 0.02;
@@ -1680,6 +1683,7 @@ if (S) { S.leaf = S.cross = -1; }
 o.end = "none"; o.near = 1e9; o.solid = 0; o.mat = -1; o.ny = 0; o.skip = false; o.steps = 0; o.at = null; o.kick = false;
 for (let n = 0; n < 3000; n++) {
 const px = x, py = y, pz = z;
+if (air) air.push([x, y, z]);
 let low = false, up = false;
 if (!(spike && apex >= 0 && apex + 60 > count)) {
 let fx = 0, fy = 0, fz = 0;
@@ -1737,6 +1741,7 @@ if (tm !== null && (!f || tm <= f.t)) {
 x = px + (x - px) * tm; y = py + (y - py) * tm; z = pz + (z - pz) * tm;
 o.end = "hole"; o.near = 0; o.skip = !o.solid || spun || P.ss;
 for (const v of o.solid ? [o.land] : [o.land, o.first]) { v[0] = x; v[1] = y; v[2] = z; }
+if (air) air.push([x, y, z]);
 return o;
 }
 if (splash <= 1 && (!f || splash < f.t)) { o.end = "hazard"; return o; }
@@ -1750,6 +1755,7 @@ break;
 }
 }
 if (!ended) return o;
+if (air) air.push([x, y, z]);
 o.land[0] = x; o.land[1] = y; o.land[2] = z;
 if (!o.solid) { o.first[0] = x; o.first[1] = y; o.first[2] = z; }
 const dx = cup[0] - x, dz = cup[2] - z, k = Math.hypot(dx, dz);
@@ -1768,6 +1774,15 @@ function field(H, O, q) {
 H.refine();
 const { ball, pin } = q, I = q.I, sky = H.sky(), b = Math.atan2(ball[0] - pin[0], pin[2] - ball[2]), c = Math.cos(b), s = Math.sin(b), dist = flat(ball, pin) / Y, w = PGEngine.stats({ ...I, distance: dist });
 return { H, O, S: O && O.state(), ball, cup: pin, b, dist, sky, floor: sky.bottom - 50, wind: [c * w.wx - s * w.wz, 0, s * w.wx + c * w.wz], gust: H.gust(I.wind) };
+}
+function sketch(pts, n) {
+const last = pts.length - 1, keep = new Set(), out = [];
+for (let i = 0; i < n; i++) keep.add(Math.floor(i * last / (n - 1)));
+for (let i = 1; i < last; i++) {
+const u = pts[i].map((v, j) => v - pts[i - 1][j]), w = pts[i + 1].map((v, j) => v - pts[i][j]), a = Math.hypot(...u), b = Math.hypot(...w);
+if (a > 1e-6 && b > 1e-6 && (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (a * b) < 0.98) keep.add(i);
+}
+return pts.filter((p, i) => keep.has(i)).map(p => p.map(v => Math.round(v * 100) / 100));
 }
 const name = c => PGEngine.CLUBS[c.club].name;
 const stats = (C, q, c) => ({ ...PGEngine.stats({ ...q.I, club: c.club, shot: c.shot, ps: c.ps, spin: c.spin, curve: c.curve, distance: C.dist, ex: { ...q.I.ex, ring: q.ring[c.ps ? 1 : 0] } }), ss: c.ss });
@@ -1801,7 +1816,7 @@ const bell = sd => sd * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.
 const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], held = [], tested = new Set();
 const value = k => (k - q.cal.x0) / q.cal.px, step = p => Math.round(q.cal.x0 + q.cal.px * p), fit = v => v >= low && v <= 1;
 const snap = p => q.cal ? Math.min(1, Math.max(low, value(step(p)))) : p, powers = p => (q.cal ? [-1, 0, 1].map(d => Math.min(1, value(step(p) + d))) : [-0.002, 0, 0.002].map(d => p + d)).filter((v, i, all) => fit(v) && all.indexOf(v) === i);
-const fire = (d, p, c, quick, trace) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace); };
+const fire = (d, p, c, quick, trace, air) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace, air); };
 const ball = (d, p, c, quick) => { const r = fire(d, p, c, quick), s = score(r); if (s < best) best = s; return { d, p, c, s, wall: r.solid > 0 || r.mat >= 0 }; };
 const same = (d, c, list = done) => list.some(e => alike(e, cs[c], e.deg, d));
 function widen(b) {
@@ -1821,11 +1836,21 @@ for (const p of powers(b.p)) { const m = run(b.d - SCAN, b.d + SCAN, SCAN_STEP, 
 const m = w && run(w.m[1] - SCAN_STEP, w.m[2] + SCAN_STEP, FINE, w.p);
 return m ? { width: m[0] * FINE, d: (m[1] + m[2]) / 2, p: w.p, c: b.c } : null;
 }
+function climb(w) {
+const dp = CLIMB / (q.cal ? q.cal.px : 1000), at = (d, p) => { let a = null, m = null; for (let i = 0; i <= 30; i++) { const ok = i < 30 && score(fire(d + (i - 15) * SCAN_STEP, p, w.c)) === 0; if (ok) a = a === null ? i : a; else if (a !== null) { if (!m || i - a > m[0]) m = [i - a, a]; a = null; } } return m && { d: d + (m[1] + (m[0] - 1) / 2 - 15) * SCAN_STEP, k: m[0] }; };
+let top = null; const k0 = Math.round(w.width / SCAN_STEP);
+for (const s of [1, -1]) {
+let d = w.d, go = 0, k = k0;
+for (let i = 1; i <= 8; i++) { const p = snap(w.p + s * i * dp); if (!fit(p)) break; const g = at(d + go, p); if (!g || g.k < 0.6 * k) break; go = g.d - d; d = g.d; k = Math.max(k, g.k); if (g.k > Math.max(k0, top ? top.k : 0)) top = { ...g, p }; }
+}
+const b = top && gap({ d: top.d, p: top.p, c: w.c });
+return b && b.width > w.width ? b : w;
+}
 const ease = w => { const c = cs[w.c]; return Math.min(w.width, 0.25) - (c.ss ? 0.02 : 0) - 0.03 * Math.max(0, c.ps - q.I.ps) - (Math.abs(c.spin - q.spin) > 0.5 || Math.abs(c.curve - q.I.curve) > 0.5 ? 0.02 : 0) - (c.item ? 0.1 : 0) - (c.club !== q.I.club ? 0.01 : 0); };
 function entry(w) {
-const c = cs[w.c], T = [];
+const c = cs[w.c], T = [], A = [];
 for (const k of [-0.3, 0.3]) if (score(fire(w.d + k * w.width, w.p, w.c))) return null;
-const r = fire(w.d, w.p, w.c, false, T);
+const r = fire(w.d, w.p, w.c, false, T, A);
 if (score(r)) return null;
 const { H, O } = C, land = r.land.slice(), first = r.first.slice(), steps = r.steps, kick = r.kick, hard = r.mat >= 0 && O ? O.mats[r.mat][0] : null;
 let slide = 0, run = 0, steep = r.ny > 0 && r.ny < HILL, a = null, u = null;
@@ -1837,6 +1862,9 @@ if (a) { const g = H.under(p[0], p[2], p[1] + R), d = flat(a, p) / Y; run += d; 
 a = p;
 }
 const kind = hard ? "wall" : slide >= ICE ? "ice" : steep ? "hill" : "ground", off = flat(land, C.cup) / Y, e = { ...c, kind, hard, kick, slide, run, deg: w.d, pct: w.p, width: w.width, at: flat(first, C.ball) / Y, off, full: P[w.c].full, ease: ease(w) };
+const roll = [land];
+for (const p of T) { const q = roll[roll.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.5 * Y) roll.push([p[0], p[1], p[2]]); }
+e.way = { hit: first.map(v => Math.round(v * 100) / 100), air: sketch(A, 41), roll: sketch([...roll, C.cup.slice()], 80) };
 if (kind === "ground" && off < FAR) return null;
 if (c.ss) {
 const g = shot(C, { ...P[w.c], ss: false }, -w.d * RAD, w.p);
@@ -1872,9 +1900,12 @@ if (w.width < WIDTH) { thin = Math.max(thin, w.width); return; }
 if (w.width < HARD) held.push(w); else report(w);
 }
 function report(w) {
-if (same(w.d, w.c) || same(w.d, w.c, mine)) return;
+if (same(w.d, w.c)) return;
+const near = mine.findIndex(e => alike(e, cs[w.c], e.deg, w.d));
+if (near >= 0 && w.width < mine[near].width + GAIN) return;
+w = climb(w);
 const e = entry(w);
-if (e) { mine.push(e); if (!e.spare) done.push(e); found(e); }
+if (e) { if (near >= 0) mine[near] = e; else mine.push(e); found(e); }
 }
 if (job.again) {
 const was = job.again, ok = w => w && w.width >= WIDTH ? w : null;
@@ -1888,6 +1919,7 @@ const e = w && entry(w);
 return { n, near: best, e: e ? { ...e, id: was.id, spare: false } : null };
 }
 const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
+const mix = list => { const m = new Map(); return list.sort((a, b) => a.s - b.s).map(b => { const k = Math.floor(b.d / 6), n = m.get(k) || 0; m.set(k, n + 1); return [n, b]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]); };
 let warm = (job.warm || []).map(([d, p, c, s]) => ({ d, p, c, s })), queue = [];
 if (job.warm) alive.push(...job.alive);
 else {
@@ -1899,28 +1931,30 @@ const w = cs.map(() => 0);
 for (const c of alive) w[c] = 0.3;
 for (const b of pool) if (w[b.c]) w[b.c] += Math.exp(-Math.min(b.s, 1e4) / (15 * Y));
 const all = w.reduce((a, b) => a + b, 0);
-w.forEach((v, c) => { for (let i = Math.round(v / all * MORE); i > 0; i--) pool.push(any(c)); });
+w.forEach((v, c) => { for (let i = Math.round(v / all * MORE * (job.far ? 3 : 1)); i > 0; i--) pool.push(any(c)); });
 pool.sort((a, b) => a.s - b.s);
 queue = pool.filter(b => b.s <= WARM);
+if (job.far) { const add = []; for (const b of mix(pool.filter(b => b.s > WARM && b.s <= NEAR && (b.wall || Math.abs(b.d) > 6))).slice(0, 50)) for (let i = 0; i < 12; i++) { const r = ball(b.d + bell(SPREAD), Math.min(1, Math.max(low, b.p + bell(0.05))), b.c, true); if (r.s <= WARM) add.push(r); } queue = add.length ? add : queue; }
 if (!queue.length) for (const b of pool.slice(0, 30)) if (b.s <= NEAR) for (let i = 0; i < 12; i++) { const r = ball(b.d + bell(SPREAD), Math.min(1, Math.max(low, b.p + bell(0.05))), b.c, true); if (r.s <= WARM) queue.push(r); }
 const hot = job.hot || [];
 if (hot.length && queue.length < FEW) for (let i = 0; i < HOT; i++) { const b = ball(hot[Math.floor(rnd() * hot.length)] + bell(SPREAD), low + rnd() * (1 - low), alive[Math.floor(rnd() * alive.length)], true); if (b.s <= WARM) queue.push(b); }
 queue.sort((a, b) => a.s - b.s);
 warm = queue.slice(0, KEEP);
 }
-const stop = n + WORK[job.warm ? 1 : 0];
+queue = mix(queue);
+const stop = n + WORK[job.warm || job.far ? 1 : 0];
 for (let idle = 0; n < stop && idle < 3 && warm.length;) {
 if (!queue.length) {
 for (let i = 0; i < AGAIN; i++) {
 const a = warm[Math.floor(rnd() * warm.length)], b = ball(a.d + bell(SPREAD), i % 2 ? low + rnd() * (1 - low) : Math.min(1, Math.max(low, a.p + bell(0.05))), i % 2 ? alive[Math.floor(rnd() * alive.length)] : a.c, true);
 if (b.s <= WARM) { queue.push(b); if (warm.length < KEEP) warm.push(b); }
 }
-queue = queue.filter(b => !same(b.d, b.c)).sort((a, b) => a.s - b.s);
+queue = mix(queue.filter(b => !same(b.d, b.c)));
 idle = queue.length ? 0 : idle + 1;
 continue;
 }
 const b = queue.shift();
-if (same(b.d, b.c) || same(b.d, b.c, mine)) continue;
+if (same(b.d, b.c) || same(b.d, b.c, mine.filter(e => e.width >= WIDE))) continue;
 const hit = race(b);
 if (hit) { holes++; settle(hit); }
 }
@@ -1943,10 +1977,13 @@ const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c)
 return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
 }
 function runner(source, changed, size = threads()) {
-let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null;
-const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0 };
-function close() { clearInterval(guard); for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
+let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null, enough = 0, timer = 0;
+const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0 };
+function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; state.busy = state.check = false; }
 const show = e => { if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids }); };
+function polish() { if (enough) return; enough = performance.now(); state.wide = true; todo.unshift(...plan.filter(j => j.part < 3 || state.list.some(e => e.ps === j.list[0].ps && e.shot === j.list[0].shot)).filter(j => !j.alive || j.alive.length).slice(0, 12).map(j => ({ list: j.list, far: true, base: j }))); timer = setTimeout(() => { if (state.busy) finish(); }, EXTRA); }
+function better(i, e) { const w = state.list[i]; if (w && !e.spare && w.id !== state.hold && e.ease >= w.ease + GAIN) { state.list[i] = { ...e, id: ++ids }; changed(); } }
+const worst = () => state.list.reduce((m, e, i) => e.id !== state.hold && (m < 0 || e.ease < state.list[m].ease) ? i : m, -1);
 function finish() {
 for (const e of spare.sort((a, b) => b.ease - a.ease)) show(e);
 close(); state.done = 1; changed();
@@ -1956,7 +1993,8 @@ function more() {
 for (const e of spare.sort((a, b) => b.ease - a.ease)) show(e);
 spare = [];
 const k = state.thin && !state.list.length ? HOPE : 1;
-if (state.list.length >= ENOUGH || ++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
+if (state.list.length >= ENOUGH) polish();
+if (++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
 const rate = j => (j.holes + 0.3) / (j.n + 3000);
 const live = plan.filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
 todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
@@ -1968,7 +2006,7 @@ function next() {
 for (const p of pool) if (p.ready && !p.job) {
 p.job = todo.shift() || null; p.quiet = 0;
 if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
-else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, seed: 7919 * (plan.indexOf(p.job) + 1) + 104729 * cycle, seen: state.list.map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
+else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, far: p.job.far, seed: 7919 * (plan.indexOf(p.job.base || p.job) + 1) + (p.job.far ? 31 : 0) + 104729 * cycle, seen: (enough ? state.list.filter(e => e.width >= WIDE) : state.list).map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
 }
 if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
 }
@@ -1995,10 +2033,13 @@ if (!state.list.length && !todo.length && pool.length < 2) return fresh();
 if (state.list.length >= SHOW) return finish();
 next(); if (state.busy) changed();
 } else if (data.e) {
-if (twin(data.e) || state.list.length >= SHOW) return;
+const e = data.e, i = state.list.findIndex(s => alike(s, e, s.deg, e.deg));
+if (i >= 0) return better(i, e);
+if (state.list.length >= SHOW) return better(worst(), e);
 if (data.e.spare && !(data.e.tight && state.list.filter(e => e.tight).length < TIGHT)) { spare.push(data.e); return; }
 show(data.e);
-if (state.list.length >= SHOW && !state.check) finish(); else changed();
+if (state.list.length >= SHOW && !state.check) polish();
+changed();
 } else if (data.done) {
 p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
 count++;
@@ -2638,7 +2679,7 @@ return m.p[1] > 1 && m.p[1] < 1100 ? { a: m.p[0], h: m.p[1], s: m.p[2], V: m.V }
 const m0 = m => m ? m.p[2] : 0;
 function level(v, off, dz, mem, ground, aim) {
 const M = v.mark; if (!M) return null;
-const g = ground && ground(M.r), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
+const g = ground && (ground(M.r) ?? 0), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
 const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== aim) { mem.off = aim; mem.since = t; }
 const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
 let bad = false, best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
@@ -2703,6 +2744,10 @@ if (Math.abs(m - c) < 0.5 + 0.1 * c) c = m;
 }
 return camera(v, dz, off, world, c, 0, mem);
 }
+function frame(world, way) {
+const a = (world.phi - way) * RAD, c = Math.cos(a), s = -Math.sin(a), [X, Y, Z] = world.ball;
+return p => { const x = p[0] - X, z = p[2] - Z; return [(x * c + z * s) / U, (x * s - z * c) / U, (p[1] - Y) / U]; };
+}
 function spot(v, deg, off, mem, world) {
 const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, left = deg + off, L = left * RAD, o = off * RAD, dir = Math.sign(left);
 const ok = Math.abs(left) <= 0.0501, dz = (v.hgt || 0) * 1.094, top = v.y + 4 * u, end = v.y + 0.8 * v.h, fit = y => Math.min(end, Math.max(top, y));
@@ -2711,7 +2756,8 @@ const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.
 const arrow = () => Math.abs(left) < 0.005 ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok: false, dir };
 if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
 if (!v.aerial) mem.now = mem.yaw = mem.tap = null; else mem.cam = null;
-if (!v.dist || Math.abs(left) >= 85) return arrow();
+mem.lens = null;
+if (!v.dist) return arrow();
 const ground = world ? (r, way = off) => { const a = (world.phi - way) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
 if (v.aerial) {
 mem.k = null; mem.l = 0;
@@ -2720,6 +2766,17 @@ const f = FOC * v.h, cy = v.y + v.h / 2, y0 = y => (cy - y) / f;
 const put = (A, w, z = 0) => { const d = TILT * A + N2 * c.h - z; return { x: mid + f * N * (w - c.s) / d, y: cy - f * (A + TILT * z) / d, d }; };
 const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
 if (!(p.d > 0) || sd > 0.012 * v.h + 0.1 * Math.abs(p.x - axis)) return arrow();
+if (world) { const at = frame(world, see); mem.lens = q => { const [A, w, z] = at(q), k = put(A - c.a, w, z - dz); return k.d > 2 ? k : null; }; }
+if (Math.abs(left) >= 85) return arrow();
+if (v.trick && v.mark && ground) {
+const far = tip(world, deg, v.mark.r, mem), at = r => { const g = ground(r, -deg); return g === null ? null : put(r * Math.cos(T) - c.a, r * Math.sin(T), g + LIFT - dz); }, seen = k => k && k.d > 0 && k.y >= top && k.y <= end && Math.abs(k.x - mid) <= edge;
+let k = far > 0 ? at(far) : null;
+if (far > 0 && !seen(k)) {
+let r = far; do r -= 2; while (r > 5 && !seen(k = at(r)));
+if (r > 5) for (let i = 0, lo = r, hi = Math.min(far, r + 2); i < 8; i++) { const m = (lo + hi) / 2, q = at(m); if (seen(q)) { lo = m; k = q; } else hi = m; }
+}
+return seen(k) ? out(k.x, k.y) : Math.abs(left) > 1 ? { kind: "arrow", x: mid + dir * edge, y: my, u, ok: false, dir } : arrow();
+}
 const flat = ground ? ground(v.dist, -deg) : 0;
 if (flat === null || Math.abs(deg) > 10 && ground) {
 const spots = reach(world, deg, Math.max(v.dist, v.tap ? v.tap[0] + 12 : 0), mem), seen = spots.map(([r, z]) => [r, put(r * Math.cos(T) - c.a, r * Math.sin(T), z - dz)]).filter(([, k]) => k.d > 0 && k.y >= top && k.y <= end && Math.abs(k.x - mid) <= edge);
@@ -2740,7 +2797,16 @@ return far > 0 ? out(put(A, far * Math.tan(T)).x, p.y) : arrow();
 const key = [v.putt, v.dist, v.w, v.h].join(); if (mem.key !== key) { mem.key = key; mem.k = null; mem.l = 0; mem.x = NaN; mem.cam = null; }
 const cam = low(v, dz, off, mem, world, ground), at = a => project(v, cam, v.dist * Math.cos(a), v.dist * Math.sin(a), dz), p = at(o), t = at(L), dx = v.pinX - mid;
 if (p.d > 0 && Math.abs(dx) >= (mem.still || !mem.k ? 20 : 100) && Math.abs(dx) < v.w / 2 - 49) { const k = dx / p.x; if (k > 0.5 && k < 2) mem.k = k; }
+if (world) { const to = frame(world, off), k = mem.k || 1; mem.lens = q => { const [A, w, z] = to(q), s = project(v, cam, A, w, z); return s.d > 1 ? { x: mid + s.x * k, y: s.y, d: s.d } : null; }; }
+if (Math.abs(left) >= 85) return arrow();
 return t.d > 0.5 ? out(mid + t.x * (mem.k || 1), t.y) : { kind: "arrow", x: mid + dir * edge, y: v.y + v.h / 2, u, ok, dir };
+}
+function tip(world, deg, dist, mem) {
+const key = [deg, dist, world.phi, ...world.ball].join();
+if (mem.tip && mem.tip.key === key) return mem.tip.r;
+const a = (world.phi + deg) * RAD, on = r => world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0) !== null;
+const back = m => { let r = dist; while (r > 0 && !(on(r) && on(r + m) && on(r - m))) r -= 1; return Math.max(0, r); };
+mem.tip = { key, r: on(dist) && on(dist + 1) && on(dist - 1) ? dist : back(5) || back(1) }; return mem.tip.r;
 }
 function reach(world, deg, dist, mem) {
 const key = [deg, dist, world.phi, ...world.ball].join();
@@ -2753,16 +2819,23 @@ G.push([r, g && (g.y - world.ball[1]) / U, !!g && world.hole.safe(x, z) !== null
 const inner = k => G.filter((g, i) => i && G.slice(i - 1, i + 2).every(n => k ? n[k] : n[1] !== null)), pick = [inner(2), inner(0), G.filter((g, i) => i && g[1] !== null)], list = pick.find(l => l.length) || [];
 mem.far = { key, list }; return list;
 }
+function route(way, lens, v) {
+const at = p => { const q = lens(p); return q && Math.abs(q.x - v.x - v.w / 2) < 1.5 * v.w && Math.abs(q.y - v.y - v.h / 2) < 1.5 * v.h ? [q.x.toFixed(1), q.y.toFixed(1)] : null; };
+const line = pts => { let s = "", on = false; for (const p of pts) { const q = at(p); if (q) s += (on ? "L" : "M") + q; on = !!q; } return s; };
+return { air: line(way.air), roll: line(way.roll), hit: at(way.hit), end: at(way.roll[way.roll.length - 1]), u: Math.max(9, v.h / 72), h: v.y + 0.84 * v.h };
+}
 function mount(id) {
 const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });
 e.id = id; e.setAttribute("aria-hidden", "true");
 const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
 R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}
+.w{opacity:.75;stroke-linejoin:round;stroke-linecap:round;overflow:hidden;color:${OK}}.w .r{color:#b9c8bd}
 .p{position:absolute;left:0;top:0;pointer-events:none;color:#3ddc84}.p i{position:absolute;background:currentColor;outline:2px solid ${DARK}}.p .t{width:1em;height:1em;left:-.5em;top:-1em;stroke:${DARK};stroke-width:1.5px;fill:currentColor;will-change:auto}</style>
-<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg></div>`;
+<svg class="w" style="display:none"><path class="r d"/><path class="r l"/><path class="d a"/><path class="l a"/><g class="hit"><ellipse class="d"/><ellipse class="l"/></g><path class="end r" fill="currentColor" stroke="${DARK}"/></svg><svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg></div>`;
 document.body.appendChild(e);
 const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
 const p0 = R.querySelector(".p"), line = p0.querySelector("i"); let lastBar = "";
+const w0 = R.querySelector(".w"), W = s => w0.querySelector(s), wd = [W(".r.d"), W(".d.a")], wl = [W(".r.l"), W(".l.a")], hit = W(".hit"), end = W(".end"); let lastWay = "", waySize = "";
 let last = "", size = 0;
 return {
 remove: () => e.remove(),
@@ -2774,6 +2847,22 @@ if (!s) return;
 const u = Math.max(11, Math.round(innerHeight / 72)), w = Math.max(3, Math.round(u / 6));
 p0.style.fontSize = u + "px"; p0.style.transform = `translate(${s.x.toFixed(2)}px, ${s.y0.toFixed(1)}px)`;
 line.style.cssText = `left:${-w / 2}px;width:${w}px;top:0;height:${(s.y1 - s.y0).toFixed(1)}px`;
+},
+way(s) {
+const k = s ? [s.air, s.roll, s.hit, s.end, s.u, s.h].join("|") : "";
+if (k === lastWay) return;
+lastWay = k; w0.style.display = s ? "" : "none";
+if (!s) return;
+const size = [innerWidth, s.h, s.u].join(), t = Math.max(3, Math.floor(s.u / 4));
+if (size !== waySize) {
+waySize = size; w0.setAttribute("width", innerWidth); w0.setAttribute("height", s.h);
+wd.concat(W(".hit .d")).forEach((e, i) => { e.style.stroke = DARK; e.style.strokeWidth = (i ? t : t - 1) + 2 + "px"; e.style.strokeOpacity = 0.6; }); wl.concat(W(".hit .l")).forEach((e, i) => { e.style.strokeWidth = (i ? t : t - 1) + "px"; });
+for (const e of [wd[0], wl[0]]) e.style.strokeDasharray = `${0.6 * s.u} ${0.7 * s.u}`;
+for (const e of hit.children) { e.setAttribute("rx", 1.1 * s.u); e.setAttribute("ry", 0.6 * s.u); }
+const d = 0.55 * s.u; end.setAttribute("d", `M0${-d}L${d} 0L0 ${d}L${-d} 0Z`);
+}
+wd[0].setAttribute("d", s.roll); wl[0].setAttribute("d", s.roll); wd[1].setAttribute("d", s.air); wl[1].setAttribute("d", s.air);
+for (const [e, p] of [[hit, s.hit], [end, s.end]]) { e.style.display = p ? "" : "none"; if (p) e.setAttribute("transform", `translate(${p})`); }
 },
 show(p) {
 const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
@@ -2788,7 +2877,7 @@ return true;
 }
 };
 }
-return { spot, mount };
+return { spot, route, mount };
 })();
 (() => {
 const ID = "pangya-lite", old = document.getElementById(ID), KEY = "pangya-lite";
@@ -2799,7 +2888,7 @@ try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {  }
 const man = { ground: 100, brk: 0, spin: 0, curve: 0, shot: 0, ps: 0, ring: +cfg.ring || 0, pwr: +cfg.pwr || 15 };
 let style = cfg.style < TRICK && STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0, usual = style;
 let onTurn = false, G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax, mast: cfg.mast })); } catch (e) {  } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, noWay: cfg.noWay, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax, mast: cfg.mast })); } catch (e) {  } };
 const host = document.createElement("div");
 host.id = ID;
 const root = host.attachShadow({ mode: "open" });
@@ -2820,7 +2909,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
 .ver{margin-top:8px;text-align:right;font-size:11px;line-height:1;color:#9fc4dc}
 .b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
 </style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M9 1C6.5 5.5 2 9.5 2 14a7 7 0 0 0 14 0C16 9.5 11.5 5.5 9 1z"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="t"><button class="nx" data-a="next" aria-label="ลายถัดไป"></button><div class="g q"></div></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><div class="ver"></div><input type="file" style="display:none"></div></div>`;
+<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button><button data-a="way"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><div class="ver"></div><input type="file" style="display:none"></div></div>`;
 const $ = s => root.querySelector(s), P = $(".p");
 $(".ver").textContent = "v" + PGVersion;
 const BODY = ["smax", "cmax", "mast"];
@@ -3022,8 +3111,9 @@ else if (++odd > 2) {
 const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickOf, old: saved(false) }, back = trickWas && sat(trickWas.q) && equal(trickWas.q) ? trickWas.old : saved(true);
 go(back); if (now) trickWas = now;
 }
-const { list, busy, check, done, why, near: miss, thin } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+const { list, busy, check, done, why, near: miss, thin, wide } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
 if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่องแล้ว` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
+tricks.state.hold = e.id;
 const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
 return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more } };
 }
@@ -3203,17 +3293,18 @@ const L = landed, on = GROUND[L.kind] || "พื้นอื่น", risky = /^(
 if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
 return L.short ? [`${name} · ${L.crash ? "Cobra ชนเนิน" : "ชนพื้น"}ก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
 }
-let aimAt = null, barAt = null;
+let aimAt = null, barAt = null, wayAt = null, trickOn = false;
 const n1 = v => String(Math.round(v * 10) / 10);
 function draw() {
 const S = result(), R = S.R;
 aimAt = R && R.pct <= 1 ? R.deg : null;
 const side = R && Math.abs(R.deg) >= 0.005, pw = R && PGReader.step(R.pct);
 barAt = R && R.pct <= 1 ? pw : null;
+trickOn = !!(R && S.Z && S.Z.trick); wayAt = trickOn && !cfg.noWay ? S.Z.trick.way : null;
 const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
 const view = {
 ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
-l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [swap ? `จิ้มพื้นแล้วเกมเปลี่ยนไม้ ${swap.from} เป็น ${swap.to} เป้าจึงย้าย เปลี่ยนไม้กลับเป็น ${swap.from} เป้าจะกลับที่เดิม` : "", S.warn].filter(Boolean).join(" · "), r: [], f: {}
+l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [swap && !trickOn ? `จิ้มพื้นแล้วเกมเปลี่ยนไม้ ${swap.from} เป็น ${swap.to} เป้าจึงย้าย เปลี่ยนไม้กลับเป็น ${swap.from} เป้าจะกลับที่เดิม` : "", S.warn].filter(Boolean).join(" · "), r: [], f: {}
 };
 if (G.turn) {
 if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
@@ -3237,7 +3328,7 @@ for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && !BODY.incl
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
 [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
-[view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.web = canLoad && !(course && course.full); view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.wet = wet;
+[view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.web = canLoad && !(course && course.full); view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.way = style === TRICK ? cfg.noWay ? "แสดงเส้นวิถีลูก" : "ซ่อนเส้นวิถีลูก" : ""; view.wet = wet;
 const s = JSON.stringify(view);
 if (s === drawn) return;
 drawn = s;
@@ -3253,6 +3344,7 @@ $(".st").textContent = view.st;
 $(".rn").classList.toggle("on", view.wet); $(".rn").setAttribute("aria-pressed", view.wet);
 $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
 $('[data-a="bar"]').textContent = view.bar ? "ซ่อนขีดบอกแรง" : "แสดงขีดบอกแรง";
+$('[data-a="way"]').textContent = view.way; $('[data-a="way"]').style.display = view.way ? "" : "none";
 $('[data-a="web"]').style.display = view.web ? "" : "none";
 $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
 for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
@@ -3340,6 +3432,7 @@ else if (b.dataset.a === "style") { if (style === TRICK) { leaveTrick(); style =
 else if (b.dataset.a === "next") { const l = tricks.state.list, i = Math.max(0, l.findIndex(e => e.id === pick)); if (l.length) pick = l[(i + 1) % l.length].id; draw(); }
 else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); }
 else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
+else if (b.dataset.a === "way") { cfg.noWay = !cfg.noWay; save(); draw(); }
 else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
 else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
 else if (b.dataset.a === "map") $("input").click();
@@ -3360,13 +3453,15 @@ const mark = PGAim.mount(ID + "-aim"), scale = {};
 let seen = 0, beat = 17;
 const point = () => {
 const now = performance.now(), dt = (now - seen) / 1000; seen = now;
-const v = aimAt === null || cfg.noAim || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
-if (v) { v.fine = false; v.tap = v.putt ? null : tapZone(G.club); v.dt = Math.min(dt, 0.1); v.beat = Math.max(34, 2 * beat) / 1000; }
+const v = aimAt === null || cfg.noAim && !wayAt || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
+if (v) { v.fine = false; v.trick = trickOn; v.tap = v.putt ? null : tapZone(G.club); v.dt = Math.min(dt, 0.1); v.beat = Math.max(34, 2 * beat) / 1000; }
 if (off !== null && v.arrow !== null && known) {
 const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }
 }
 const C = v && under() ? course.state : null;
-return mark.show(v && off !== null ? PGAim.spot(v, aimAt, off, scale, C ? { hole: C.hole, ball: C.ball, phi: C.phi } : undefined) : null);
+const at = v && off !== null ? PGAim.spot(v, aimAt, off, scale, C ? { hole: C.hole, ball: C.ball, phi: C.phi } : undefined) : null;
+mark.way(at && wayAt && scale.lens ? PGAim.route(wayAt, scale.lens, v) : null);
+mark.show(cfg.noAim ? null : at);
 };
 let watched = [];
 const eye = new MutationObserver(point), look = () => {

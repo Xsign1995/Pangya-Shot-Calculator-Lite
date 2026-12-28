@@ -47,10 +47,10 @@ const PGAim = (() => {
     return m.p[1] > 1 && m.p[1] < 1100 ? { a: m.p[0], h: m.p[1], s: m.p[2], V: m.V } : null;
   }
   const m0 = m => m ? m.p[2] : 0;
-  // ความสูงพื้นตรงกากบาทเทียบธง: จากแผนที่ หรือวัดไว้ตอนที่กล้องเห็นลูกหรือธงชัด (ซูมออก, หันไปแล้ว) แล้วจำไว้ใช้ตอนซูมเข้า
+  // ความสูงพื้นตรงกากบาทเทียบธง: จากแผนที่ (เส้นเล็งเลยแผนที่ = เกมวางไว้สูงเท่าลูก) หรือวัดไว้ตอนที่กล้องเห็นลูกหรือธงชัด (ซูมออก, หันไปแล้ว) แล้วจำไว้ใช้ตอนซูมเข้า
   function level(v, off, dz, mem, ground, aim) {
     const M = v.mark; if (!M) return null;
-    const g = ground && ground(M.r), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
+    const g = ground && (ground(M.r) ?? 0), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
     // วัดได้เมื่อภาพนิ่ง หรือกำลังซูมโดยไม่ได้หัน (0.6 วินาทีแรกเกมยังเลื่อนกล้องเข้ามุมสูง และหลังหันกล้องตามมาช้านิดหนึ่ง)
     const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== aim) { mem.off = aim; mem.since = t; }
     const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
@@ -126,8 +126,14 @@ const PGAim = (() => {
     return camera(v, dz, off, world, c, 0, mem);
   }
 
-  // v = PGReader.sight() (v.tap = [จาก, ถึง] จิ้มพื้นไกลเท่านี้หลาแล้วเกมให้ไม้เดิม) · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
+  // จุดบนแผนที่ [x, y, z] → [ไปข้างหน้า, เยื้องขวา, สูง] เทียบลูก เป็นหลา เมื่อหันไปทาง way (เทียบธง + = ซ้าย)
+  function frame(world, way) {
+    const a = (world.phi - way) * RAD, c = Math.cos(a), s = -Math.sin(a), [X, Y, Z] = world.ball;
+    return p => { const x = p[0] - X, z = p[2] - Z; return [(x * c + z * s) / U, (x * s - z * c) / U, (p[1] - Y) / U]; };
+  }
+  // v = PGReader.sight() (v.tap = [จาก, ถึง] จิ้มพื้นไกลเท่านี้หลาแล้วเกมให้ไม้เดิม, v.trick = กำลังดูลายพิเศษ) · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
   // world = { hole, ball, phi: ทิศไปธง } เมื่อรู้ตำแหน่งลูกในแผนที่ · ไม่รู้ = ไม่ใส่
+  // mem.lens = ตัวแปลงจุดบนแผนที่เป็นจุดบนจอของเฟรมนี้ { x, y, d: ห่างกล้อง } ใช้วาดเส้นวิถี · null = ยังไม่รู้ว่ากล้องอยู่ไหน
   // วางวงตามจริงเสมอ ห้ามปัดไปทับเส้นตอนใกล้ถึง: ซูมสุด 0.02 องศากว้าง 27 พิกเซล ผู้เล่นเห็นว่าผิด
   function spot(v, deg, off, mem, world) {
     const mid = v.x + v.w / 2, u = Math.max(9, v.h / 72), edge = v.w / 2 - 3 * u, left = deg + off, L = left * RAD, o = off * RAD, dir = Math.sign(left);
@@ -137,7 +143,8 @@ const PGAim = (() => {
     const arrow = () => Math.abs(left) < 0.005 ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok: false, dir }; // ยังไม่รู้สเกล บอกแค่ทิศ
     if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
     if (!v.aerial) mem.now = mem.yaw = mem.tap = null; else mem.cam = null;
-    if (!v.dist || Math.abs(left) >= 85) return arrow();
+    mem.lens = null;
+    if (!v.dist) return arrow();
     // พื้นที่ไกล r หลาตามแนวที่เล็ง (หรือแนวอื่น เทียบธง + = ซ้าย) สูงกว่าลูกกี่หลา
     const ground = world ? (r, way = off) => { const a = (world.phi - way) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
     if (v.aerial) {
@@ -147,6 +154,18 @@ const PGAim = (() => {
       const put = (A, w, z = 0) => { const d = TILT * A + N2 * c.h - z; return { x: mid + f * N * (w - c.s) / d, y: cy - f * (A + TILT * z) / d, d }; }; // z = สูงกว่าธงกี่หลา
       const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
       if (!(p.d > 0) || sd > 0.012 * v.h + 0.1 * Math.abs(p.x - axis)) return arrow(); // ยังไม่แน่พอ บอกแค่ทิศ ดีกว่าชี้ผิดที่
+      if (world) { const at = frame(world, see); mem.lens = q => { const [A, w, z] = at(q), k = put(A - c.a, w, z - dz); return k.d > 2 ? k : null; }; }
+      if (Math.abs(left) >= 85) return arrow();
+      // ลายพิเศษ (v.trick): วงอยู่ที่ปลายเส้นเล็งของไม้ที่ถือ หันตรงแล้วทับกากบาทพอดี · ตรงนั้นเลยแผนที่ = ขอบแผนที่ที่ยังจิ้มได้ · พ้นจอ = จุดไกลสุดบนแนวเดียวกันที่ยังเห็น
+      if (v.trick && v.mark && ground) {
+        const far = tip(world, deg, v.mark.r, mem), at = r => { const g = ground(r, -deg); return g === null ? null : put(r * Math.cos(T) - c.a, r * Math.sin(T), g + LIFT - dz); }, seen = k => k && k.d > 0 && k.y >= top && k.y <= end && Math.abs(k.x - mid) <= edge;
+        let k = far > 0 ? at(far) : null;
+        if (far > 0 && !seen(k)) {
+          let r = far; do r -= 2; while (r > 5 && !seen(k = at(r)));
+          if (r > 5) for (let i = 0, lo = r, hi = Math.min(far, r + 2); i < 8; i++) { const m = (lo + hi) / 2, q = at(m); if (seen(q)) { lo = m; k = q; } else hi = m; }
+        }
+        return seen(k) ? out(k.x, k.y) : Math.abs(left) > 1 ? { kind: "arrow", x: mid + dir * edge, y: my, u, ok: false, dir } : arrow();
+      }
       // ลายพิเศษหันออกข้างมาก: จุดที่ไกลเท่าธงอาจอยู่นอกแผนที่ จิ้มไม่ได้ · ใช้พื้นไกลสุดบนแนวเดียวกันที่อยู่ในจอ (ไกล = เล็งละเอียดกว่า) ห่าง OB และน้ำ
       // และพื้นด้านข้างสูงต่ำไม่เท่าธง จึงใช้ความสูงจริงของพื้นตรงนั้น
       const flat = ground ? ground(v.dist, -deg) : 0;
@@ -170,7 +189,17 @@ const PGAim = (() => {
     const key = [v.putt, v.dist, v.w, v.h].join(); if (mem.key !== key) { mem.key = key; mem.k = null; mem.l = 0; mem.x = NaN; mem.cam = null; }
     const cam = low(v, dz, off, mem, world, ground), at = a => project(v, cam, v.dist * Math.cos(a), v.dist * Math.sin(a), dz), p = at(o), t = at(L), dx = v.pinX - mid;
     if (p.d > 0 && Math.abs(dx) >= (mem.still || !mem.k ? 20 : 100) && Math.abs(dx) < v.w / 2 - 49) { const k = dx / p.x; if (k > 0.5 && k < 2) mem.k = k; } // ป้ายธงบนจอแก้ส่วนที่สูตรไม่รู้ เช่น ตัวละครตัวใหญ่
+    if (world) { const to = frame(world, off), k = mem.k || 1; mem.lens = q => { const [A, w, z] = to(q), s = project(v, cam, A, w, z); return s.d > 1 ? { x: mid + s.x * k, y: s.y, d: s.d } : null; }; }
+    if (Math.abs(left) >= 85) return arrow();
     return t.d > 0.5 ? out(mid + t.x * (mem.k || 1), t.y) : { kind: "arrow", x: mid + dir * edge, y: v.y + v.h / 2, u, ok, dir };
+  }
+  // ไกลสุดกี่หลาบนแนว deg ที่ยังเป็นพื้นของแผนที่ ไม่เกิน dist · ตรงปลายไม่มีพื้น = ถอยมาเผื่อขอบไว้ 5 หลา · ไม่มีเลย = 0
+  function tip(world, deg, dist, mem) {
+    const key = [deg, dist, world.phi, ...world.ball].join();
+    if (mem.tip && mem.tip.key === key) return mem.tip.r;
+    const a = (world.phi + deg) * RAD, on = r => world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0) !== null;
+    const back = m => { let r = dist; while (r > 0 && !(on(r) && on(r + m) && on(r - m))) r -= 1; return Math.max(0, r); };
+    mem.tip = { key, r: on(dist) && on(dist + 1) && on(dist - 1) ? dist : back(5) || back(1) }; return mem.tip.r;
   }
   // [[ไกลกี่หลา, สูงกว่าลูกกี่หลา]] ของพื้นที่จิ้มได้บนแนว deg ไกลสุดก่อน ไม่เกิน dist · ห่างขอบ OB น้ำ และขอบแผนที่หนึ่งก้าว ถ้าไม่มีเลยใช้พื้นอะไรก็ได้
   function reach(world, deg, dist, mem) {
@@ -184,16 +213,24 @@ const PGAim = (() => {
     const inner = k => G.filter((g, i) => i && G.slice(i - 1, i + 2).every(n => k ? n[k] : n[1] !== null)), pick = [inner(2), inner(0), G.filter((g, i) => i && g[1] !== null)], list = pick.find(l => l.length) || [];
     mem.far = { key, list }; return list;
   }
+  // เส้นวิถีของลายพิเศษ (way จาก trick.js) → เส้นบนจอแบบโปรแกรมบนคอม (hud.draw_path): ทางบิน ทางไหล จุดแรกที่แตะ และหลุม · ส่วนที่อยู่หลังกล้องหรือไกลจอเว้นไว้
+  function route(way, lens, v) {
+    const at = p => { const q = lens(p); return q && Math.abs(q.x - v.x - v.w / 2) < 1.5 * v.w && Math.abs(q.y - v.y - v.h / 2) < 1.5 * v.h ? [q.x.toFixed(1), q.y.toFixed(1)] : null; };
+    const line = pts => { let s = "", on = false; for (const p of pts) { const q = at(p); if (q) s += (on ? "L" : "M") + q; on = !!q; } return s; };
+    return { air: line(way.air), roll: line(way.roll), hit: at(way.hit), end: at(way.roll[way.roll.length - 1]), u: Math.max(9, v.h / 72), h: v.y + 0.84 * v.h }; // ไม่วาดลงไปถึงหลอดแรง
+  }
   function mount(id) {
     const e = document.createElement("div"), R = e.attachShadow({ mode: "open" });
     e.id = id; e.setAttribute("aria-hidden", "true");
     const ring = '<circle r="1.1"/><path d="M1.2 0h.6M-1.2 0h-.6M0 1.2v.6M0-1.2v-.6"/>';
     R.innerHTML = `<style>:host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:99989;pointer-events:none}svg{position:absolute;left:0;top:0;pointer-events:none;fill:none;stroke:currentColor;will-change:transform}
+.w{opacity:.75;stroke-linejoin:round;stroke-linecap:round;overflow:hidden;color:${OK}}.w .r{color:#b9c8bd}
 .p{position:absolute;left:0;top:0;pointer-events:none;color:#3ddc84}.p i{position:absolute;background:currentColor;outline:2px solid ${DARK}}.p .t{width:1em;height:1em;left:-.5em;top:-1em;stroke:${DARK};stroke-width:1.5px;fill:currentColor;will-change:auto}</style>
-<svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg></div>`;
+<svg class="w" style="display:none"><path class="r d"/><path class="r l"/><path class="d a"/><path class="l a"/><g class="hit"><ellipse class="d"/><ellipse class="l"/></g><path class="end r" fill="currentColor" stroke="${DARK}"/></svg><svg class="m" viewBox="-2.5 -2.5 5 5" style="display:none"><g class="ring"><g stroke="${DARK}" stroke-width=".6">${ring}</g><g stroke-width=".25">${ring}</g><circle r=".25" fill="currentColor" stroke="${DARK}" stroke-width=".08"/></g><path class="arrow" d="M2 0L-1-2V2Z" fill="currentColor" stroke="${DARK}" stroke-width=".25"/></svg><div class="p" style="display:none"><i></i><svg class="t" viewBox="0 0 10 10"><path vector-effect="non-scaling-stroke" d="M.5.5H9.5L5 9.5Z"/></svg></div>`;
     document.body.appendChild(e);
     const m = R.querySelector(".m"), part = { ring: R.querySelector(".ring"), arrow: R.querySelector(".arrow") };
     const p0 = R.querySelector(".p"), line = p0.querySelector("i"); let lastBar = "";
+    const w0 = R.querySelector(".w"), W = s => w0.querySelector(s), wd = [W(".r.d"), W(".d.a")], wl = [W(".r.l"), W(".l.a")], hit = W(".hit"), end = W(".end"); let lastWay = "", waySize = "";
     let last = "", size = 0; // ภาพเล็กเท่าวงเป้า เลื่อนด้วย transform จึงไม่ต้องวาดทั้งจอใหม่
     return {
       remove: () => e.remove(),
@@ -206,6 +243,23 @@ const PGAim = (() => {
         const u = Math.max(11, Math.round(innerHeight / 72)), w = Math.max(3, Math.round(u / 6));
         p0.style.fontSize = u + "px"; p0.style.transform = `translate(${s.x.toFixed(2)}px, ${s.y0.toFixed(1)}px)`;
         line.style.cssText = `left:${-w / 2}px;width:${w}px;top:0;height:${(s.y1 - s.y0).toFixed(1)}px`;
+      },
+      // เส้นวิถี: s จาก route, null ซ่อน · เปลี่ยนเฉพาะเมื่อเส้นขยับจริง
+      way(s) {
+        const k = s ? [s.air, s.roll, s.hit, s.end, s.u, s.h].join("|") : "";
+        if (k === lastWay) return;
+        lastWay = k; w0.style.display = s ? "" : "none";
+        if (!s) return;
+        const size = [innerWidth, s.h, s.u].join(), t = Math.max(3, Math.floor(s.u / 4));
+        if (size !== waySize) {
+          waySize = size; w0.setAttribute("width", innerWidth); w0.setAttribute("height", s.h);
+          wd.concat(W(".hit .d")).forEach((e, i) => { e.style.stroke = DARK; e.style.strokeWidth = (i ? t : t - 1) + 2 + "px"; e.style.strokeOpacity = 0.6; }); wl.concat(W(".hit .l")).forEach((e, i) => { e.style.strokeWidth = (i ? t : t - 1) + "px"; });
+          for (const e of [wd[0], wl[0]]) e.style.strokeDasharray = `${0.6 * s.u} ${0.7 * s.u}`;
+          for (const e of hit.children) { e.setAttribute("rx", 1.1 * s.u); e.setAttribute("ry", 0.6 * s.u); }
+          const d = 0.55 * s.u; end.setAttribute("d", `M0${-d}L${d} 0L0 ${d}L${-d} 0Z`);
+        }
+        wd[0].setAttribute("d", s.roll); wl[0].setAttribute("d", s.roll); wd[1].setAttribute("d", s.air); wl[1].setAttribute("d", s.air);
+        for (const [e, p] of [[hit, s.hit], [end, s.end]]) { e.style.display = p ? "" : "none"; if (p) e.setAttribute("transform", `translate(${p})`); }
       },
       show(p) { // p = null ซ่อน
         const k = p ? [p.kind, p.x.toFixed(1), p.y.toFixed(1), p.u, p.ok, p.dir].join() : "";
@@ -220,5 +274,5 @@ const PGAim = (() => {
       }
     };
   }
-  return { spot, mount };
+  return { spot, route, mount };
 })();
