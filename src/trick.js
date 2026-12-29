@@ -19,6 +19,7 @@ const PGTrick = (() => {
   const TIGHT = 2; // ลายยากมาก แสดงทันทีได้กี่ลาย ที่เหลือเก็บไว้เติมเมื่อค้นหาครบรอบ (เดิมเก็บทุกลายจนค้นหาจบ หลุมยากจึงเหมือนหาไม่เจอ)
   const WIDE = 0.08; // ช่องกว้างเท่านี้แล้ว ไม่หาช่องอื่นในทิศเดียวกันอีก
   const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
+  const ZONE = 14, ZONE_N = 24, ZONE_WORK = 4000, BEND = 20 / 30; // รัศมีโซน (หลา) / ลูกต่อแบบเมื่อเล็งเข้าโซน / ละเอียดได้กี่ลูกต่องานโซน (ได้ลายต่อลูกมากกว่างานปกติราว 3 เท่า) / Curve 1 หน่วยพาลูกโค้งไปราวกี่องศา ต้องเล็งเผื่อ
   const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30; // รอบถัดไป: ละเอียดต่อกี่งาน / สุ่มรอบทิศใหม่กี่งาน / ยังไม่ได้ลายเลยแต่พบช่องที่แคบเกินไป: หาต่อได้กี่เท่าของปกติ / Spin ที่ตั้งได้เมื่อใช้ Spin Mastery
   const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
@@ -177,6 +178,23 @@ const PGTrick = (() => {
     return out.sort((a, b) => a.part - b.part);
   }
 
+  /* งานที่เล็งเข้าโซน (q.zones จาก PGZones) ด้วยท่าที่เคยลงจากโซนนั้น · งานหนึ่ง = สกิลเดียว เปิด Power Shot เท่ากัน ทุกไม้และทุกโซนรวมกัน
+     zone = { d: ทิศของโซนจากแนวธง, s: กระจายกี่องศา, w: น้ำหนักสะสมของแต่ละโซน ต่อแบบใน list } */
+  function aimed(q, plan) {
+    const Z = q.zones || [], way = (x, z) => Math.atan2(x - q.ball[0], z - q.ball[2]) / RAD, pin = way(q.pin[0], q.pin[2]), out = new Map();
+    if (!Z.length) return [];
+    const d = Z.map(z => ((way(z.x, z.z) - pin + 540) % 360 + 360) % 360 - 180), s = Z.map(z => Math.atan(ZONE * Y / Math.max(60, Math.hypot(z.x - q.ball[0], z.z - q.ball[2]))) / RAD / 2 + 2);
+    for (const c of plan.flatMap(j => j.list)) {
+      if (c.item) continue;
+      let sum = 0;
+      const w = Z.map(z => sum += z.hit * z.how.reduce((n, h) => n + (h.shot === c.shot && h.ss === c.ss && h.spin === Math.sign(c.spin) && h.curve === Math.sign(c.curve) ? h.n : 0), 0)), k = c.ps + "," + c.shot;
+      if (!sum) continue;
+      if (!out.has(k)) out.set(k, { list: [], zone: { d, s, w: [] } });
+      out.get(k).list.push(c); out.get(k).zone.w.push(w);
+    }
+    return [...out.values()];
+  }
+
   // ค้นหางานหนึ่ง · found(ลาย) เรียกทันทีที่เจอ, beat() = ยังทำอยู่ · คืน { n: ยิงกี่ลูก, near: ใกล้หลุมสุด, thin: ช่องกว้างสุดที่แคบเกินจะแนะนำ (0 = ไม่มี) }
   function hunt(C, q, job, found, beat) {
     let n = 0, best = 1 / 0, thin = 0, holes = 0, seed = job.seed >>> 0 || 1;
@@ -298,13 +316,14 @@ const PGTrick = (() => {
       return { n, near: best, e: e ? { ...e, id: was.id, spare: false } : null };
     }
     // รอบแรก: สุ่มรอบทิศ แล้วยิงเพิ่มเฉพาะแบบที่ลูกเข้าใกล้หลุม · รอบถัดไปเริ่มจากจุดที่มีลุ้นซึ่งจำไว้ (job.warm)
-    const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
+    const Z = job.zone, into = c => { const w = Z.w[c], r = rnd() * w[w.length - 1], k = w.findIndex(v => v > r); return Z.d[k] - BEND * cs[c].curve + bell(Z.s[k]); };
+    const any = c => ball(Z ? into(c) : rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
     const mix = list => { const m = new Map(); return list.sort((a, b) => a.s - b.s).map(b => { const k = Math.floor(b.d / 6), n = m.get(k) || 0; m.set(k, n + 1); return [n, b]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]); };
     let warm = (job.warm || []).map(([d, p, c, s]) => ({ d, p, c, s })), queue = [];
     if (job.warm) alive.push(...job.alive);
     else {
       const pool = [], reach = {}, key = c => cs[c].club + "," + cs[c].shot;
-      for (let c = 0; c < cs.length; c++) for (let i = 0; i < COARSE; i++) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
+      for (let c = 0; c < cs.length; c++) for (let i = Z ? ZONE_N : COARSE; i > 0; i--) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
       cs.forEach((_, c) => { if (reach[key(c)] <= NEAR) alive.push(c); });
       if (!alive.length) return { n, near: best, thin, warm: [], alive }; // ไม่มีไม้ไหนพาลูกเข้าใกล้หลุม
       const w = cs.map(() => 0);
@@ -326,7 +345,7 @@ const PGTrick = (() => {
     // สลับทิศ: ช่องละ 6 องศา ช่องละจุดวนไป ใกล้หลุมสุดก่อน · ทิศแปลก ๆ ที่ช่องกว้างจะได้ลองด้วย ไม่ใช่มีแต่ทิศใกล้ธง
     queue = mix(queue);
     // ละเอียดทีละจุด ใกล้สุดก่อน · หมดแล้วหาจุดใหม่รอบทิศที่มีลุ้น ทั้งไม้เดิมแรงใกล้เดิม และไม้อื่นแรงอื่น
-    const stop = n + WORK[job.warm || job.far ? 1 : 0];
+    const stop = n + (job.warm || job.far ? WORK[1] : Z ? ZONE_WORK : WORK[0]);
     for (let idle = 0; n < stop && idle < 3 && warm.length;) {
       if (!queue.length) {
         for (let i = 0; i < AGAIN; i++) {
@@ -366,7 +385,7 @@ const PGTrick = (() => {
   /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q, old) เริ่มใหม่ · old = { list, full: เคยค้นหาจบแล้ว, check: ค่าเปลี่ยน ต้องตรวจลายเดิมซ้ำ } เก็บลายเดิมและลำดับเดิมไว้
      state = { list, busy, check: กำลังตรวจซ้ำ, done: 0-1, why, near, thin } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
   function runner(source, changed, size = threads()) {
-    let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
+    let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
     const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0 };
     function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; later = []; state.busy = state.check = false; }
     // ต้องเสียอะไรเพิ่ม: 0 = ตีได้เลย, 1-2 = เปิด Power Shot เพิ่มกี่ช่อง, 3 = ใช้ไอเทม · ลายที่ไม่เสียมาก่อนเสมอ แม้ช่องแคบกว่า (ผู้ใช้ขอ)
@@ -390,7 +409,7 @@ const PGTrick = (() => {
         if (!rounds) {
           todo = wider(plan.filter(j => cost(j.list[0]) === 0));
           // ยังไม่ได้ลายที่ตีได้เลยสักลาย (หลุมไกล): ค้นหาสลับกันไปทั้งสองแบบ ไม่ต้องรอ · เจอแบบที่ตีได้เลยทีหลังก็แทนที่ได้
-          if (!state.list.length && !spare.length) { todo = later.flatMap((j, i) => i < todo.length ? [j, todo[i]] : [j]).concat(todo.slice(later.length)); later = []; }
+          if (!state.list.length && !spare.length) { const z = later.filter(j => j.zone), l = later.slice(z.length); todo = [...z, ...l.flatMap((j, i) => i < todo.length ? [j, todo[i]] : [j]), ...todo.slice(l.length)]; later = []; }
         }
         if (todo.length) return true;
         for (const e of spare.sort(rank)) show(e);
@@ -406,18 +425,18 @@ const PGTrick = (() => {
       if (state.list.length >= ENOUGH) polish();
       if (++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
       const rate = j => (j.holes + 0.3) / (j.n + 3000); // ท่าที่ลูกลงหลุมบ่อยต่อจำนวนลูกที่ยิงได้ทำก่อน
-      const live = plan.filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
+      const live = [...aims, ...plan].filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
       todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
       for (const j of plan) j.cold = false;
       // สุ่มรอบทิศใหม่ด้วย สลับกันไปทีละไม่กี่งาน: รอบก่อนอาจสุ่มไม่โดนทิศที่ลงได้
-      for (const j of live.filter(j => !todo.includes(j)).sort((a, b) => a.n - b.n).slice(0, few)) { j.cold = true; todo.push(j); }
+      for (const j of live.filter(j => !j.zone && !todo.includes(j)).sort((a, b) => a.n - b.n).slice(0, few)) { j.cold = true; todo.push(j); }
       return todo.length > 0;
     }
     function next() {
       for (const p of pool) if (p.ready && !p.job) {
         p.job = todo.shift() || null; p.quiet = 0;
         if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
-        else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, far: !!p.job.far, seed: 7919 * (plan.indexOf(p.job.base || p.job) + 1) + 31 * (p.job.far || 0) + 104729 * cycle, seen: state.list.filter(e => (!enough || e.width >= WIDE) && cost(e) <= cost(p.job.list[0])).map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
+        else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, zone: p.job.zone, far: !!p.job.far, seed: 7919 * ((p.job.zone ? 500 + aims.indexOf(p.job) : plan.indexOf(p.job.base || p.job)) + 1) + 31 * (p.job.far || 0) + 104729 * cycle, seen: state.list.filter(e => (!enough || e.width >= WIDE) && cost(e) <= cost(p.job.list[0])).map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
       }
       if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
     }
@@ -472,7 +491,11 @@ const PGTrick = (() => {
         fresh = () => this.start(buf, obj, q, null, first);
         const kept = old ? old.list.filter(e => (e.item ? q.mast : Math.abs(e.spin) <= Math.max(q.max, Math.abs(q.spin)) + 0.5) && Math.abs(e.curve) <= Math.max(q.bmax, Math.abs(q.I.curve)) + 0.5) : [], full = kept.length > 0 && old.full;
         if (full && !old.check) { Object.assign(state, { list: kept, busy: false, done: 1, why: "" }); return; }
-        plan = jobs(q); base = q.I.ps; rounds = 0; todo = full ? [] : plan.filter(j => cost(j.list[0]) === 0); later = full ? [] : plan.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])); if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
+        plan = jobs(q); aims = aimed(q, plan); base = q.I.ps; rounds = 0; later = full ? [] : plan.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])); todo = full ? [] : plan.filter(j => cost(j.list[0]) === 0);
+        // โซนมาก่อนงานปกติ · หลุมที่โซนไม่มีลายแบบตีได้เลย: ลองโซนที่ต้องเปิด Power Shot ตั้งแต่ต้น ไม่ต้องรอ
+        const paid = aims.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])), free = aims.filter(j => cost(j.list[0]) === 0);
+        if (!full) { todo.unshift(...(free.length ? free : paid)); if (free.length) later.unshift(...paid); }
+        if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
         Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0 });
         for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
         if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
@@ -482,5 +505,5 @@ const PGTrick = (() => {
       stop: close
     };
   }
-  return { runner, work, field, stats, shot, score, jobs, hunt, SHOW };
+  return { runner, work, field, stats, shot, score, jobs, aimed, hunt, SHOW };
 })();

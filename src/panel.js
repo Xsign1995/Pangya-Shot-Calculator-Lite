@@ -327,7 +327,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const sat = p => p.at === q.at && Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 6.4, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
     // ลมกับตำแหน่งลูกที่ละเอียดขึ้นนิดเดียว (ไม่ถึงที่อ่านคลาดได้): ใช้ค่าตอนเริ่มค้นหาต่อ ตัวเลขของลายไม่ขยับระหว่างที่ผู้เล่นกำลังทำตาม
     const tiny = p => Math.abs(turned(p.I.windDeg, q.I.windDeg)) <= 0.15 && Math.abs(turned(p.phi, q.phi)) <= 0.15 && Math.hypot(...p.ball.map((v, i) => v - q.ball[i])) <= 1.6 && near(p.I.slope, q.I.slope, 0.3) && near(p.I.slopeFwd, q.I.slopeFwd, 0.0026) ? { ...p, ball: q.ball, phi: q.phi, I: { ...p.I, windDeg: q.I.windDeg, slope: q.I.slope, slopeFwd: q.I.slopeFwd } } : p;
-    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(tiny(p)), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old, q.first); };
+    const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(tiny(p)), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; const zones = C.hole.tees.some(t => Math.hypot(t[0] - q.ball[0], t[2] - q.ball[2]) < 6.4) ? C.hole.known() : []; tricks.start(C.hole.buf, solid.buf, zones.length ? { ...q, zones } : q, old, q.first); }; // โซนลายพิเศษใช้ได้เฉพาะช็อตจากแท่นที
     if (!trickOf && !steady) return { wait: "กำลังเตรียมลายพิเศษ" };
     if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
     else if (!sat(trickOf)) { pick = 0; go(); }
@@ -451,7 +451,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   });
   // full = ไฟล์รุ่นที่มีสิ่งปลูกสร้าง (rev 3)
   // objects() ของหลุม = ก้อนสิ่งปลูกสร้าง โหลดเมื่อใช้ลายพิเศษเท่านั้น
-  const useMap = (from, idx) => { const map = { ...from, load: async e => Object.assign(await from.load(e), { objects: async () => from.objects ? from.objects(e) : null }) }; course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.full = map.rev > 2; course.rain(wet); mapNote = ""; };
+  const useMap = (from, idx) => { const map = { ...from, load: async e => Object.assign(await from.load(e), { objects: async () => from.objects ? from.objects(e) : null, known: () => PGZones.of(PGZoneData(), e.model, e.hole) }) }; course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.full = map.rev > 2; course.rain(wet); mapNote = ""; };
   // หน้าเกมห้ามโหลดจากเว็บอื่น มีแต่ตัวจัดการสคริปต์ที่โหลดไฟล์แผนที่จากเว็บของโปรแกรมได้ (บุ๊กมาร์กต้องเลือกไฟล์เอง)
   // <web>
   const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;

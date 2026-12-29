@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.18.1
+// @version      2.19.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.18.1";
+const PGVersion = "2.19.0";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -659,6 +659,7 @@ const PGDigits = (() => {
 const b = PGMap.inflate(un85("23gK0((((((al-<KV/ALY2o-Tdz0L^Y=8`.-.nbV(>M4|7|Lo`KitIA>^O[fRC)Ze:1`bfId:->Gu:EA>94=3o`gAra_.V[iMHXXp.b-vwg|ov7T^143jLkPJQ)hGdfOLU;t-=fuxN=q1y4VBrqJ90].tH{qT((5QP]J++c<F{rW@s*GsrT`)24nTl~@/d)a90o:d>,sI,j31FqB*lub:M.td;)ZHE8dc[-0TGEPEmM18^2jlNMc@-3}z.8~T])pJ[p-TSA<5gXcEuX(+A]=}}hk`4[qcP}lMQ*}=)s,tC>P3d@6o6zk{-(t1|uMIX=]=y@,O2m9FR-5UQ^0n0_k/sWA(m=1xl3zv1Y4Ja}Af2j,`SgE}bEAy9x]3wC/=4]</29]7<){f2SOX9LWu[G8M^lu7W0ji-2K[6V`+A`H}xiwu=8fF{6;hZYz(L5OPWI4UCo){lH1SL<LN^9pm>1wLfhHV5-EjrWx7a/cYBYQLVB-A(V[M|/q0f7N^@|[.[vAZ(Q-4L+zG@=eyQDbI`vMqvfG7|a]A:uEq)uY8FFrGdtI2|,>miZJ>G8D`1@M*r1>[tEYBS_iQQtb+mtC*g4LH|E77JqMlcjZQzWExA,:GPtj5e:Lu@}f=}_+(Eq<:9(ZQLq}syY^k,;0VKJj1KRP(UA}tbjD}L+j(5PFi9o7=x6d@LNYC<Xn~eeP/X~~hy@jkApMJDRvbHiw6Pg@r>>;_8,FgXHd|9[T674.LEO_M:YExBJij)-Z@5g]G7/m0v@PG(=Lj<WYuKqez/e3-J|jTsd@S5@i2GKW3`e^T/<IQD,Acu->2s`GlhHQ~DJD`5rMj/;Dyk)3+RC*>@m1gUc.jZua[HNJDy-cfiv<:IFC=9tq~uopqS(|{-,JwGZl1{>gnrcHP{i5o>};6.YOy(ykp./vE}YLTg>y34OL@@~J;vguoPB^nmQkU|OV:;,)AxPMfcNP{D)n[{f+n>eR)NFr_qMcN-s~i3iHY]A4ky^y)-Fb*:AC-AWTc76iv;M0e;{uOyX1||=Vp|4q.m3VVPNdAKc{=a>+*EUhBlJsom1k7Z4kv(:WeJ=vkLTpyIPvbG[,yAQ9AmV(z+5z+OB)Z8~62=jo~oPY(az*FhOtCgvKxRCB{_zik]CPTonY3ya/Z7>uGU=I`e9=TE[)uYttU1N{19}/wN+4;+:_QD^(5CQQ-F.cT}`=T5ncLM+{LRpEN`:)lpwz)+O6me,1Iz^876_lGwm3u^D9~mp9EYj9W]6;sRK6D_F>JeYwh_fW)HV+kXJMoie8=e:a[Yiwz,P<(51b.7E(X=(6L,nI]P_)pC==,3^k-I<n6I+TX{M)rTQ44|u=m5~+]d:xSSC/x3wm2pRr)[iZ|ZK}9Cb4m6+Fi~8qqCv5(DUCTnL[eympv@f)s<6}dGkIt=QzED[rZV_:.VUQC-4X2@`.i^_M4lx@V^3yv:j19*pisIhaJ9ldlAOn3q>Fb5vuzz1Y)P6J7ijRogjZj5ss@WH6MQF|dwbwr>{cQ5Q5U},<h5(j@^nM(Ng[dHrRr26|Y}x.evbEax|>00ET]FRQwo<mC/1)Joy[Zs(W]9(rwxRi5yl)qH{0B+ihjv}xuE}2@bV]Gm[kjl~RofwHi{388Uu|4q@~zzr|3Y;V^h4)nyyi<m>H{C[Z6|wmU;dIeux3Sa4)LdcxxI:ep=It25[4.16pa|@=cMw/@uA1Qu=RbrB6A21/+=j[pz|(]SkICoL[}dV4{2s4gP2m.iS{SbD*EIL/M]5VVp7FaiG|^s+JW4L5@U*IbdiYGMNn-gMn<C`p_UOkp[(XFHp3W5QkJm1Whg^jgE|Z}F,i:>oHYGnQNIUh3Jkdzvyih=90={@0hBLVJj7Jej@g9zwTua1KY10Q^LT-guaqu*XRPyu]3T=~BF;VDKf>FrD`HRtkLHsA8]:FpE8t~JgKF`BSbj`l^{w@[S*74Lr5ZQkj+RW3a}8<iifgz(6(L[j3k+BMcgiy<g.n}>4=D4H)N]qiWo)jXg/L]d]d_6;@st8X,k3QkJC3qRF^}90N*V5U:0RvpzcSae>c,-}EYV-:qN~fe{,h/KAl+RFN+Yu:Qg0b[X-+Z_0DYm6I32Q~ZBlz2{5HhJybw){WdpIEkbR0RUFB<3^HATIg^5kcIBgEPDn4D1]krSdz]gIn1Q2Rf{b6EVzpJ>lXVAFh/;@OZ,ex*,LGu(Mz(a4ySJmhuUTa1wZ*Zx=ziF2HZ<p:P6c)CB1G9F)XB/GA0I^y7_=I>T6XhqIBx]c_l[a0BzawV{Vzul2^rE]0hsO[fk:V~iw2)Y]W.ub9a(p<DwU0[Sld,viy;G7>^/3)QUm`Fu:2=ol__1g;9}:f<[sHtGB<K2vPri8kgwl*e{37lRpTk=7p0b:Ka;O^-FRHN[4-kYgUk)MvBs,]rKJnlq3f0>ukU[RG_J0ua4`/aw[QLN2fLy[9Ge-AFpndnD-ek1bhl6]H5q.*|FxAVn32sfUYFEN>6l:yZOvC~0B@+5dZI@RGcEPXcEk>7=S*.Jh0>k1g^eH>=96KlkiM<GxaQp7obKIR_T{eEcP}-~`s1q0|S/,ajVyv]Z`RsCcr`rXoSBPSUGG4]XptpShXyd~p<dp+db<SY,O*K~/;H_PFxZ^(m{Cu(k0rsJCM]wIlEaVAOyQS[D`>:>x)7rQs=svp>5gW[gw_mE`B(cdVU{/a6u5qPiX`4oC1+OX4qV6fw8sll]Gwcl}XJt8O4wmARfwD<Sq~wJ^I_s^QqolW+;CfDc.H:4g|2V5YY3tu*^a{[J0X~+_ORl^U8b]l_GD0v{+E+VleuANggez88GFH2DEnMEJbn){yuv;,FP0j;RE=[F_]*Nz[OMQK12yyPb9dRr{VyyDp,.~4qmo2J_.FNAm5BjW^(=pZXn@uQkN_grUa^Y8F<X7-3LZ,8x0Eue,_:t9LT}=8(HhbTFy,aLCyvt_;{.q/s5=ZjdHDu]~rL8fTt9H`e2c`Q0q}2fc[;m.U_b5.ox}Y2xG{P|WS(HLSU./.:k7r6CONVsW^AywS/D}21=g*I*ewz;1l47o-K3M0*R9,P.dU22qg6nV}W+FD/Hu=1Gt956guJwTubf23ytD;(OwMdfF>qvQ[C|bIbe5h1FH8h~e>h9d=DA>S,,.r<mDzw}u<[q+~KPG64c;Kobo>CO{^HueW6_Px@<Qwaka-lND(P4yC.p7jqkF1+yz;[u`>Zr3]odt1vKWu.gyKbxEsFkhHNtAxPW5Uy7A].)@x]obaID~>5HHd4XS0J}Qx`zd(3F}ATchJ0_FP2/m,Iln(@1_VeUH]D~,9)h(^pbq-]K<Inwbdw,vY0/:w-BK3e(h2E;Mrz-Z).R,8/:4>4`jiOiVChBx:x`r7<c;~e_`,N_51;_np{DEz8|/ZkB[ytaQp)KEsY{5zMQm<R;7o`*f*JeZuf1-RlZu@@*;_8z=~FKv[T:1yk:1>7g_tOA,qyGB-1~QrP<(PY0g_jG@<N9Z00^<^WT:O<yHSF1E*q(NDKx/9Zvumy]lmQJG~d_imP>fCj]Jo4l`4T1lFnW:fDht|7_mO{.>d*KOh=Q=`1.Uj({+7=.k.u_fKyP@aMQFrO*G{wG:[FmsT/SD(4c^SZX*/>izFELJ=g;o4qSg*P5r2Bx+AO]{p,Q13.r,{NdeEW8h;2yzB;eQloVTZ)-|Dv<oau9QzOEfU7AX_u*i*S/1(s12{6dn`PF)QxDz<h-aLES}JSn:Kj[4+p1<sur,`q>).Wi9Z6HSu6Y=DwsLFFE[=7xB}JKMogrPv{OCJbfuoo({l0y|SMH;uudUPWknN{=[[rY)k~9{.cG@Nj:~sNJu*N1.m*OSW2gy|hGj[DECYw2+^tM>3RvN].^4NUKu3Z<XOoOKf3B(7TA_WoTjtRSzR4>>HyLq+^fMl]WP;xl=l5B9W<HuJ{UX]c>9^B(>DqI]W6k>4uuo[_eoPmLEyx]ziUuU<Ti+c)-Yil/*h.w0xKVUU)3^2r,EfpW+7Ui]qakVUlxuLHo`8[z9`4FgH;rY2]UZ{=7:-<T[1-8Q5NF7)cx_0G[Jn|dXXosu+r126hnInQSBFsema*kgkQ};@>Dn,1/xuM+J9=[X``/x)FQUX}a,I+l:TVP]~Hu/Bnxq9[fzJ,Nhz~{v(X+[;PpfjWeNx^h9pV|scYZJHrQ0nUVK{+eRJHYTFGdXensX{_SD,|96(cxEJL[wWo<Z+gSkjj>UV4,Uh@@u57FZk9235xONzZT;0p<p]sr9,bBgM8}HgbfDuFmV^vA;q:zR_QQ~7QcGTRHFD:{i5rQBSgp)gBazN{ZTwkh+]LYnMr@n>;q{5,M/Yt__*_|A)]iUWqp(@jg@S{sW0d.gWAagr>ZGtf+So(hMBnRf(dx.n,tPMq8VyPNjMGdK`QE1_*J6R|66j[*}V^SeY/5vVpztCUF3fwwy07;pn8uGA;XIoW@aq/2r4FT>x{YH]`6e=Wl1IO[f<+FW*`r.PN;@53p*[twF;<t7ZzyV<-aCmmwP6|aeI*90]EBO/rCJwnqCJ}dgcKHZ:l_sqsW97o/|dcUqySaTvzU_KBkv}wV;c3HtG[^o`cWC.yd4Wtc,IjTpXju.EBDH1M{ACC=0nICy.dKm3H^:d415]mX6f=MkXA)jt/LZ{8@B0w47*9]u[vwZ0+CKI.6DJgPGQwb`[Ia^~)t;RDqb~m00KXWTzgxONdd4pnRANrOUXdEMb@Qhfa>/(^tqRRj]ruEPq,zY:N9Gu29IyhS=j`YJ65+J3SLtn.2J;[2@l6tKaP-`{C1^eO|j=967vk4B`4cTyj-00Z)y2S5A9@+W.JaZP/z_,AM6`>H7Pv@]6zxoHJiu5{_,R{i|g1@HBb}uHDV~-yUpa(gJwh+:Su_JuGMa3Pa*kY-ahT{F>ls2A2`tyXN;>/}OKz*GLH,/]Lq0LxgzF/yeB97T->fg`:ZEhco[Z6O9aT41GQ<q1XJ=BWxwUUc6w80hgPZZl.7e_gm2{Gk+5=_1;2bYmU1edYd5V]*/A;4U_Z9GjYOqj)mWog8LldU>ReL2JSbk_QW,[)Fc*-Ysy<J/AaNE6SElHjW|0u(lza*jh7E,0mhjxzi(EcHRr7CvEhm;v^,).AFo|^({UGiDK[XD/Ep6Re;dpiTpsi`_FZJ[PsuKvV2mSfho(XBe*uZBpC(9fgZhGWU4k].F>W{SjnEuB,dSM[:@4sl=-bKvF3~_rss,Sz5{mhPt3q{8N7LN6YaGe5N.:g(cDdNu^@tM*bD7ipiHRX(;wq)E@(4l:04nrf;=ztcaWZ+YNV{36ZxN[B7w/_*ZM>cVfCtlsO{`tPJanqsj1,~<^az9J)}o_Za[6rTV<E1Pv^+(2uRJPJ=EKZ2SO<5r/xMsAypFGCbRyNWr*zE9q:>a-Z3:}x,8MbAqDcaOBn8G-bNL/GJQn}zQrk/WmY^vGTkP-t1xuU`wEgeUztmAj{2Q-@FVq0NTD<WGd~7=Pc;|;^lj^j=e-7wNDXwNQ7gjl{bCoF*<WUGtTsF;=COQBkqcISban7Wby+gat7D]nnR2sRs7Tph-t3HQ<6<vX4FgIC.{4W/bGVH7`1O[{8mX3|^aR8l_Rd[bScL)w+wRp1jTQAt:E}hhu0Qh{XnOv-Tu->q2@wQq{Yj=q_UZlGWO:Yb14d6~PBInEs_h)zIR+WOdQcd}EqxB(GpRabKB@(,60j=sIwG=FCOF>q/PaosLM~Fbw8po/jw:9Pf/k,/{80I4DBd5-X<=(;FgzZ)dd@sWks5eT]^e+htG^h4|l@mMVsUOYA9X{@yV9CR@yw:F5v:Od_/4c_`_YeLOJGjnewqPwNN@w>n==]H{<F2:GiO8+aV37u{xL~F353bYgDqEz,7wz]Byf^lz/]s0U6)QTVgk>[Nb+[pDJ0(g5bC2mXVTf2jyE//u^B-WEkSF0hquv||sy[@sq~nGlnvPFa2*Hc5v[TUW_k(fR_lJsmBO<r`o|Rlo/A4`x^{~d6x{84I]GrcA7rN8d/KcFeHw-X50vL([*<z]UnpM1vwuc7D<{zoTQd.dweaM-^L5D:I{*-5w{,9sAv.J{e0Bil5@2JWml]:fDehGuoR6txkA_Q}j.Rt8`Nx=SklN,iK5~Sata;KM6`LJ2+T6*teFvdVuBrXJ)Z{7xotP+KzR0L}/`)xu]+9AD~vFy8Tf0^Z0cll77nT_ITufdu>W7BU}xxM,kbFSC>XqdUPCr{Mh8xQ[5q;2|fFLuOTR~[GSo;b;<,>CV~w8TsK`Y~S/4*y^)DvSNj63MG;d-=Wv5=bWgyhFigur0cZ(pyQ,RGvgq*~OYJj>c0ED;/cNEZQA{xK:bC1nbVj/Q*O}7yzQxuVOI5nbHpnbZplH@A,y8tE>Lk,<H+f),3/GtR.0EF(YCT^5z[]*n|mmQtAquQGjk~l52,KnxNsR=jB8Dw2lW8zP.ogRjWU/)<F<jusI/*ZNU7i9(NJI:4+}mSme;pTExiCL-vNhp]LDlAkyw].[1u8xviz8m0|UP2G_jhM2Z5[3xEGf7S;fvsw*<^OO4piNN|G`EYFY.qgtJbbb+6eA[J0kxn2@({9ijGNvuqmwqvbBw{PUKY<3]N7b6:^Y/|A;atlHJ[;[^jPCNqrmwc7M:SI*ewhRBIM>cZR^c30gM*)JLM1tt{`X;:Drprpn;`mg,NG(YGT8H7nZELqBq1M+2yGc3/QqP~kNb~*Q]j(EDu1[d3Ns40gLBWrNm15-ETIW;4Y..b3vI0}nAV,,(I>(T2CDvW_DD/{QppC_6bZv^-cZcJX7>k0i:de8eEbcYqWw5T959XnOG[6i>f)3]K0QhmlD(Dz7VfYbbv^HRQk.75L`u^]UQee0eqo)kTq06~)wfO53`DY4{nVLKi.3+[)sI1vEzjDsACoc,{7I2:UBTWjX:bFV-),ybE`IW7jgmR1T_w,G^zkK{e[l,:/eZ2(7WQkN(-ty>;Bt:5U3W(XQjUZd1LZRzF-t.;@6KUn)Vqg5i*/T[C{i-mq3=8>4N8/E-dL/PHf{4)FI-z^x9IL`fD[SlsySNoeHaHgN*ldX{_|;DkEdAr)5,78)WMe+d1c<rHDMMKyzC-r7z[*^PK{<Rq/tPoIAOds{WaX>)694CbfvQCH0e[4xW~g1[KW*p_CPo_6h/6AV>j_)Jd{|s/;I}H|sb`_r3[nHt^17,Iwev|mjpss=e0_52]Ozjkg+.X-n3(+;B91G6{n,8_Aeb{@gZc:[{@y.0{BoKV`+^j/,1)J]ZJ+MV1Qi6K+VI2OtG6^a+0UN{x9noo[)ylGJLrpUp(@RwyrrcD+v-t{(>h,tqI<vSY~Hai|+eE^5Y:[HaK_+4b[L:}2b/Ppm73F_CeEPuG;>T:6H[QZIFt(7w=AYTQmVY7;[D/9gNK{fIRq|NCk,2Jy~rD5S.I:s2[MKiM~DS1DwrD+R<:F@l+b*t+8@u)wzImXC}mVFza=G:66b4.92=6:h@m:E.(Vu,ua+7H@uU[YijM>1<T@>/C3OQ6D|Y~o8wnulz0(]IhK1290H@t9){v7mN=p_`lvZa)4o=kbuRNe-f`_M{]K2,LC9hrNwAi8T3`{Sl]*u*jf6|zE9q1.`t_.H4Ejga2hP*4roO<3Isjd=s<kleVQ~z~_[P~}vTb]5wS:9K)e@5TLho6vanKkFdHrN;l6Ql(P;8e[v<Cg@X,on.c(((((", 3)), r = [0.864,0.377,0.686,0.689,0.798,0.686,0.774,0.692,0.802,0.774,0.757,0.544,0.684,0.702,0.805,0.69,0.693,0.646,0.69,0.702,0.818,0.402,0.67,0.645,0.785,0.685,0.745,0.71,0.764,0.745,0.851,0.402,0.726,0.711,0.821,0.708,0.763,0.705,0.754,0.763,0.812,0.327,0.609,0.615,0.796,0.626,0.644,0.655,0.669,0.652,0.733,0.675,0.722,0.709,0.783,0.719,0.716,0.737,0.741,0.716,0.744,0.47,0.647,0.655,0.795,0.655,0.727,0.684,0.744,0.736,0.794,0.45,0.687,0.696,0.84,0.7,0.735,0.704,0.755,0.735,0.75,0.36,0.626,0.647,0.763,0.652,0.739,0.632,0.698,0.748,0.775,0.444,0.697,0.733,0.795,0.714,0.742,0.692,0.744,0.744,0.991,0.661,0.745,0.784,0.872,0.836,0.847,0.817,0.847,0.847,0.368,0.722];
 return [..."0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678915"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
 })();
+const PGZoneData = () => JSON.parse(new TextDecoder().decode(PGMap.inflate(un85("23gK0((((((aiTJui0CH-^f{BPVu{ijoq~nHt`YF+tH|p8IpU/`tU+z6Qv3Rt,RsVNf_aOl]klm{BZoqgWP)I5}5JnvO)87gdDzgO4{^zV4C,0bIea(CK}}fynWVbbd6jqz>[G]{ZgGlH}uVc].,^(Z]NmCzP^ZD3HI)GEoXXxyyeGbZ=|PF;StBN]O9bzuqFgBZK4KQrmtyFkeT[qQXBAq8OCU.x<OCl[rWGGZNm]FbuoL1N(clH/|AWba/_HDG`jcw[qSLWog>;Pl.9kR:)96+EiM*ot64>tOnU@7sYRA+oIw5PIwy1sXPIs2Kh82+K0I:en+7fLb8X;Z+~<2o<:3jX9m+wu7h0soP)*_`05W8p]AfDGx,XJJNW,}T0iKbT=l*xevY3L4fQc)g3W*XfyU6PyUhaFwE5*yzU.kvBW3oR}fw[0+H.M0d9zt^mPO,8uDtz}UY^m_~0[`5vh]cxDT0bx[wj8u]l[h)F8+M8-])R^[l|B2L{5yfe6+l8mb{x.TETY.BAW2mEBNC/b0p|mE,RXLvE(H@OunjPTLuCz*I=9U(J8zA(vF,hVdMsU[sN_B0(z+.|k1ecVL/dZJq5/FRKd/o_:4.0/yanaTSng0gn(Ae)r8heZcRvCTrQ;t-[.+=hcl^|[j26d(4C5Bqkji)KpPx>=S:uq3:8)NkpXP83CCd=h_d,Xj+l@b_Z*3_,|+sW>|4)KmQ9*5vJ):iWMOCxq,IDz4y<G/lnn3b7s/3nz:366pG9m1=u+=rJWy/qzNG[D>{0bug-<9y]-W;@vnWCP,n_W@p:aUIH`b_3z^P=dd1+I[3Z/5P4D-282x8P8z.NW:KMm7:D*Ib]X2cdvn_I=>I/>2f38N+ZHaC{@wGiGq]b3,0D5x@.yXM-suvye9kl,E:W=QWciQ1bXAYS4-b*/8zf]`(g/)]gPjHH/A@Wtn.|Wi-t9i5[Zn`{igv5*.F<;SLicGWd+ZRPy>3BAd0:Ytx~iqfuXX,G@C|Oc10~A2-p+0RvG)JU(s@/p^~@MAu@[{Dxp9;EE{Z=_TXy0|t05_|wgF{rXoKwU0ail}dCC[EpdKMUNe,]7_)(5V2Yy/YKdmZVaA`Ys<lRYtsLpb|Zn>Ufx7=nvht=<j6v,oAUdy52gg;0yr39*uUa3h_B]BmN@sVXAU)^Yj5_^9FGSJDl:^mw.ZSFkO[~]AvvH8qC;HRB^2OH>LDPmfDXclNUo=5WvYI*OM[<8bL937Cp[Tis@7C[E8F+AnUZ[Cqa,KiE_0CSedB~>DI5mTkv6c|9bPKI;Bsc}AK^SE(GGyFI5_>|`^kw2Ct@)l<xOAF]6-]cX8UIy13Fi,8z7LF|8*n`|4I49{rk<c{kuj@gzv,BIrpWQpMN,.SB59rlfnw{)[;JcmO5|K[{/i}dWch+D@yGJw{iRK<7+b{M`:y|Qbr+_m<908[~]<m*K@ghY8Dw1o2vF8j4OAzj00PgH.^:8.LbtQ(d64l<G(TmTLX5a6A_Md0}2I-,0(A^nJ:n(fWp89/IOcn>`X2YxsOjYmI(+:JWYDbTGA[Z@e2y~70_:+kvcZ|sJ7;Eg~t7XWg)qGJ>UwI<bEgmG)WYw39sHfoocXwLO|Z5OhPWQsA~3V;ZIh+Gx6,3MnLN=K(jj8s0N;/eyLCee_0Ue9ojHCCJAr3wSixCIB~nLs>;iD8yIWtWoccM7k+_A7[g_pKaRiv2C=3Askm<WDfU7:;[)b^qLpd>H`hsrfZj6xvbtS[+`ow7]G:}B0k_qeO.2F`,N)@08j351=~DRT{IEjMxLU=Q@t]_ClfyFP,Tcf-v..1^1VEiY3@tmR>*=FJ|>>c5K1D^X1sZg`5,gS6Tb37O6(PxF,]MFzaU9r@AwZP@aQYC1oXFFm6l^hsE25Fu)EA]tC@|_{BBCDHpeoIJvkF89RG60j>q^xjvY6g}G_aEvdXW5jTARDi:w2WA02{gk]EuNh3xAPGM}RF~l=Ad)yO@+MU.RpAR{VdEmc>z:nRdxdz.KDzsuqYL]VR_K*G(^rs14jHyXY*b=T<bKdZZ460h9tyfOIKoU18|yt[u;0PL}g5X0}r3W~wuOnW*aHq{w<Pcp.}n76~M~tp3-^AGzc*pxhGP1h*)3poe)-{UO6:L{vfB.Ql2t3>2igAyBdrjdDM,ty*:l6bIx/^eEE`^4duio+g>2:X/(C]S.Y}H3fw)ogKceRDF=y@7KZ0bt{31t|mk^j2RiHFPU]>NGCfC522p:_-F-/h-390SBk37lQC6T_T=]]tCi:iqLqWW_PhM|(Vzs]XSuQ02<o(G.lCzKQYQix,fR}Yv.fV7E34v:0BWx<+|(R3Qd80+FWdVLz3{e/,O)M`myBcZXF+FPFajZq]WR0UHHHLkVj>yxwYAE]W,BQ}lWTjWd=r1J:bTj^U[^tDp59ZT,tkrAllxQV5fs9sPk_Jt1fv3K;YZG)LM=.SZd8)KKL@AJ=`XL-</Ss^_)8RT:LN3~,:`0WMl*qp+}1dYCDy0L<us6ODpE=oD)+29n@x2@L|w2QP@<D3;V<ha@Y3naH@NBv=eF:{@4k3|-=Tx2n(1:b7{O6*3zwb9e*>K_/FiHueO8-G..0aOX@anCs[dX=JKPpq`,.ias[QyU>K3)U5~ma|HxJb.L3db<.oSFS,3[pU^K/SL<,|>adCCszp@O+rD6nl4[/9I/R~NIuG/k)wu0@M{hSdHnGcL0[24J7f.l;r7e1geV1IA/7AyP@3Uyx,/*LHMymJb_MRl*zia8OoEfDaAxV^DAoQ=Y^riDs.J]z]EP;3`{;{-N;Qt35tdP*BG^-nTWL=wCu6QJ:w7@pNN=,FNPeRa0)*7Xhta9PhX<XHl~naqC58zkW*0YqjH;.aNYI4,vqSsVu0aAfG,L6~TWL(SSJ>KnV5hAfI.x/O)1iR6~Zpo4Mz6`:d(kKrhuQ]v0sB977[zo{-m_01y<_b,6*|J-,+bgK7Jab2W9u+a/)a*S+zrR=Bm^ydthigf;43bU_CCXw`I<FAwF6ptp5L6G:YIHW;EOqG3<{A:1J4soW[gC,}S380-~~rbcFyQKU.+2jFG[Op-z~O-C7FH7w<qo|w8cUWvrPSMu,h1=nc<Y+;Bf8,j+)<cv]vQ~Ar}WHBOI.K,6<jIMH{Zpp{KYg:4v4vqDz-qgc(62L*A`.*{*xr=SGRFwY+B5L9^Y>RwvIR*Sm:iS,0e){1^PqJ8ZSB:FM0+;n3Puy.}[]OteLwPgyF^=y1(XC++U=:yYG._<~`f-3P=jY<=h,]joCKdr.f<rUSyp3V=-uM+a<5Vn/@(Tv{]}E::N`r_qPBXZ=Euwiebv[*zGmINV`+sPHTjDoYZSwP`j=pt(wI{a`(2N:Fa}=r[@c0P@5]CM0C/[|gl59/=f:FP1Pe[(E/oJvRild]98Ao{5`eGaM6y0vsk|U<=@r05[wbof4m]@P<=|6N>b*PK9c+]j:b-:ls(U>>BU]>L|:J>F5KMdftQ,8D<n-|20(]V=k`21xFhH-=jN;Kv+UwL2[N:mtNllyU7N)5TR*}^E~m9+WPgNV]+;TTlhnhxf7p0aTuH5}[YnUXZaM.yn0r@1,6amjjG1a3,}CN2E1Wd*AD_-AF(Dk4:WksxZBNnf9yfp2a+DoTEnz>BvHv@|=BcY>f3ib(*OfMOpMmMisR^9-zs8<JycdQ+1HKe:C+)5Mp7DF`H:dUI6V<4v*}P*l_RU0[l^WIN|r=ZYO1GMKmF/g`rJw<5_}/yi2zT[:H+ai0r=kMxBJ1rma:Q=jpsLTI]0B+D:~f|c(>-Z90jF_uqy>je1ovmUC48]v;8k0hs@j~MIF>z+w>./,zxX.]DfGeUx3=F6B9O;}W:CM}2FhZdYbfQhgHYQDZY+:CH=anv=3nJr_Ai5:FErXPpLgjt2Zpp-Cv@4I,bglQjR(Qd`IqQeDWAVir9k+_GW=EEU:/drg.DL9F~^,;{vi6ImBUrFE0:Yw31bk+KQvKNt[cX3V6t5,qyLHkpT`;UW4:SYx[k8ODk>ad0)`JDGWHuw_Vq)eLY>o`e83IzPH8}x)J7k73hV^t>7zeob1[ri~>ZvkzrW{{JoUyvtbDrGPci7cQ`,9Mcgv`gJ**XcHp^f_-ai;.yf+G<SZL-7p|hH`]XdMz@h`O:3lvPIiG4@;aeq>HCTwMQ9r+:W4M>5GD*]A6g6v`k14v>/v>RR(Sh@{AB@)nAD3yL,8>;4T)5vPl^1tl[T|D9<<,p}NICmzTEfN47:LDn^qYgNAX>AjWkQS/^3ZSw`3/913QYf1R0>BvZh7JzY7L9X+uca,=DE4^|Q^bW6e^enh9|Zj<8Sa]`1B_FyMx,--PSA`|(@JNdc(_;1vtUQ)|51hD1eqErSwZ414wYr+Phu`-pkn96}zsQuqN`ubo|]`U1o5:n.nY21Z3vuJ|F:|m.F/y=@=-<H|`6qR]S^TxGDTVxW1[Fy;tW)m7YsDg|Jh0}RbNa*+E`^6tIF/f368`N(56D.OQ0aywd35WY`Z)G7S8b:d3zM3+8XYEo_6Q6{l9oEwGwI=0F9fUsoOruE.IWQ<G3R_7172a|):R@KXTjgN.q>1kp@y@,:QIcflTXL)JfWW3jrSRU|yj@1}tsFNeCP9Dv({8Puw{276;MpnyY8lJl42PzE0l_Slq0nLmFheBb`l1)Ghh+.lgm,A}sn<u9MoWZxZRk`sr2n{z]HRa-:s7_]eoa=pr<{i+kU*{Qxtf3hju|u|5+4)3.M/Pw,<CLmGf/xLw2W=fgl[68[E6/p8hSC2x7yI.T.EC8Ub*sO;qUHSTm-y9{U3I:GdP]l.K[W40mJhE<e@J}W0L>a[*w<n^OmEKTT=FIf/:Xy0v2PLuY3-8F{C.u]vkZbVpjMHbW;-+p7DdKeotTts+Vi:zO3lFcPx@wY48Fl8~r+D=62Not6`Xh)+@HOx]/T-(((((", 3))));
 
 const PGRoll = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180;
@@ -1667,6 +1668,7 @@ const CLIMB = 2;
 const TIGHT = 2;
 const WIDE = 0.08;
 const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
+const ZONE = 14, ZONE_N = 24, ZONE_WORK = 4000, BEND = 20 / 30;
 const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30;
 const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
@@ -1809,6 +1811,20 @@ for (const k of [3, 1, 2]) add(9, ss, pick(STICK[k]), k, level, at, true);
 }
 return out.sort((a, b) => a.part - b.part);
 }
+function aimed(q, plan) {
+const Z = q.zones || [], way = (x, z) => Math.atan2(x - q.ball[0], z - q.ball[2]) / RAD, pin = way(q.pin[0], q.pin[2]), out = new Map();
+if (!Z.length) return [];
+const d = Z.map(z => ((way(z.x, z.z) - pin + 540) % 360 + 360) % 360 - 180), s = Z.map(z => Math.atan(ZONE * Y / Math.max(60, Math.hypot(z.x - q.ball[0], z.z - q.ball[2]))) / RAD / 2 + 2);
+for (const c of plan.flatMap(j => j.list)) {
+if (c.item) continue;
+let sum = 0;
+const w = Z.map(z => sum += z.hit * z.how.reduce((n, h) => n + (h.shot === c.shot && h.ss === c.ss && h.spin === Math.sign(c.spin) && h.curve === Math.sign(c.curve) ? h.n : 0), 0)), k = c.ps + "," + c.shot;
+if (!sum) continue;
+if (!out.has(k)) out.set(k, { list: [], zone: { d, s, w: [] } });
+out.get(k).list.push(c); out.get(k).zone.w.push(w);
+}
+return [...out.values()];
+}
 function hunt(C, q, job, found, beat) {
 let n = 0, best = 1 / 0, thin = 0, holes = 0, seed = job.seed >>> 0 || 1;
 const rnd = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -1919,13 +1935,14 @@ for (const b of pool) if (!w && b.s === 0) w = ok(gap(widen(b)));
 const e = w && entry(w);
 return { n, near: best, e: e ? { ...e, id: was.id, spare: false } : null };
 }
-const any = c => ball(rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
+const Z = job.zone, into = c => { const w = Z.w[c], r = rnd() * w[w.length - 1], k = w.findIndex(v => v > r); return Z.d[k] - BEND * cs[c].curve + bell(Z.s[k]); };
+const any = c => ball(Z ? into(c) : rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
 const mix = list => { const m = new Map(); return list.sort((a, b) => a.s - b.s).map(b => { const k = Math.floor(b.d / 6), n = m.get(k) || 0; m.set(k, n + 1); return [n, b]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]); };
 let warm = (job.warm || []).map(([d, p, c, s]) => ({ d, p, c, s })), queue = [];
 if (job.warm) alive.push(...job.alive);
 else {
 const pool = [], reach = {}, key = c => cs[c].club + "," + cs[c].shot;
-for (let c = 0; c < cs.length; c++) for (let i = 0; i < COARSE; i++) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
+for (let c = 0; c < cs.length; c++) for (let i = Z ? ZONE_N : COARSE; i > 0; i--) { const b = any(c); pool.push(b); if (!(b.s > reach[key(c)])) reach[key(c)] = b.s; }
 cs.forEach((_, c) => { if (reach[key(c)] <= NEAR) alive.push(c); });
 if (!alive.length) return { n, near: best, thin, warm: [], alive };
 const w = cs.map(() => 0);
@@ -1943,7 +1960,7 @@ queue.sort((a, b) => a.s - b.s);
 warm = queue.slice(0, KEEP);
 }
 queue = mix(queue);
-const stop = n + WORK[job.warm || job.far ? 1 : 0];
+const stop = n + (job.warm || job.far ? WORK[1] : Z ? ZONE_WORK : WORK[0]);
 for (let idle = 0; n < stop && idle < 3 && warm.length;) {
 if (!queue.length) {
 for (let i = 0; i < AGAIN; i++) {
@@ -1978,7 +1995,7 @@ const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c)
 return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
 }
 function runner(source, changed, size = threads()) {
-let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
+let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
 const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0 };
 function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; later = []; state.busy = state.check = false; }
 const cost = c => c.item ? 3 : Math.max(0, c.ps - base), rank = (a, b) => cost(a) - cost(b) || b.ease - a.ease;
@@ -1996,7 +2013,7 @@ function more() {
 if (later.length) {
 if (!rounds) {
 todo = wider(plan.filter(j => cost(j.list[0]) === 0));
-if (!state.list.length && !spare.length) { todo = later.flatMap((j, i) => i < todo.length ? [j, todo[i]] : [j]).concat(todo.slice(later.length)); later = []; }
+if (!state.list.length && !spare.length) { const z = later.filter(j => j.zone), l = later.slice(z.length); todo = [...z, ...l.flatMap((j, i) => i < todo.length ? [j, todo[i]] : [j]), ...todo.slice(l.length)]; later = []; }
 }
 if (todo.length) return true;
 for (const e of spare.sort(rank)) show(e);
@@ -2012,17 +2029,17 @@ const k = state.thin && !state.list.length ? HOPE : 1;
 if (state.list.length >= ENOUGH) polish();
 if (++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
 const rate = j => (j.holes + 0.3) / (j.n + 3000);
-const live = plan.filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
+const live = [...aims, ...plan].filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
 todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
 for (const j of plan) j.cold = false;
-for (const j of live.filter(j => !todo.includes(j)).sort((a, b) => a.n - b.n).slice(0, few)) { j.cold = true; todo.push(j); }
+for (const j of live.filter(j => !j.zone && !todo.includes(j)).sort((a, b) => a.n - b.n).slice(0, few)) { j.cold = true; todo.push(j); }
 return todo.length > 0;
 }
 function next() {
 for (const p of pool) if (p.ready && !p.job) {
 p.job = todo.shift() || null; p.quiet = 0;
 if (p.job && p.job.old) p.w.postMessage({ trick: 1, again: p.job.old });
-else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, far: !!p.job.far, seed: 7919 * (plan.indexOf(p.job.base || p.job) + 1) + 31 * (p.job.far || 0) + 104729 * cycle, seen: state.list.filter(e => (!enough || e.width >= WIDE) && cost(e) <= cost(p.job.list[0])).map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
+else if (p.job) p.w.postMessage({ trick: 1, job: { list: p.job.list, zone: p.job.zone, far: !!p.job.far, seed: 7919 * ((p.job.zone ? 500 + aims.indexOf(p.job) : plan.indexOf(p.job.base || p.job)) + 1) + 31 * (p.job.far || 0) + 104729 * cycle, seen: state.list.filter(e => (!enough || e.width >= WIDE) && cost(e) <= cost(p.job.list[0])).map(({ shot, ss, curve, deg }) => ({ shot, ss, curve, deg })), hot: hot.slice(-60), ...(cycle && !p.job.cold && { warm: p.job.warm, alive: p.job.alive }) } });
 }
 if (state.busy && !todo.length && pool.every(p => !p.job)) { if (pool.length && more()) next(); else finish(); }
 }
@@ -2075,7 +2092,10 @@ close();
 fresh = () => this.start(buf, obj, q, null, first);
 const kept = old ? old.list.filter(e => (e.item ? q.mast : Math.abs(e.spin) <= Math.max(q.max, Math.abs(q.spin)) + 0.5) && Math.abs(e.curve) <= Math.max(q.bmax, Math.abs(q.I.curve)) + 0.5) : [], full = kept.length > 0 && old.full;
 if (full && !old.check) { Object.assign(state, { list: kept, busy: false, done: 1, why: "" }); return; }
-plan = jobs(q); base = q.I.ps; rounds = 0; todo = full ? [] : plan.filter(j => cost(j.list[0]) === 0); later = full ? [] : plan.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])); if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
+plan = jobs(q); aims = aimed(q, plan); base = q.I.ps; rounds = 0; later = full ? [] : plan.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])); todo = full ? [] : plan.filter(j => cost(j.list[0]) === 0);
+const paid = aims.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])), free = aims.filter(j => cost(j.list[0]) === 0);
+if (!full) { todo.unshift(...(free.length ? free : paid)); if (free.length) later.unshift(...paid); }
+if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
 Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0 });
 for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
 if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
@@ -2084,7 +2104,7 @@ guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) &
 stop: close
 };
 }
-return { runner, work, field, stats, shot, score, jobs, hunt, SHOW };
+return { runner, work, field, stats, shot, score, jobs, aimed, hunt, SHOW };
 })();
 const PGWind = (() => {
 const HALF = 43, FACE = 32, RIM = 37, RAD = Math.PI / 180, TILT = 70 * RAD, FAR = 212.5, ZOOM = 300, GW = 12, GH = 16;
@@ -2451,6 +2471,14 @@ self.onmessage = e => e.data.trick ? PGTrick.work(e.data, say) : e.data.box ? PG
 postMessage({});
 return;
 }
+const PGZones = (() => {
+const SIDE = v => (v & 3) - 1;
+function of(all, model, hole) {
+const m = all && all[model] || {}, v = m[hole], list = typeof v === "number" ? m[v] : v;
+return (list || []).map(([x, z, hit, ...h]) => ({ x: x * 3.2, z: z * 3.2, hit, how: h.flatMap((c, i) => i % 2 ? [] : [{ shot: c & 3, ss: !!(c & 4), spin: SIDE(c >> 3), curve: SIDE(c >> 5), n: h[i + 1] }]) }));
+}
+return { of };
+})();
 const PGReader = (() => {
 const q = s => document.querySelector(s);
 const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
@@ -3424,7 +3452,7 @@ const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, p
 const same = p => ({ ...p, cal: null, I: { ...p.I, club: 0, shot: 0, ps: 0, ex: 0, distance: 0, curve: 0 } }), near = (a, b, d) => Math.abs(a - b) <= d, ps = I.ps || 0;
 const sat = p => p.at === q.at && Math.hypot(...p.ball.map((v, i) => v - q.ball[i]), ...p.pin.map((v, i) => v - q.pin[i])) < 6.4, bars = (a, b) => a === b || !!a && !!b && near(a.x0, b.x0, 0.05) && near(a.px, b.px, 0.1);
 const tiny = p => Math.abs(turned(p.I.windDeg, q.I.windDeg)) <= 0.15 && Math.abs(turned(p.phi, q.phi)) <= 0.15 && Math.hypot(...p.ball.map((v, i) => v - q.ball[i])) <= 1.6 && near(p.I.slope, q.I.slope, 0.3) && near(p.I.slopeFwd, q.I.slopeFwd, 0.0026) ? { ...p, ball: q.ball, phi: q.phi, I: { ...p.I, windDeg: q.I.windDeg, slope: q.I.slope, slopeFwd: q.I.slopeFwd } } : p;
-const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(tiny(p)), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; tricks.start(C.hole.buf, solid.buf, q, old, q.first); };
+const equal = p => p.max === q.max && p.bmax === q.bmax && p.mast === q.mast && bars(p.cal, q.cal) && near(p.ring[ps], q.ring[ps], 0.05) && PGStyle.like(same(tiny(p)), same(q), 0.3), go = old => { q.first = old ? (trickOf || trickWas.q).first : I.ps; trickOf = q; odd = 0; const zones = C.hole.tees.some(t => Math.hypot(t[0] - q.ball[0], t[2] - q.ball[2]) < 6.4) ? C.hole.known() : []; tricks.start(C.hole.buf, solid.buf, zones.length ? { ...q, zones } : q, old, q.first); };
 if (!trickOf && !steady) return { wait: "กำลังเตรียมลายพิเศษ" };
 if (!trickOf) { if (trickWas && sat(trickWas.q)) go({ ...trickWas.old, check: !equal(trickWas.q) }); else { pick = 0; go(); } }
 else if (!sat(trickOf)) { pick = 0; go(); }
@@ -3539,7 +3567,7 @@ o.onupgradeneeded = () => o.result.createObjectStore("map");
 o.onerror = () => no(o.error);
 o.onsuccess = () => { const t = o.result.transaction("map", mode), q = f(t.objectStore("map")); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; };
 });
-const useMap = (from, idx) => { const map = { ...from, load: async e => Object.assign(await from.load(e), { objects: async () => from.objects ? from.objects(e) : null }) }; course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.full = map.rev > 2; course.rain(wet); mapNote = ""; };
+const useMap = (from, idx) => { const map = { ...from, load: async e => Object.assign(await from.load(e), { objects: async () => from.objects ? from.objects(e) : null, known: () => PGZones.of(PGZoneData(), e.model, e.hole) }) }; course = PGCourse.track(map, idx, () => draw()); course.old = !(map.rev > 1); course.full = map.rev > 2; course.rain(wet); mapNote = ""; };
 const gm = typeof GM !== "undefined" && GM.xmlHttpRequest ? o => GM.xmlHttpRequest(o) : typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
 const canLoad = !!gm && !!PGMapWeb;
 const request = (path, type) => new Promise((ok, no) => {

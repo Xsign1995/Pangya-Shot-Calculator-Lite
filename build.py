@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.18.1"
-UPDATED = "29&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
+VERSION = "2.19.0"
+UPDATED = "30&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
 CREDIT = """/* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
@@ -66,6 +66,12 @@ const b = %s, r = %s;
 return [..."%s"].map((c, i) => [c, r[i], btoa(String.fromCharCode(...new Uint8Array(b, i * 96, 96)))]);
 })();
 """ % (b85(gzip.compress(b"".join(raw), 9, mtime=0)), json.dumps([x[1] for x in digits], separators=(",", ":")), "".join(x[0] for x in digits))
+
+
+def zones():
+    """โซนลายพิเศษ (src/zones.json จาก tools/make_zones.py) เป็น gzip ก้อนเดียว คลายเมื่อเรียกเท่านั้น"""
+    raw = json.dumps(json.loads((HERE / "src" / "zones.json").read_text("utf-8")), separators=(",", ":")).encode()
+    return "const PGZoneData = () => JSON.parse(new TextDecoder().decode(%s));\n" % b85(gzip.compress(raw, 9, mtime=0))
 
 
 def thai(js):
@@ -155,9 +161,9 @@ def build():
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
     src = lambda *names: "\n".join((HERE / "src" / n).read_text("utf-8") for n in names) + "\n"
-    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "objects.js", "trick.js", "wind.js", "lie.js") + WORKER + src("reader.js", "hole.js", "course.js", "aim.js", "panel.js")
+    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "objects.js", "trick.js", "wind.js", "lie.js") + WORKER + src("zones.js", "reader.js", "hole.js", "course.js", "aim.js", "panel.js")
     # ข้อมูลฐาน 85 อาจมี /* จึงใส่หลัง slim
-    data = pack(digits)
+    data = pack(digits) + zones()
     body = "(function PGLite() {\n" + slim(code).replace("PACKED;", data) + "\n})();"
     # ขึ้นต้นด้วย ; เพราะถ้าขึ้นต้นด้วย / หรือมี ? เบราว์เซอร์จะแปลงอักษรในลิงก์จนยาวขึ้น
     # ตาราง TH ต้องอยู่หลัง PGMap และก่อนโค้ดอื่นที่ใช้ข้อความ (ใน PGMap มีแค่ข้อความตอนไฟล์เสีย ซึ่งใช้ทีหลัง)
