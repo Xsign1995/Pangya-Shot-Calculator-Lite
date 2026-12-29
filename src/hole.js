@@ -1,0 +1,78 @@
+/* ลมจากตัวหน้าสนามของเกมในหน่วยความจำ (holeWind) แม่นกว่าอ่านจากภาพ และได้ทันที
+   เกมหักการ์ดลม ชุด และไอเทมที่กดใช้ไว้ใน holeWind แล้ว · turnWind() ของเกมเติมผลโชคของช็อต (ลม 1m, ลมหันเข้าธง) = ลมที่ใช้ตีจริง
+   หาตัวหน้าสนาม: แทน updateAimReadout ของเกมไว้จนกว่าเกมจะเรียกครั้งถัดไป (ทุกเฟรม) จำไว้ว่าใครเรียก แล้วคืนฟังก์ชันเดิม · ไม่เขียนค่าใดในเกม
+   ใช้ได้เมื่อแผงอยู่โลกเดียวกับเกม (บุ๊กมาร์ก, Tampermonkey) · อยู่โลกแยก (Userscripts บน iPhone) = ถามบุ๊กมาร์กอ่านลม (bridge.js) ที่ผู้เล่นกดไว้ · ไม่ได้ทั้งสองทาง = null แล้วแผงอ่านจากภาพแทน */
+const PGHole = (() => {
+  const RAD = Math.PI / 180, FILE = /\/assets\/hole-view-[^/?#]+\.js(?:[?#]|$)/, SPOT = "updateAimReadout";
+  // ชื่อที่ build.py ย่อในบุ๊กมาร์ก (ball, state) เป็นชื่อของเกม ห้ามถูกย่อ จึงเขียนแยกท่อน
+  const STATE = "st" + "ate", BALL = "ba" + "ll";
+  let views = [], tried = new Set(), busy = false, ref = null;
+
+  // โลกเดียวกับเกมไหม: ป้ายแรงของเกมต้องเป็นคลาสที่เกมลงทะเบียนไว้ · โลกแยกห้าม import เพราะจะเปิดโค้ดเกมซ้ำอีกชุด
+  function inside() {
+    try { const e = document.querySelector("pb-bar"), C = customElements.get("pb-bar"); return !!e && !!C && e.constructor === C; } catch (e) { return false; }
+  }
+  const files = () => [...new Set([...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("link[rel=modulepreload][href], script[src]")].map(e => e.href || e.src)])].filter(u => FILE.test(u) && new URL(u).origin === location.origin && !tried.has(u));
+  async function find() {
+    if (busy || !inside()) return;
+    busy = true;
+    for (const u of files()) {
+      tried.add(u);
+      try {
+        const m = await import(u);
+        for (const C of Object.values(m)) if (typeof C === "function" && C.prototype && typeof C.prototype[SPOT] === "function" && !views.includes(C)) { views.push(C); arm(C); }
+      } catch (e) { /* เปิดไฟล์นี้ไม่ได้ = อ่านจากภาพ */ }
+    }
+    busy = false;
+  }
+  const armed = new Set();
+  function arm(C) {
+    if (armed.has(C)) return;
+    const P = C.prototype, old = P[SPOT];
+    const once = function (...a) {
+      if (P[SPOT] === once) { P[SPOT] = old; armed.delete(C); }
+      try { ref = new WeakRef(this); } catch (e) { /* เบราว์เซอร์เก่า · ห้ามให้เกมสะดุด */ }
+      return old.apply(this, a);
+    };
+    try { P[SPOT] = once; if (P[SPOT] === once) armed.add(C); } catch (e) { /* แทนไม่ได้ */ }
+  }
+  const alive = v => { const c = v.renderer && v.renderer.domElement; return !!c && c.isConnected; };
+  const num = Number.isFinite;
+
+  // dist = ระยะถึงธงที่จอแสดง (หลา) ต้องตรงกับพิกัดลูก ไม่งั้นเป็นหน้าสนามเก่าหรือลูกของคนอื่น
+  // คืน { ws, deg: ทิศเทียบแนวธง + = ขวา } หรือ null
+  function near(dist) {
+    let v = null;
+    try {
+      v = ref && ref.deref();
+      const s = v && alive(v) && v.active && v.active[STATE], b = s && s[BALL], cup = b && v.world.cup;
+      if (cup) {
+        const dx = cup.x - b.x, dz = cup.z - b.z;
+        if (Math.abs(Math.hypot(dx, dz) / 3.2 - dist) < 0.02) {
+          const w = typeof v.turnWind === "function" ? v.turnWind() : v.holeWind;
+          if (w && num(w.speed) && num(w.degree) && w.speed >= 0 && w.speed < 100) {
+            // ลมของเกมพัดไปทาง (-sin, cos) ของ degree ในแกน x, z เกมกลับเครื่องหมาย z ตอนวาด จึงเป็นธงลบลม
+            const deg = Math.atan2(-dx, dz) / RAD - w.degree;
+            return { ws: w.speed, deg: ((deg + 540) % 360 + 360) % 360 - 180 };
+          }
+        }
+      }
+    } catch (e) { /* เกมเปลี่ยนโครงสร้าง = อ่านจากภาพ */ }
+    // ยังไม่มี หรือเป็นหน้าสนามเก่า: หาใหม่
+    for (const C of views) arm(C);
+    if (!views.length) find();
+    return null;
+  }
+  // อยู่โลกแยก: สองโลกใช้หน้าเดียวกัน จึงถามตอบผ่านป้ายบนตัวแผง · ตัวฟังทำงานจบก่อน dispatchEvent คืนกลับ ไม่ได้กดบุ๊กมาร์ก = ไม่มีคำตอบ
+  function far(dist) {
+    const h = document.getElementById("pangya-lite");
+    if (!h) return null;
+    h.setAttribute("data-ask", dist); h.removeAttribute("data-air");
+    document.dispatchEvent(new Event("pglite-ask"));
+    const [ws, deg] = (h.getAttribute("data-air") || "").split(",").map(parseFloat);
+    h.removeAttribute("data-ask"); h.removeAttribute("data-air");
+    return num(ws) && num(deg) ? { ws, deg } : null;
+  }
+  const read = dist => near(dist) || (inside() ? null : far(dist));
+  return { read, near };
+})();

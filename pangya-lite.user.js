@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.17.6
+// @version      2.18.0
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.17.6";
+const PGVersion = "2.18.0";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -2623,6 +2623,71 @@ return g ? { x: (b.x0 + v * b.px + 0.5) / b.u, y0: g.y0, y1: g.y1 } : null;
 }
 return { read, sight, bar, step, spot, watch, vane };
 })();
+const PGHole = (() => {
+const RAD = Math.PI / 180, FILE = /\/assets\/hole-view-[^/?#]+\.js(?:[?#]|$)/, SPOT = "updateAimReadout";
+const STATE = "st" + "ate", BALL = "ba" + "ll";
+let views = [], tried = new Set(), busy = false, ref = null;
+function inside() {
+try { const e = document.querySelector("pb-bar"), C = customElements.get("pb-bar"); return !!e && !!C && e.constructor === C; } catch (e) { return false; }
+}
+const files = () => [...new Set([...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("link[rel=modulepreload][href], script[src]")].map(e => e.href || e.src)])].filter(u => FILE.test(u) && new URL(u).origin === location.origin && !tried.has(u));
+async function find() {
+if (busy || !inside()) return;
+busy = true;
+for (const u of files()) {
+tried.add(u);
+try {
+const m = await import(u);
+for (const C of Object.values(m)) if (typeof C === "function" && C.prototype && typeof C.prototype[SPOT] === "function" && !views.includes(C)) { views.push(C); arm(C); }
+} catch (e) {  }
+}
+busy = false;
+}
+const armed = new Set();
+function arm(C) {
+if (armed.has(C)) return;
+const P = C.prototype, old = P[SPOT];
+const once = function (...a) {
+if (P[SPOT] === once) { P[SPOT] = old; armed.delete(C); }
+try { ref = new WeakRef(this); } catch (e) {  }
+return old.apply(this, a);
+};
+try { P[SPOT] = once; if (P[SPOT] === once) armed.add(C); } catch (e) {  }
+}
+const alive = v => { const c = v.renderer && v.renderer.domElement; return !!c && c.isConnected; };
+const num = Number.isFinite;
+function near(dist) {
+let v = null;
+try {
+v = ref && ref.deref();
+const s = v && alive(v) && v.active && v.active[STATE], b = s && s[BALL], cup = b && v.world.cup;
+if (cup) {
+const dx = cup.x - b.x, dz = cup.z - b.z;
+if (Math.abs(Math.hypot(dx, dz) / 3.2 - dist) < 0.02) {
+const w = typeof v.turnWind === "function" ? v.turnWind() : v.holeWind;
+if (w && num(w.speed) && num(w.degree) && w.speed >= 0 && w.speed < 100) {
+const deg = Math.atan2(-dx, dz) / RAD - w.degree;
+return { ws: w.speed, deg: ((deg + 540) % 360 + 360) % 360 - 180 };
+}
+}
+}
+} catch (e) {  }
+for (const C of views) arm(C);
+if (!views.length) find();
+return null;
+}
+function far(dist) {
+const h = document.getElementById("pangya-lite");
+if (!h) return null;
+h.setAttribute("data-ask", dist); h.removeAttribute("data-air");
+document.dispatchEvent(new Event("pglite-ask"));
+const [ws, deg] = (h.getAttribute("data-air") || "").split(",").map(parseFloat);
+h.removeAttribute("data-ask"); h.removeAttribute("data-air");
+return num(ws) && num(deg) ? { ws, deg } : null;
+}
+const read = dist => near(dist) || (inside() ? null : far(dist));
+return { read, near };
+})();
 const PGCourse = (() => {
 const Y = 3.2, M = 3.2 * 1.094, RAD = Math.PI / 180, SHOWN = 0.0075, WHOLE = 0.06, BRK = 0.00875;
 async function index(map, step) {
@@ -3234,8 +3299,8 @@ const S = V, aim = aimed(now);
 if (G.aim !== S.aim) { S.aim = G.aim; S.still = now; S.was = null; }
 if (aim === null && wind === null) { S.was = null; return; }
 if (now < S.next || now - S.still < 300) return;
-const done = S.ws === 0 || S.firm || tol === 0 && wind !== null && S.list.length > 2;
-if (G.live) { S.next = now + 150; if (G.live.deg !== null) S.arrow = G.live.deg; if (aim !== null) gust(G.live, aim, now); return; }
+const done = G.core || S.ws === 0 || S.firm || tol === 0 && wind !== null && S.list.length > 2;
+if (G.live) { S.next = now + 150; if (G.live.deg !== null) S.arrow = G.live.deg; if (aim !== null && !G.core) gust(G.live, aim, now); return; }
 if (scan.busy()) return;
 const box = G.dial && PGWind.place(G.dial, PGReader.vane(), G.top);
 if (!box) { S.next = now + 500; return; }
@@ -3245,11 +3310,17 @@ const t = performance.now();
 S.next = t + Math.max(done && S.ws !== null ? at === null ? 600 : 1500 : S.ws !== null && S.list.length > 2 && lie && lie.pct === null ? 500 : 150, Math.min(400, ms), 40 * cost);
 if (S !== V || !G || G.dist !== dist || G.aim !== at) return;
 if (r && r.deg !== null && (S.arrow === null || Math.abs(turned(r.deg, S.arrow)) > 0.15)) S.arrow = r.deg;
-if (aim !== null) gust(r, aim, t);
+if (aim !== null && !G.core) gust(r, aim, t);
 if (G.turn) watchLie(t);
 }, box);
 }
 function windNow(now) {
+if (G.core) {
+if (!V) calmDown(now);
+wind = G.core.deg; tol = 0; since = 0; known = null; V.ws = G.core.ws;
+if (G.arrow === null && G.aim === null) watchWind(now);
+return;
+}
 if (G.arrow === null) { watchWind(now); return; }
 if (G.aim !== null) narrow();
 else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; }
@@ -3557,7 +3628,7 @@ l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [swap && !t
 if (G.turn) {
 if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
 if (G.hgt !== null) view.r.push("สูง " + G.hgt.toFixed(2) + "m");
-if (G.ws !== null && !putt()) view.r.push("ลม " + n1(G.ws) + "m" + (wind === null ? "" : " " + (Math.round(wind) % 360 + 360) % 360 + "°"));
+if (G.ws !== null && !putt()) view.r.push("ลม " + n1(G.ws) + "m" + (wind === null ? "" : " " + (Math.round(wind) % 360 + 360) % 360 + "°") + (G.core ? " จากเกม" : ""));
 if (G.club) view.r.push("ไม้ " + G.club + (G.scale ? " " + G.scale + "y" : ""));
 if (wet) view.r.push("ฝนตก");
 if (!putt()) {
@@ -3626,7 +3697,8 @@ if (G.game) first = false;
 const T = trips[trips.length - 1];
 if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
 if (G.spin !== null) spinSeen = Math.max(spinSeen, Math.round(Math.abs(G.spin)));
-if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
+G.core = G.turn && G.dist !== null ? PGHole.read(G.dist) : null;
+if (G.core) G.ws = G.core.ws; else if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
 if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
 exactWind();
 draw();

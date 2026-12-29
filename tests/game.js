@@ -1,6 +1,8 @@
 // หน้าปัดจำลองหมุนตัวเลขเหมือนเกม · lie = ความเอียงเทียบแนวไปธง, aim = มุมที่หันไป (องศา, + = ซ้าย)
 // game.html?hud = เกมรุ่น 2026-12-29: หน้าเว็บมีแต่ค่าลมเก่าค้าง (มุมเป็น rad) ค่าจริงวาดบน canvas · ข้อทดสอบเดิมตั้งลมที่ #air, #airs แทน .wind
-window.hudWind = /[?&]hud/.test(location.search);
+// game.html?core = เหมือน ?hud แต่มีตัวหน้าสนามจำลอง (assets/hole-view-sim.js) และหน้าปัดวาดความเร็วลมผิดไว้ (9m): แผงต้องใช้ลมจาก holeWind
+window.coreWind = /[?&]core/.test(location.search); window.hudWind = coreWind || /[?&]hud/.test(location.search);
+if (coreWind) document.head.appendChild(Object.assign(document.createElement("script"), { type: "module", src: "assets/hole-view-sim.js" }));
 if (hudWind) {
   document.querySelector(".shot-hud").classList.add("original"); document.querySelector(".wind .arrow").style.transform = "rotate(-2.2rad)"; document.querySelector(".wind .speed").textContent = "9m";
   document.querySelector(".wind-slot").insertAdjacentHTML("beforeend", '<span class="wind-1m" hidden>Wind 1m</span>');
@@ -15,7 +17,7 @@ window.game = { side: 0.035, fwd: 0.02, pct: 95, aim: 0, show: true, spin: 0 };
     const a = -game.aim * Math.PI / 180;
     game.spin -= 0.0314 * (game.speed || 3); // เกมหมุน 0.63 เรเดียน/วินาที ทดสอบเร็วกว่า 3 เท่าให้จบไว
     if (game.show) drawDial(c, k, 58 * k, cv.height - 58 * k, { side: game.side * Math.cos(a) - game.fwd * Math.sin(a), fwd: game.fwd * Math.cos(a) + game.side * Math.sin(a), pct: game.pct, paint: game.paint, spin: game.spin, font: "DialDigits" });
-    if (hudWind) { const q = s => document.querySelector(s), l = q(".aim-line"); drawWind(c, k, cv.width - 50 * k, cv.height - 57 * k, { deg: parseFloat(/-?[\d.]+/.exec(q("#air").style.transform)[0]) + (game.lag || 0), ws: parseFloat(q("#airs").textContent), roll: performance.now() / 1000 * 4.3, top: l.style.display !== "none", font: "DialDigits", color: game.windColor, calm: game.calm }); }
+    if (hudWind) { const q = s => document.querySelector(s), l = q(".aim-line"); drawWind(c, k, cv.width - 50 * k, cv.height - 57 * k, { deg: parseFloat(/-?[\d.]+/.exec(q("#air").style.transform)[0]) + (game.lag || 0), ws: coreWind ? 9 : parseFloat(q("#airs").textContent), roll: performance.now() / 1000 * 4.3, top: l.style.display !== "none", font: "DialDigits", color: game.windColor, calm: game.calm }); }
   };
   // แนบฟอนต์ไปด้วย (Comic Relief, OFL): มือถือไม่มี Comic Sans ตัวเลขจึงเพี้ยนจนแผงอ่านไม่ออก
   const face = new FontFace("DialDigits", "url(digits.woff2)"); document.fonts.add(face);
@@ -81,7 +83,18 @@ window.runTests = async () => {
   const base = ui();
   is("อ่านครบและคำนวณได้", base, /^2I\|\d+\.\dy\|(ซ้าย|ขวา) \d\.\d\d°\|95%\|$/);
   is("Break จากหน้าปัด", num("brk"), near(4, 0.3));
-  if (hudWind) {
+  if (coreWind) {
+    const S = window.sim, blow = () => /ลม \S+ \S+( จากเกม)?/.exec(t(".r"))?.[0], see = async v => { await until(() => blow() === v); return blow(); }, air = d => { q(".wind .arrow").style.transform = `rotate(${d}deg)`; };
+    is("holeWind: ใช้ลมจากเกม ไม่ใช่เลขบนหน้าปัด", blow(), "ลม 5m 60° จากเกม");
+    is("holeWind: คืนฟังก์ชันเดิมให้เกมแล้ว", S.view.updateAimReadout === S.own, true); is("holeWind: เกมยังวาดต่อ", S.frames > 10, true);
+    game.lag = 40; await wait(2500); is("holeWind: หน้าปัดเพี้ยน ทิศไม่เปลี่ยน", blow(), "ลม 5m 60° จากเกม"); game.lag = 0;
+    S.luck.wind1m = true; is("holeWind: โชคลม 1m", await see("ลม 1m 60° จากเกม"), "ลม 1m 60° จากเกม"); S.luck = {};
+    S.luck.earcuff = true; is("holeWind: โชคลมหันเข้าธง", await see("ลม 5m 0° จากเกม"), "ลม 5m 0° จากเกม"); S.luck = {}; await see("ลม 5m 60° จากเกม");
+    const old = S.view; S.next(); await until(() => S.view.updateAimReadout === S.own && !old.renderer.domElement.isConnected); is("holeWind: หลุมใหม่ จับหน้าสนามใหม่เอง", await see("ลม 5m 60° จากเกม"), "ลม 5m 60° จากเกม");
+    S.shift = 30; await wait(1200); is("holeWind: พิกัดลูกไม่ตรงระยะบนจอ = ไม่ใช้", / จากเกม/.test(t(".r")), false); S.shift = 0; await see("ลม 5m 60° จากเกม");
+    S.broken = true; is("holeWind: เกมเปลี่ยนโครงสร้าง กลับไปอ่านภาพ", (await until(() => /ลม 9m 60°/.test(t(".r"))), t(".r")), /ลม 9m 60°(?! จากเกม)/); S.broken = false; is("holeWind: กลับมาใช้ได้เอง", await see("ลม 5m 60° จากเกม"), "ลม 5m 60° จากเกม"); await wait(1500);
+  }
+  if (hudWind && !coreWind) {
     const real = s => document.querySelector(s), air = d => { q(".wind .arrow").style.transform = `rotate(${d}deg)`; }, blow = () => /ลม [^ไSฝ]*/.exec(t(".r"))?.[0], see = async v => { await until(() => blow() === v); return blow(); };
     is("ลมจากภาพ HUD: ไม่ใช้ค่าเก่าที่ค้างในหน้าเว็บ", blow(), "ลม 5m 60°");
     // หันซ้าย 20 องศา กล้องตามช้าแบบเกม: ลมเทียบธงต้องเท่าเดิมตลอด

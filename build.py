@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "2.17.6"
+VERSION = "2.18.0"
 UPDATED = "29&nbsp;ธ.ค.&nbsp;2026"  # แก้พร้อม VERSION
 HERE = Path(__file__).parent
 SITE = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/"
@@ -155,7 +155,7 @@ def build():
     # แผนที่รายหลุมบนเว็บ (สร้างนอก repo · .txt = base64 ของ .gz ซึ่งสคริปต์ก่อน 2.5.1 ยังใช้) · ไม่มี = ให้เลือกไฟล์เอง
     web = SITE + "maps/" if (HERE / "maps" / "index.json").exists() else None
     src = lambda *names: "\n".join((HERE / "src" / n).read_text("utf-8") for n in names) + "\n"
-    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "objects.js", "trick.js", "wind.js", "lie.js") + WORKER + src("reader.js", "course.js", "aim.js", "panel.js")
+    code = f'const PGVersion = "{VERSION}";\n' + "const PGMapWeb = " + json.dumps(web) + ";\nconst PGEngine = " + engine + "\n" + (HERE / "src" / "map.js").read_text("utf-8") + "\nPACKED;\n" + src("roll.js", "style.js", "objects.js", "trick.js", "wind.js", "lie.js") + WORKER + src("reader.js", "hole.js", "course.js", "aim.js", "panel.js")
     # ข้อมูลฐาน 85 อาจมี /* จึงใส่หลัง slim
     data = pack(digits)
     body = "(function PGLite() {\n" + slim(code).replace("PACKED;", data) + "\n})();"
@@ -183,6 +183,10 @@ def build():
         print("link", len(link), "thai table", len(table))
         return link
     link = bookmark()
+    # บุ๊กมาร์กอ่านลมสำหรับ iPhone: ตัวเล็ก แผงกับแผนที่ยังมาจากสคริปต์
+    wind = "javascript:" + quote(mini("(() => {\n" + slim(src("hole.js", "bridge.js")) + "\n})();"), safe="!*'();:@&=+$,/[]{}|<>.-_~\\^`")
+    assert len(wind) < 20000, "บุ๊กมาร์กอ่านลมยาวผิดปกติ"
+    print("wind link", len(wind))
     (HERE / "pangya-lite.user.js").write_text(f"""// ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    {SITE}
@@ -203,6 +207,8 @@ def build():
     for i, u in (("bm", link),):
         page, n = re.subn(r'(<a id="%s"[^>]*? href=")[^"]*(")' % i, lambda m: m[1] + html.escape(u, quote=True) + m[2], page)
         assert n == 1, "ไม่พบลิงก์บุ๊กมาร์ก " + i
+    page, n = re.subn(r'(<input id="airJs"[^>]*? value=")[^"]*(")', lambda m: m[1] + html.escape(wind, quote=True) + m[2], page)
+    assert n == 1, "ไม่พบช่องบุ๊กมาร์กอ่านลม"
     # ขนาดไฟล์แผนที่ตามที่เบราว์เซอร์แสดงตอนดาวน์โหลด
     size = f"{(HERE / 'maps' / 'pangya.pgmap').stat().st_size / 2 ** 20:.1f} MB"
     for find, new in ((r'(<span id="mapSize">).*?(</span>)', size), (r'(<p id="bmVer">).*?(</p>)', f"Bookmarklet และ Userscript เวอร์ชัน <b>{VERSION}</b> · อัปเดต <b>{UPDATED}</b>"),

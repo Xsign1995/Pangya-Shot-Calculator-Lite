@@ -191,8 +191,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (G.aim !== S.aim) { S.aim = G.aim; S.still = now; S.was = null; }
     if (aim === null && wind === null) { S.was = null; return; }
     if (now < S.next || now - S.still < 300) return;
-    const done = S.ws === 0 || S.firm || tol === 0 && wind !== null && S.list.length > 2;
-    if (G.live) { S.next = now + 150; if (G.live.deg !== null) S.arrow = G.live.deg; if (aim !== null) gust(G.live, aim, now); return; }
+    const done = G.core || S.ws === 0 || S.firm || tol === 0 && wind !== null && S.list.length > 2;
+    if (G.live) { S.next = now + 150; if (G.live.deg !== null) S.arrow = G.live.deg; if (aim !== null && !G.core) gust(G.live, aim, now); return; }
     if (scan.busy()) return;
     const box = G.dial && PGWind.place(G.dial, PGReader.vane(), G.top);
     if (!box) { S.next = now + 500; return; }
@@ -203,11 +203,17 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       S.next = t + Math.max(done && S.ws !== null ? at === null ? 600 : 1500 : S.ws !== null && S.list.length > 2 && lie && lie.pct === null ? 500 : 150, Math.min(400, ms), 40 * cost);
       if (S !== V || !G || G.dist !== dist || G.aim !== at) return;
       if (r && r.deg !== null && (S.arrow === null || Math.abs(turned(r.deg, S.arrow)) > 0.15)) S.arrow = r.deg; // ขยับนิดเดียว = อ่านแกว่ง ไม่ใช่หัน
-      if (aim !== null) gust(r, aim, t);
+      if (aim !== null && !G.core) gust(r, aim, t);
       if (G.turn) watchLie(t); // เธรดว่างแล้ว อ่านพื้นต่อทันที ไม่ต้องรอรอบหน้า
     }, box);
   }
   function windNow(now) {
+    if (G.core) { // ลมจากตัวเกมตรงเป๊ะ · เกมไม่แสดงมุมเล็ง = ยังต้องดูลูกศรบนภาพเพื่อรู้ว่าหันไปทางไหน
+      if (!V) calmDown(now);
+      wind = G.core.deg; tol = 0; since = 0; known = null; V.ws = G.core.ws;
+      if (G.arrow === null && G.aim === null) watchWind(now);
+      return;
+    }
     if (G.arrow === null) { watchWind(now); return; }
     if (G.aim !== null) narrow();
     else if (since && now - since >= SETTLE) { wind = G.arrow; since = 0; } // เริ่มตา: เกมเล็งตรงธงให้
@@ -550,7 +556,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (G.turn) {
       if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
       if (G.hgt !== null) view.r.push("สูง " + G.hgt.toFixed(2) + "m");
-      if (G.ws !== null && !putt()) view.r.push("ลม " + n1(G.ws) + "m" + (wind === null ? "" : " " + (Math.round(wind) % 360 + 360) % 360 + "°"));
+      if (G.ws !== null && !putt()) view.r.push("ลม " + n1(G.ws) + "m" + (wind === null ? "" : " " + (Math.round(wind) % 360 + 360) % 360 + "°") + (G.core ? " จากเกม" : ""));
       if (G.club) view.r.push("ไม้ " + G.club + (G.scale ? " " + G.scale + "y" : ""));
       if (wet) view.r.push("ฝนตก");
       if (!putt()) {
@@ -622,7 +628,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const T = trips[trips.length - 1]; // ข้อความตอนลูกหยุดของทุกคนในห้อง: เก็บไว้หาช็อตของเราตอนถึงตา
     if (G.trip !== null && G.left !== null && !(T && T[0] === G.trip && T[1] === G.left)) trips = [...trips, [G.trip, G.left]].slice(-20);
     if (G.spin !== null) spinSeen = Math.max(spinSeen, Math.round(Math.abs(G.spin)));
-    if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
+    G.core = G.turn && G.dist !== null ? PGHole.read(G.dist) : null;
+    if (G.core) G.ws = G.core.ws; else if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
     if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
     exactWind();
     draw();
