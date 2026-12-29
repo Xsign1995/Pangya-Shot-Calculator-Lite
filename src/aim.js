@@ -150,7 +150,7 @@ const PGAim = (() => {
     const a = (world.phi - way) * RAD, c = Math.cos(a), s = -Math.sin(a), [X, Y, Z] = world.ball;
     return p => { const x = p[0] - X, z = p[2] - Z; return [(x * c + z * s) / U, (x * s - z * c) / U, (p[1] - Y) / U]; };
   }
-  // v = PGReader.sight() (v.tap = [จาก, ถึง] จิ้มพื้นไกลเท่านี้หลาแล้วเกมให้ไม้เดิม, v.trick = กำลังดูลายพิเศษ) · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
+  // v = PGReader.sight() (v.tap = [จาก, ถึง] จิ้มพื้นไกลเท่านี้หลาแล้วเกมให้ไม้เดิม, v.trick = ระยะเต็มของไม้ที่ลายพิเศษใช้ 0 = ไม่ได้ดูลายพิเศษ) · deg = ทิศที่ต้องเล็งเทียบธง (+ = ขวา) · off = ที่เล็งอยู่ (+ = ซ้าย) · mem = ค่าที่วัดไว้จากป้ายธง
   // world = { hole, ball, phi: ทิศไปธง } เมื่อรู้ตำแหน่งลูกในแผนที่ · ไม่รู้ = ไม่ใส่
   // mem.lens = ตัวแปลงจุดบนแผนที่เป็นจุดบนจอของเฟรมนี้ { x, y, d: ห่างกล้อง } ใช้วาดเส้นวิถี · null = ยังไม่รู้ว่ากล้องอยู่ไหน
   // วางวงตามจริงเสมอ ห้ามปัดไปทับเส้นตอนใกล้ถึง: ซูมสุด 0.02 องศากว้าง 27 พิกเซล ผู้เล่นเห็นว่าผิด
@@ -175,15 +175,24 @@ const PGAim = (() => {
       if (!(p.d > 0) || sd > 0.012 * v.h + 0.1 * Math.abs(p.x - axis)) return arrow(); // ยังไม่แน่พอ บอกแค่ทิศ ดีกว่าชี้ผิดที่
       if (world) { const at = frame(world, see); mem.lens = q => { const [A, w, z] = at(q), k = put(A - c.a, w, z - dz); return k.d > 2 ? k : null; }; }
       if (Math.abs(left) >= 85) return arrow();
-      // ลายพิเศษ (v.trick): วงอยู่ที่ปลายเส้นเล็งของไม้ที่ถือ หันตรงแล้วทับกากบาทพอดี · ตรงนั้นเลยแผนที่ = ขอบแผนที่ที่ยังจิ้มได้ · พ้นจอ = จุดไกลสุดบนแนวเดียวกันที่ยังเห็น
-      if (v.trick && v.mark && ground) {
-        const far = tip(world, deg, v.mark.r, mem), at = r => { const g = ground(r, -deg); return g === null ? null : put(r * Math.cos(T) - c.a, r * Math.sin(T), g + LIFT - dz); }, seen = k => k && k.d > 0 && k.y >= top && k.y <= end && Math.abs(k.x - mid) <= edge;
-        let k = far > 0 ? at(far) : null;
-        if (far > 0 && !seen(k)) {
-          let r = far; do r -= 2; while (r > 5 && !seen(k = at(r)));
-          if (r > 5) for (let i = 0, lo = r, hi = Math.min(far, r + 2); i < 8; i++) { const m = (lo + hi) / 2, q = at(m); if (seen(q)) { lo = m; k = q; } else hi = m; }
+      // ลายพิเศษ (v.trick): วงอยู่ที่ปลายเส้นเล็งของไม้ที่ลายนั้นใช้ จิ้มแล้วเกมเปลี่ยนไม้ก็ไม่ย้าย ถือไม้นั้นแล้วหันตรงจะทับกากบาทพอดี · ตรงนั้นเลยแผนที่ = ขอบแผนที่ที่ยังจิ้มได้ · พ้นจอ = จุดไกลสุดบนแนวเดียวกันที่ยังเห็น
+      if (v.trick && ground) {
+        const far = tip(world, deg, v.trick, mem), at = r => { const g = ground(r, -deg); return g === null ? null : put(r * Math.cos(T) - c.a, r * Math.sin(T), g + LIFT - dz); }, seen = k => k && k.d > 0 && k.y >= top && k.y <= end && Math.abs(k.x - mid) <= edge;
+        // จิ้มแล้วกล้องหันไปตรงวง วงต้องไม่เลื่อน จึงเลือกจุดที่หันตรงแล้วก็ยังอยู่ในจอ และเกาะจุดนั้นบนพื้นไว้เท่าที่ยังเห็น
+        const fit = m => { const g = ground(m, -deg), a = g !== null && put(m - c.a, 0, g + LIFT - dz); return seen(a) && a.y >= top + 2 * u && seen(at(m)); }, near = k => k && k.d > 0 && k.y >= v.y - 2 * u && k.y <= end && Math.abs(k.x - mid) <= edge; // พ้นขอบบนไปนิดเดียว = วางไว้ที่ขอบ
+        const id = [deg, v.trick, ...world.ball].join(), stay = mem.stay && mem.stay.id === id ? mem.stay.r : 0;
+        let k = null; mem.stay = null;
+        if (far > 0) {
+          let r = stay && (Math.abs(left) < 0.3 || !fit(far)) && near(at(stay)) ? stay : fit(far) ? far : 0;
+          if (!r) {
+            r = far; do r -= 2; while (r > 5 && !fit(r));
+            if (r > 5) for (let i = 0, hi = Math.min(far, r + 2); i < 8; i++) { const m = (r + hi) / 2; if (fit(m)) r = m; else hi = m; }
+            else { r = far; while (r > 5 && !seen(at(r))) r -= 2; }
+          }
+          k = r > 5 ? at(r) : null;
+          if (near(k) && r < far) mem.stay = { id, r };
         }
-        return seen(k) ? out(k.x, k.y) : Math.abs(left) > 1 ? { kind: "arrow", x: mid + dir * edge, y: my, u, ok: false, dir } : arrow();
+        return near(k) ? out(k.x, k.y) : Math.abs(left) > 1 ? { kind: "arrow", x: mid + dir * edge, y: my, u, ok: false, dir } : arrow();
       }
       // ลายพิเศษหันออกข้างมาก: จุดที่ไกลเท่าธงอาจอยู่นอกแผนที่ จิ้มไม่ได้ · ใช้พื้นไกลสุดบนแนวเดียวกันที่อยู่ในจอ (ไกล = เล็งละเอียดกว่า) ห่าง OB และน้ำ
       // และพื้นด้านข้างสูงต่ำไม่เท่าธง จึงใช้ความสูงจริงของพื้นตรงนั้น

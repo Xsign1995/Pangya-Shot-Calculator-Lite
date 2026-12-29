@@ -44,7 +44,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
     ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
     ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
-    ["spin", "Spin ช็อตนี้ (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve ช็อตนี้ (+ ขวา)", 1, -30, 30, g => !putt() && g.curve === null]
+    ["spin", "Spin ช็อตนี้ (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve ช็อตนี้ (+ จุดตีไปซ้าย)", 1, -30, 30, g => !putt() && g.curve === null]
   ];
   const putt = () => !!G && G.club === "PT";
   $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label>` + (k === "mast" ? `<button class="tg" data-a="mast" aria-label="${t}"><output></output></button></div>` : `<button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`)).join("");
@@ -349,11 +349,13 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
   const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
   // จุดตีที่ต้องตั้ง · เลื่อนจุดตีไปสุดทางหนึ่ง อีกค่ากลับเป็น 0 เอง จึงบอกคำสั่งเดียว
+  // ซ้ายขวา = ฝั่งของลูกกอล์ฟที่ต้องเลื่อนจุดตีไป (ลูกโค้งไปอีกฝั่ง) ผู้ใช้ขอ 2026-12-29 · c + = จุดตีไปขวา
+  const curveText = c => `Curve ${c > 0 ? "ขวา " : c < 0 ? "ซ้าย " : ""}${n1(Math.abs(c))}`;
   function spot(e, I) {
     if (Math.abs(I.spin - e.spin) <= 0.5 && Math.abs(I.curve - e.curve) <= 0.5) return "";
-    const c = Math.round(e.curve), curve = c && `Curve ${c > 0 ? "ซ้าย" : "ขวา"} ${Math.abs(c)}`;
+    const c = Math.round(e.curve), curve = c && curveText(c);
     if (!c) return Math.round(e.spin) ? "ตั้ง " + spinText(e.spin) : Math.round(I.curve) ? "ตั้งจุดตีกลางลูก" : "ตั้ง Spin 0";
-    return "ตั้ง " + (Math.round(e.spin) ? `${spinText(e.spin)} กับ ${curve}` : `${curve} (เลื่อนจุดตีไป${c > 0 ? "ขวา" : "ซ้าย"}สุด)`);
+    return "ตั้ง " + (Math.round(e.spin) ? `${spinText(e.spin)} กับ ${curve}` : curve);
   }
   // สิ่งที่ต้องเปลี่ยนในเกมก่อนตีลายนี้
   const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), e.item && Math.abs(I.spin - e.spin) > 0.5 && "ใช้ Spin Mastery" + (e.ps ? " (Power Shot จากเกจ)" : ""), spot(e, I)].filter(Boolean);
@@ -540,18 +542,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (far) return [`${name} · ตีเต็มตามที่เล็ง ตก${on} ${L.carry.toFixed(0)}y เหลือ ${L.left.toFixed(0)}y`, risky];
     return L.short ? [`${name} · ${L.crash ? "Cobra ชนเนิน" : "ชนพื้น"}ก่อนถึงธง ${L.left.toFixed(0)}y (${on})`, true] : [`${name} · ตก${on}`, risky];
   }
-  let aimAt = null, barAt = null, wayAt = null, trickOn = false; // wayAt = เส้นวิถีของลายพิเศษที่ดูอยู่
+  let aimAt = null, barAt = null, wayAt = null, trickOn = 0; // wayAt = เส้นวิถีของลายพิเศษที่ดูอยู่
   const n1 = v => String(Math.round(v * 10) / 10);
   function draw() {
     const S = result(), R = S.R;
     aimAt = R && R.pct <= 1 ? R.deg : null; // ตีไม่ถึง = ไม่มีเป้า
     const side = R && Math.abs(R.deg) >= 0.005, pw = R && PGReader.step(R.pct); // แรงที่เลือกบนหลอดได้จริง
     barAt = R && R.pct <= 1 ? pw : null;
-    trickOn = !!(R && S.Z && S.Z.trick); wayAt = trickOn && !cfg.noWay ? S.Z.trick.way : null;
+    trickOn = R && S.Z && S.Z.trick ? S.Z.trick.full : 0; // ระยะเต็มของไม้ที่ลายนี้ใช้
+    wayAt = trickOn && !cfg.noWay ? S.Z.trick.way : null;
     const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
     const view = {
       ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
-      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [swap && !trickOn ? `จิ้มพื้นแล้วเกมเปลี่ยนไม้ ${swap.from} เป็น ${swap.to} เป้าจึงย้าย เปลี่ยนไม้กลับเป็น ${swap.from} เป้าจะกลับที่เดิม` : "", S.warn].filter(Boolean).join(" · "), r: [], f: {}
+      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [G.held ? `เกมเปลี่ยนไม้เป็น ${G.held} ก่อนตี: เปลี่ยนกลับเป็น ${G.club}` : "", S.warn].filter(Boolean).join(" · "), r: [], f: {}
     };
     if (G.turn) {
       if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
@@ -561,7 +564,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       if (wet) view.r.push("ฝนตก");
       if (!putt()) {
         if (G.spin !== null) view.r.push("Spin " + n1(G.spin));
-        if (G.curve !== null) view.r.push("Curve " + n1(G.curve));
+        if (G.curve !== null) view.r.push(curveText(-G.curve));
         if (G.shot !== null) view.r.push(SHOT[G.shot]);
         if (G.ps) view.r.push(G.ps + " PS");
         if (knowPwr() && E.CLUBS.some(c => c.type && c.name === G.club)) view.r.push("Power " + man.pwr);
@@ -601,15 +604,29 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // มุมสูง: จิ้มพื้นแล้วเกมหันเล็งให้และเปลี่ยนเป็นไม้สั้นที่สุดที่ถึงจุดนั้น (ระยะมาตรฐาน Power 15 ไม่คิดโบนัสและ Power Shot)
   const STOCK = E.CLUBS.map((c, i) => ({ name: c.name, r: E.rangeOf({ club: i, distance: 999, ps: 0, pwr: 15, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } }) })).sort((a, b) => a.r - b.r);
   const tapZone = name => { const i = STOCK.findIndex(c => c.name === name); return i < 0 ? null : [i ? STOCK[i - 1].r : 0, i < STOCK.length - 1 ? STOCK[i].r : 1 / 0]; };
-  // ไม้เปลี่ยนพร้อมทิศเล็งในมุมสูง = เปลี่ยนเพราะจิ้ม · ทิศที่ต้องเล็งย้ายตามไม้ จึงบอกผู้เล่นไว้ครู่หนึ่ง
-  let held = null, swap = null;
-  function watchTap(now) {
-    const off = offOf(G), was = held; held = G.turn && G.club && off !== null ? { club: G.club, dist: G.dist, off } : null;
-    if (!held || !was || was.dist !== held.dist || putt()) { swap = null; return; }
-    if (was.club !== held.club) {
-      const v = Math.abs(turned(was.off, off)) > 2 * G.half + 0.001 ? PGReader.sight() : null, from = swap ? swap.from : was.club;
-      swap = v && v.aerial && from !== held.club ? { from, to: held.club, at: now } : null;
-    } else if (swap && now - swap.at > 10000) swap = null;
+  // ไม้เปลี่ยนพร้อมทิศเล็งในมุมสูง = เปลี่ยนเพราะจิ้ม: คิดด้วยไม้เดิมต่อ วงเป้าและตัวเลขจึงอยู่ที่เดิม แล้วบอกให้เปลี่ยนไม้กลับ (ผู้ใช้ขอ 2026-12-29)
+  // ไล่ไม้เข้าหาไม้เดิม = กำลังเปลี่ยนกลับ · ไล่ออกห่าง = ตั้งใจใช้ไม้อื่น ใช้ไม้ที่ถือ · ลายพิเศษมีไม้ของตัวเองอยู่แล้ว
+  let held = null, swap = null, flip = null; // held = รอบก่อน, swap = { club, rng, ps } ของไม้เดิม, flip = ไม้เพิ่งเปลี่ยนแต่ยังไม่เห็นหัน รอดูอีกรอบ
+  function watchTap() {
+    const off = offOf(G), was = held, at = n => E.CLUBS.findIndex(c => c.name === n);
+    if (!G.turn || putt() || style === TRICK || was && was.dist !== G.dist) { held = swap = flip = null; return; }
+    if (at(G.club) < 0 || off === null) return;
+    const spun = !!was && Math.abs(turned(was.off, off)) > 2 * G.half + 0.001;
+    held = { club: G.club, dist: G.dist, off, ps: G.ps, spun, rng: steady ? G.rng : was && was.club === G.club ? was.rng : null }; // ชื่อไม้มาก่อนระยะไม้ จึงจำเฉพาะคู่ที่อ่านตรงกันสองรอบ
+    const tap = old => { const v = PGReader.sight(); if (!v || !v.aerial) return false; const k = swap || old; swap = k.club === G.club ? null : { club: k.club, rng: k.rng, ps: k.ps }; return true; };
+    if (was && was.club !== G.club) {
+      flip = null;
+      if (!((spun || was.spun) && tap(was))) {
+        flip = was;
+        if (swap) { const far = n => Math.abs(at(n) - at(swap.club)); if (!far(G.club) || far(G.club) >= far(was.club)) swap = null; }
+      }
+    } else if (flip) { if (spun) tap(flip); flip = null; }
+    if (!swap) return;
+    if (steady && G.rng !== null && (swap.ps !== G.ps || swap.rng === null)) { // เปิดหรือปิด Power Shot ตอนถือไม้ที่เกมเปลี่ยนให้
+      const base = club => E.rangeOf({ club, distance: G.dist, ps: G.ps || 0, pwr: man.pwr, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } });
+      swap.rng = G.rng - base(at(G.club)) + base(at(swap.club)); swap.ps = G.ps;
+    }
+    G.held = G.club; G.club = swap.club; G.rng = swap.rng;
   }
   function tick() {
     const now = performance.now();
@@ -630,7 +647,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (G.spin !== null) spinSeen = Math.max(spinSeen, Math.round(Math.abs(G.spin)));
     G.core = G.turn && G.dist !== null ? PGHole.read(G.dist) : null;
     if (G.core) G.ws = G.core.ws; else if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
-    if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(now); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
+    if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
     exactWind();
     draw();
   }
@@ -699,7 +716,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     else if (b.dataset.a === "web") webMap();
     else if (b.dataset.a === "unmap") dropMap();
     else if (b.dataset.a === "hole") { if (course) course.choose(+b.dataset.i); draw(); }
-    else if (G) { known = null; wind = G.arrow === null ? null : G.arrow - (G.aim || 0); since = 0; calmDown(performance.now()); V.ws = null; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
+    else if (G) { known = held = swap = flip = null; wind = G.arrow === null ? null : G.arrow - (G.aim || 0); since = 0; calmDown(performance.now()); V.ws = null; if (lie) Object.assign(lie, { at: performance.now(), side: [], fwd: [], votes: {}, pct: null, miss: 0, next: 0 }); own = {}; draw(); }
   });
   $("input").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) pickMap(f); });
   const onSize = () => place(cfg.x, cfg.y);
