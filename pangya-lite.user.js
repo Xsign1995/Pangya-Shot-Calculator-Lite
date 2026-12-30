@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.19.3
+// @version      2.19.4
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.19.3";
+const PGVersion = "2.19.4";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -1661,7 +1661,7 @@ const COARSE = 160, MORE = 1200;
 const RACE = [[1, 24, 0.15, 0.003, 1 / 0], [3, 12, 0.05, 0.001, 3 * Y], [4, 10, 0.022, 0.0006, Y]];
 const WARM = 15 * Y, KEEP = 60, AGAIN = 200, SPREAD = 2.5, WORK = [1500, 5000];
 const WIDEN = 2, WIDEN_N = 40, SCAN = 0.3, SCAN_STEP = 0.02, FINE = 0.005;
-const WIDTH = 0.02, HARD = 0.04;
+const LAST = 0.01, WIDTH = 0.02, HARD = 0.04;
 const FEW = 20, HOT = 600;
 const EXTRA = 2500, GAIN = 0.015;
 const CLIMB = 2;
@@ -1826,10 +1826,10 @@ out.get(k).list.push(c); out.get(k).zone.w.push(w);
 return [...out.values()];
 }
 function hunt(C, q, job, found, beat) {
-let n = 0, best = 1 / 0, thin = 0, holes = 0, seed = job.seed >>> 0 || 1;
+let n = 0, best = 1 / 0, thin = 0, holes = 0, dull = false, seed = job.seed >>> 0 || 1;
 const rnd = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const bell = sd => sd * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
-const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], held = [], tested = new Set();
+const cs = job.list, P = cs.map(c => stats(C, q, c)), low = cs[0].shot ? 0.8 : 0.12, done = [...job.seen], mine = [], held = [], slim = [], tested = new Set();
 const value = k => (k - q.cal.x0) / q.cal.px, step = p => Math.round(q.cal.x0 + q.cal.px * p), fit = v => v >= low && v <= 1;
 const snap = p => q.cal ? Math.min(1, Math.max(low, value(step(p)))) : p, powers = p => (q.cal ? [-1, 0, 1].map(d => Math.min(1, value(step(p) + d))) : [-0.002, 0, 0.002].map(d => p + d)).filter((v, i, all) => fit(v) && all.indexOf(v) === i);
 const fire = (d, p, c, quick, trace, air) => { if (++n % 256 === 0) beat(); return shot(C, P[c], -d * RAD, p, quick, trace, air); };
@@ -1881,10 +1881,10 @@ const kind = hard ? "wall" : slide >= ICE ? "ice" : steep ? "hill" : "ground", o
 const roll = [land];
 for (const p of T) { const q = roll[roll.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.5 * Y) roll.push([p[0], p[1], p[2]]); }
 e.way = { hit: first.map(v => Math.round(v * 100) / 100), air: sketch(A, 41), roll: sketch([...roll, C.cup.slice()], 80) };
-if (kind === "ground" && off < FAR) return null;
+if (kind === "ground" && off < FAR) { dull = true; return null; }
 if (c.ss) {
 const g = shot(C, { ...P[w.c], ss: false }, -w.d * RAD, w.p);
-if (g.end === "hole" && g.steps === steps) return null;
+if (g.end === "hole" && g.steps === steps) { dull = true; return null; }
 e.alt = { hole: g.end === "hole", danger: g.end === "hazard" || g.end === "none", left: g.at ? flat(g.at, C.cup) / Y : 0 };
 }
 const way = p => Math.atan2(p[0] - C.ball[0], p[2] - C.ball[2]) / RAD, side = c.curve ? turn(way(land), way(C.cup)) : Math.abs(e.deg);
@@ -1912,7 +1912,7 @@ if (tested.has(k)) return;
 tested.add(k);
 const m = widen(b), w = m.r ? gap(m) : null;
 if (!w) return;
-if (w.width < WIDTH) { thin = Math.max(thin, w.width); return; }
+if (w.width < WIDTH) { thin = Math.max(thin, w.width); if (w.width > LAST - 1e-6) slim.push(w); return; }
 if (w.width < HARD) held.push(w); else report(w);
 }
 function report(w) {
@@ -1924,7 +1924,7 @@ const e = entry(w);
 if (e) { if (near >= 0) mine[near] = e; else mine.push(e); found(e); }
 }
 if (job.again) {
-const was = job.again, ok = w => w && w.width >= WIDTH ? w : null;
+const was = job.again, ok = w => w && w.width > (was.last ? LAST : WIDTH) - 1e-6 ? w : null;
 if (was.pf && Math.abs(was.pf / P[0].pf - 1) > 1e-6) was.pct = snap(was.pct * (was.pf / P[0].pf) ** 2);
 let w = ok(gap({ d: was.deg, p: was.pct, c: 0 }));
 if (!w) {
@@ -1933,7 +1933,7 @@ for (const [m, sd, sp] of [[500, 0.8, 0.01], [20, 0.12, 0.002], [20, 0.03, 0.001
 for (const b of pool) if (!w && b.s === 0) w = ok(gap(widen(b)));
 }
 const e = w && entry(w);
-return { n, near: best, e: e ? { ...e, id: was.id, spare: false } : null };
+return { n, near: best, e: e ? { ...e, id: was.id, spare: false, last: e.width < WIDTH - 1e-6 } : null };
 }
 const Z = job.zone, into = c => { const w = Z.w[c], r = rnd() * w[w.length - 1], k = w.findIndex(v => v > r); return Z.d[k] - BEND * cs[c].curve + bell(Z.s[k]); };
 const any = c => ball(Z ? into(c) : rnd() * 360 - 180, low + rnd() * (1 - low), c, true), alive = [];
@@ -1977,7 +1977,13 @@ const hit = race(b);
 if (hit) { holes++; settle(hit); }
 }
 for (const w of held.sort((a, b) => ease(b) - ease(a))) report(w);
-return { n, near: best, thin, holes, warm: warm.map(b => [b.d, b.p, b.c, b.s]), alive };
+if (!mine.length) for (const s of slim.sort((a, b) => b.width - a.width).slice(0, 2)) {
+const w = climb(s);
+if (w.width >= WIDTH) { report(w); continue; }
+const e = entry(w);
+if (e) found({ ...e, last: true });
+}
+return { n, near: best, thin, holes, dull, warm: warm.map(b => [b.d, b.p, b.c, b.s]), alive };
 }
 let C = null, Q = null;
 function work(m, send) {
@@ -1996,8 +2002,8 @@ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(nav
 return ios || matchMedia("(pointer: coarse)").matches ? ios || n >= 8 ? 4 : 2 : k;
 }
 function runner(source, changed, size = threads()) {
-let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, age = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
-const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0, cut: false };
+let pool = [], todo = [], spare = [], slim = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, age = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
+const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, holes: 0, dull: false, wide: false, hold: 0, cut: false };
 function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; later = []; state.busy = state.check = false; }
 const cost = c => c.item ? 3 : Math.max(0, c.ps - base), rank = (a, b) => cost(a) - cost(b) || b.ease - a.ease;
 const show = e => { if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids }); };
@@ -2007,6 +2013,7 @@ function better(i, e) { const w = state.list[i], d = w ? cost(e) - cost(w) : 1; 
 const worst = () => state.list.reduce((m, e, i) => e.id !== state.hold && (m < 0 || rank(e, state.list[m]) > 0) ? i : m, -1);
 function finish() {
 for (const e of spare.sort(rank)) show(e);
+if (!state.list.length) for (const e of slim.sort((a, b) => b.width - a.width)) if (state.list.length < ENOUGH) show(e);
 close(); state.done = 1; changed();
 }
 function over() { state.cut = !cycle; finish(); }
@@ -2068,6 +2075,7 @@ if (!state.list.length && !todo.length && pool.length < 2) return fresh();
 if (state.list.length >= SHOW) return finish();
 next(); if (state.busy) changed();
 } else if (data.e) {
+if (data.e.last) { slim.push(data.e); return; }
 const e = data.e, i = state.list.findIndex(s => alike(s, e, s.deg, e.deg));
 if (i >= 0) return better(i, e);
 if (state.list.length >= SHOW) return better(worst(), e);
@@ -2076,7 +2084,7 @@ show(data.e);
 if (state.list.length >= SHOW && !state.check) polish();
 changed();
 } else if (data.done) {
-p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
+p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); state.holes += data.done.holes || 0; state.dull = state.dull || !!data.done.dull; p.job = null;
 count++;
 if (shots >= LIMIT) return over();
 state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / LIMIT, age / PATIENCE) / 2 : count / (2 * total)));
@@ -2099,7 +2107,7 @@ plan = jobs(q); aims = aimed(q, plan); base = q.I.ps; rounds = 0; later = full ?
 const paid = aims.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])), free = aims.filter(j => cost(j.list[0]) === 0);
 if (!full) { todo.unshift(...(free.length ? free : paid)); if (free.length) later.unshift(...paid); }
 if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = age = 0;
-Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0, cut: false });
+Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0, holes: 0, dull: false, cut: false }); slim = [];
 for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
 if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
 guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); if (state.busy && ++age >= PATIENCE) over(); }, 1000);
@@ -3535,11 +3543,11 @@ const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickO
 fallen = was ? { id: was.id, why: changes(trickOf, q, ps), at: 0 } : null;
 go(back); if (now) trickWas = now;
 }
-const { list, busy, check, done, why, near: miss, thin, wide, cut } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+const { list, busy, check, done, why, near: miss, thin, wide, cut, holes, dull } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
 if (fallen && !check && !fallen.at) { if (list.some(e => e.id === fallen.id)) fallen = null; else fallen.at = performance.now(); }
 const sorry = fallen && fallen.at && performance.now() - fallen.at < 15000 ? `ลายที่ดูอยู่ไม่ลงหลุมแล้ว เพราะ${fallen.why}เปลี่ยน` : "";
 if (!e && sorry && busy) return { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: sorry };
-if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่อง${cut ? " แต่หมดเวลาก่อนลองครบ" : "แล้ว"}` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
+if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : dull ? "ลงหลุมได้แต่ช็อตธรรมดา ไม่นับเป็นลายพิเศษ" : holes ? "ลงหลุมได้ แต่ขยับแรงหรือทิศนิดเดียวก็ไม่ลง" : miss < 0.16 ? "ลูกผ่านปากหลุมแต่ไม่ลง" : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่อง${cut ? " แต่หมดเวลาก่อนลองครบ" : "แล้ว"}` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
 tricks.state.hold = e.id;
 const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
 return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more, sorry } };
@@ -3557,7 +3565,7 @@ function trickLine(Z) {
 const e = Z.trick, w = e.width, at = `ที่ ${e.at.toFixed(0)}y `;
 const what = e.kind === "wall" ? `อัด${SOLID[e.hard] || "สิ่งปลูกสร้าง"}${at}แล้วเด้ง` : e.kind === "hill" ? `อัดเนิน${at}แล้วเด้ง` : e.kind === "ice" ? `ตก${at}ไหลน้ำแข็ง ${e.slide.toFixed(0)}y ` : `ตก${at}แล้วไหล`;
 const key = (e.kick ? "โดนแท่นดีด · " : "") + (e.ss ? `กด ${e.spin > 0 ? "↓" : "↑"} ${e.shot ? "ต่อจากคำสั่งท่า" : "ค้างตอนตี"} · ` : ""), alt = e.ss ? ` · ถ้าสปินไม่ออก ${e.alt.danger ? "ตกน้ำ/OB" : e.alt.hole ? "ลงหลุม" : `ห่างหลุม ${e.alt.left.toFixed(0)}y`}` : "";
-return `${key}${what}ลงหลุม · ต้องติด Pangya · เล็งคลาดได้ ±${(w / 2).toFixed(w < 0.04 ? 3 : 2)}° (${w < 0.04 ? "ยากมาก" : w < 0.1 ? "ยาก" : w < 0.2 ? "ปานกลาง" : "ง่าย"})${alt}${Z.more}`;
+return `${key}${what}ลงหลุม · ต้องติด Pangya · เล็งคลาดได้ ±${(w / 2).toFixed(w < 0.04 ? 3 : 2)}° (${e.last ? "ยากที่สุด · ไม่พบลายที่ง่ายกว่านี้" : w < 0.04 ? "ยากมาก" : w < 0.1 ? "ยาก" : w < 0.2 ? "ปานกลาง" : "ง่าย"})${alt}${Z.more}`;
 }
 const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
 const slack = Z => !Z.width ? "" : Z.width < NARROW ? ` · ช่องแคบมาก เล็งคลาดเกิน ${(Z.width / 2).toFixed(3)}° ก็ไม่ลง` : ` · เล็งคลาดได้ ±${(Z.width / 2).toFixed(2)}°`, tight = Z => Z.width > 0 && Z.width < NARROW;
