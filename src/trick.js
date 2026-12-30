@@ -21,7 +21,7 @@ const PGTrick = (() => {
   const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
   const ZONE = 14, ZONE_N = 24, ZONE_WORK = 4000, BEND = 20 / 30; // รัศมีโซน (หลา) / ลูกต่อแบบเมื่อเล็งเข้าโซน / ละเอียดได้กี่ลูกต่องานโซน (ได้ลายต่อลูกมากกว่างานปกติราว 3 เท่า) / Curve 1 หน่วยพาลูกโค้งไปราวกี่องศา ต้องเล็งเผื่อ
   const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30; // รอบถัดไป: ละเอียดต่อกี่งาน / สุ่มรอบทิศใหม่กี่งาน / ยังไม่ได้ลายเลยแต่พบช่องที่แคบเกินไป: หาต่อได้กี่เท่าของปกติ / Spin ที่ตั้งได้เมื่อใช้ Spin Mastery
-  const CYCLES = 120, LIMIT = 900000, PATIENCE = 120000, QUIET = 12; // หลุมไกลอย่าง Ice Spa 3 กับ 18: 300,000 ลูกพบลายราว 4 ใน 10 ครั้ง
+  const CYCLES = 120, LIMIT = 500000, PATIENCE = 60, QUIET = 12; // เพดานต่อการค้นหา: กี่รอบ / กี่ลูก / กี่วินาที (หยุดจริงเมื่อถึง แม้ยังไม่จบรอบ · ผู้ใช้กำหนด) / เธรดเงียบกี่วินาทีถือว่าตาย
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 
   /* ลูกหนึ่งช็อตตั้งแต่ออกจากไม้จนหยุด · C = สนาม (field) · P = ค่าของไม้ (PGEngine.stats) + ss: สปินช็อต · aim + = ซ้ายของแนวธง (เรเดียน)
@@ -380,14 +380,15 @@ const PGTrick = (() => {
   const THREADS = [[16, 8], [12, 6], [8, 4], [4, 2]];
   function threads() {
     const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
-    // จอสัมผัส: เหลือแกนไว้ให้เกม · iPhone/iPad บอกเบราว์เซอร์ว่ามีแค่ 2 แกน (ปิดไว้กันแกะรอย) ทั้งที่มี 6 ขึ้นไป จึงใช้อย่างน้อย 2
-    return matchMedia("(pointer: coarse)").matches ? n >= 8 ? 3 : 2 : k;
+    // จอสัมผัส: สูงสุด 4 · iPhone/iPad บอกเบราว์เซอร์ว่ามีแค่ 2 แกน (กันแกะรอย) ทั้งที่มี 6 ขึ้นไป จึงดูจากชื่อเครื่อง (iPad บอกว่าเป็น Mac แต่มีจอสัมผัส)
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+    return ios || matchMedia("(pointer: coarse)").matches ? ios || n >= 8 ? 4 : 2 : k;
   }
   /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q, old) เริ่มใหม่ · old = { list, full: เคยค้นหาจบแล้ว, check: ค่าเปลี่ยน ต้องตรวจลายเดิมซ้ำ } เก็บลายเดิมและลำดับเดิมไว้
      state = { list, busy, check: กำลังตรวจซ้ำ, done: 0-1, why, near, thin } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
   function runner(source, changed, size = threads()) {
-    let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
-    const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0 };
+    let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, age = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
+    const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0, cut: false };
     function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; later = []; state.busy = state.check = false; }
     // ต้องเสียอะไรเพิ่ม: 0 = ตีได้เลย, 1-2 = เปิด Power Shot เพิ่มกี่ช่อง, 3 = ใช้ไอเทม · ลายที่ไม่เสียมาก่อนเสมอ แม้ช่องแคบกว่า (ผู้ใช้ขอ)
     const cost = c => c.item ? 3 : Math.max(0, c.ps - base), rank = (a, b) => cost(a) - cost(b) || b.ease - a.ease;
@@ -403,6 +404,7 @@ const PGTrick = (() => {
       for (const e of spare.sort(rank)) show(e);
       close(); state.done = 1; changed();
     }
+    function over() { state.cut = !cycle; finish(); } // ถึงเพดานแล้ว · cut = ยังลองไม่ครบทุกแบบ
     const twin = e => state.list.some(s => alike(s, e, s.deg, e.deg));
     // รอบถัดไป: สุ่มจุดใหม่เฉพาะงานที่มีลูกเฉียดหลุม · ยังไม่ได้เลยแต่พบช่องที่แคบเกินไป = มีลุ้น หาต่อนานขึ้น
     function more() {
@@ -424,7 +426,7 @@ const PGTrick = (() => {
       spare = [];
       const k = state.thin && !state.list.length ? HOPE : 1;
       if (state.list.length >= ENOUGH) polish();
-      if (++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
+      if (++cycle >= CYCLES * k) return false;
       const rate = j => (j.holes + 0.3) / (j.n + 3000); // ท่าที่ลูกลงหลุมบ่อยต่อจำนวนลูกที่ยิงได้ทำก่อน
       const live = [...aims, ...plan].filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
       todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
@@ -474,8 +476,9 @@ const PGTrick = (() => {
           } else if (data.done) {
             p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
             count++;
+            if (shots >= LIMIT) return over();
             // รอบแรก = ครึ่งแรก · ครึ่งหลัง = ใช้ลูกหรือเวลาไปแล้วเท่าไรของโควตา
-            state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / (LIMIT * (state.thin && !state.list.length ? HOPE : 1)), (performance.now() - t0) / PATIENCE) / 2 : count / (2 * total)));
+            state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / LIMIT, age / PATIENCE) / 2 : count / (2 * total)));
             next(); if (state.busy) changed();
           }
         };
@@ -496,12 +499,12 @@ const PGTrick = (() => {
         // โซนมาก่อนงานปกติ · หลุมที่โซนไม่มีลายแบบตีได้เลย: ลองโซนที่ต้องเปิด Power Shot ตั้งแต่ต้น ไม่ต้องรอ
         const paid = aims.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])), free = aims.filter(j => cost(j.list[0]) === 0);
         if (!full) { todo.unshift(...(free.length ? free : paid)); if (free.length) later.unshift(...paid); }
-        if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
-        Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0 });
+        if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = age = 0;
+        Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0, cut: false });
         for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
         if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
         // นับรอบของตัวจับเวลา ไม่ใช่เวลาจริง: พับจอแล้วกลับมาไม่นับว่าเงียบ
-        guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); }, 1000);
+        guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); if (state.busy && ++age >= PATIENCE) over(); }, 1000);
       },
       stop: close
     };

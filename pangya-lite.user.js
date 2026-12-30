@@ -1670,7 +1670,7 @@ const WIDE = 0.08;
 const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
 const ZONE = 14, ZONE_N = 24, ZONE_WORK = 4000, BEND = 20 / 30;
 const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30;
-const CYCLES = 120, LIMIT = 900000, PATIENCE = 120000, QUIET = 12;
+const CYCLES = 120, LIMIT = 500000, PATIENCE = 60, QUIET = 12;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
 const pa = [0, 0, 0], pb = [0, 0, 0];
@@ -1992,11 +1992,12 @@ send({ done: hunt(C, Q, m.job, e => send({ e }), () => { if (performance.now() -
 const THREADS = [[16, 8], [12, 6], [8, 4], [4, 2]];
 function threads() {
 const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
-return matchMedia("(pointer: coarse)").matches ? n >= 8 ? 3 : 2 : k;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+return ios || matchMedia("(pointer: coarse)").matches ? ios || n >= 8 ? 4 : 2 : k;
 }
 function runner(source, changed, size = threads()) {
-let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
-const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0 };
+let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, age = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
+const state = { list: [], busy: false, check: false, done: 0, why: "", near: 1 / 0, thin: 0, wide: false, hold: 0, cut: false };
 function close() { clearInterval(guard); clearTimeout(timer); enough = 0; state.wide = false; for (const p of pool) p.w.terminate(); pool = []; todo = []; later = []; state.busy = state.check = false; }
 const cost = c => c.item ? 3 : Math.max(0, c.ps - base), rank = (a, b) => cost(a) - cost(b) || b.ease - a.ease;
 const show = e => { if (state.list.length < SHOW && !twin(e)) state.list.push({ ...e, id: ++ids }); };
@@ -2008,6 +2009,7 @@ function finish() {
 for (const e of spare.sort(rank)) show(e);
 close(); state.done = 1; changed();
 }
+function over() { state.cut = !cycle; finish(); }
 const twin = e => state.list.some(s => alike(s, e, s.deg, e.deg));
 function more() {
 if (later.length) {
@@ -2027,7 +2029,7 @@ for (const e of spare.sort(rank)) show(e);
 spare = [];
 const k = state.thin && !state.list.length ? HOPE : 1;
 if (state.list.length >= ENOUGH) polish();
-if (++cycle >= CYCLES * k || shots > LIMIT * k || performance.now() - t0 > PATIENCE) return false;
+if (++cycle >= CYCLES * k) return false;
 const rate = j => (j.holes + 0.3) / (j.n + 3000);
 const live = [...aims, ...plan].filter(j => j.alive && j.alive.length), few = state.list.length ? COLD : 2 * COLD;
 todo = live.filter(j => j.warm.length).sort((a, b) => rate(b) - rate(a)).slice(0, BATCH);
@@ -2076,7 +2078,8 @@ changed();
 } else if (data.done) {
 p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
 count++;
-state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / (LIMIT * (state.thin && !state.list.length ? HOPE : 1)), (performance.now() - t0) / PATIENCE) / 2 : count / (2 * total)));
+if (shots >= LIMIT) return over();
+state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / LIMIT, age / PATIENCE) / 2 : count / (2 * total)));
 next(); if (state.busy) changed();
 }
 };
@@ -2095,11 +2098,11 @@ if (full && !old.check) { Object.assign(state, { list: kept, busy: false, done: 
 plan = jobs(q); aims = aimed(q, plan); base = q.I.ps; rounds = 0; later = full ? [] : plan.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])); todo = full ? [] : plan.filter(j => cost(j.list[0]) === 0);
 const paid = aims.filter(j => cost(j.list[0]) > 0).sort((a, b) => cost(a.list[0]) - cost(b.list[0])), free = aims.filter(j => cost(j.list[0]) === 0);
 if (!full) { todo.unshift(...(free.length ? free : paid)); if (free.length) later.unshift(...paid); }
-if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = 0; t0 = performance.now();
-Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0 });
+if (kept.length && old.check) todo.unshift({ old: kept }); total = plan.length + aims.length; spare = []; hot = []; count = shots = cycle = age = 0;
+Object.assign(state, { list: kept, busy: true, check: kept.length > 0 && !!old.check, done: 0, why: "", near: 1 / 0, thin: 0, cut: false });
 for (let i = 0; i < (full ? 1 : size); i++) open({ trick: 1, buf, obj, q });
 if (!pool.length) { state.busy = false; state.why = "เบราว์เซอร์นี้เปิดเธรดคำนวณไม่ได้"; return; }
-guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); }, 1000);
+guard = setInterval(() => { for (const p of [...pool]) if ((p.job || !p.ready) && ++p.quiet >= QUIET) lose(p); if (state.busy && ++age >= PATIENCE) over(); }, 1000);
 },
 stop: close
 };
@@ -3483,11 +3486,11 @@ const now = tricks.state.check || !tricks.state.list.length ? null : { q: trickO
 fallen = was ? { id: was.id, why: changes(trickOf, q, ps), at: 0 } : null;
 go(back); if (now) trickWas = now;
 }
-const { list, busy, check, done, why, near: miss, thin, wide } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+const { list, busy, check, done, why, near: miss, thin, wide, cut } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
 if (fallen && !check && !fallen.at) { if (list.some(e => e.id === fallen.id)) fallen = null; else fallen.at = performance.now(); }
 const sorry = fallen && fallen.at && performance.now() - fallen.at < 15000 ? `ลายที่ดูอยู่ไม่ลงหลุมแล้ว เพราะ${fallen.why}เปลี่ยน` : "";
 if (!e && sorry && busy) return { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: sorry };
-if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่องแล้ว` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
+if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่อง${cut ? " แต่หมดเวลาก่อนลองครบ" : "แล้ว"}` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
 tricks.state.hold = e.id;
 const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
 return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more, sorry } };

@@ -338,11 +338,11 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       fallen = was ? { id: was.id, why: changes(trickOf, q, ps), at: 0 } : null;
       go(back); if (now) trickWas = now;
     }
-    const { list, busy, check, done, why, near: miss, thin, wide } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
+    const { list, busy, check, done, why, near: miss, thin, wide, cut } = tricks.state, at0 = list.findIndex(e => e.id === pick), e = list[Math.max(0, at0)], more = check ? " · กำลังตรวจซ้ำ" : wide ? " · กำลังหาช่องที่กว้างกว่า" : busy ? ` · หาต่อ ${Math.round(done * 100)}%` : "";
     if (fallen && !check && !fallen.at) { if (list.some(e => e.id === fallen.id)) fallen = null; else fallen.at = performance.now(); }
     const sorry = fallen && fallen.at && performance.now() - fallen.at < 15000 ? `ลายที่ดูอยู่ไม่ลงหลุมแล้ว เพราะ${fallen.why}เปลี่ยน` : "";
     if (!e && sorry && busy) return { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: sorry };
-    if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่องแล้ว` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
+    if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่อง${cut ? " แต่หมดเวลาก่อนลองครบ" : "แล้ว"}` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
     tricks.state.hold = e.id; // ลายที่ดูอยู่ ห้ามแทนด้วยลายที่ช่องกว้างกว่า
     const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
     return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more, sorry } };
