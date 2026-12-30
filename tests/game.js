@@ -190,6 +190,7 @@ window.runTests = async () => {
   const barBtn = () => q("#pangya-lite").shadowRoot.querySelector('[data-a="bar"]'); barBtn().click(); await wait(300); is("ขีดบอกแรง: ซ่อนได้ เป้าเล็งยังอยู่", [stroke().on, barBtn().textContent, JSON.parse(localStorage.getItem("pangya-lite")).noBar].join(), "false,แสดงขีดบอกแรง,true"); barBtn().click(); await wait(300); is("ขีดบอกแรง: แสดงใหม่", stroke().on, true);
   { const far = q(".pin-distance").textContent; q(".pin-distance").textContent = "900.00y"; await wait(1200); is("ขีดบอกแรง: ตีไม่ถึงไม่แสดง", stroke().on, false); q(".pin-distance").textContent = far; for (let i = 0; i < 100 && !stroke().on; i++) await wait(100); is("ขีดบอกแรง: กลับมาถึงแสดงใหม่", stroke().on, true); }
   look(); await turn(10, "10.00° ◀ ซ้าย");
+  await until(() => t(".l") === "95%"); // ช็อตใหม่เพิ่งเริ่มอ่านพื้น ใช้เวลาได้หลายวินาที ต้องอ่านเสร็จก่อนจึงกดปรับ
   press("ground", -1); await wait(50); is("ปรับพื้นทับได้", ui(), /\|94%\|/);
   { const was = ui(); await set(() => { q(".pin-mark").style.display = "none"; }, 2600); is("ธงพ้นกล้อง ยังเป็นตาเรา ตัวเลขไม่หาย", ui(), was); is("ธงพ้นกล้อง ยังมีเป้า", aimed().on, true); }
   await set(() => { q(".shot-hud").classList.add("waiting"); }); is("หมดตา = ไม่มีตัวเลข", ui(), "รอตาของคุณ"); is("หมดตา = ไม่มีเป้า", aimed().on, false); await set(() => { q(".shot-hud").classList.remove("waiting"); }); is("ยังไม่เห็นธงของตาใหม่ = รอ", ui(), "รอตาของคุณ");
