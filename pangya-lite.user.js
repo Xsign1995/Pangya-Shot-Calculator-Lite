@@ -3496,8 +3496,8 @@ return cobraR;
 let spinSeen = 0;
 const spinRoom = curve => { const S = cfg.smax ?? spinSeen, c = Math.abs(curve); return !c ? S : !cfg.cmax ? null : Math.floor(Math.sqrt(Math.max(0, 1 - (c / cfg.cmax) ** 2)) * S + 1e-9); };
 const finder = PGStyle.runner(PGSource, () => draw()), spinText = v => v ? (v > 0 ? "Backspin " : "Topspin ") + Math.abs(v) : "0";
-function styled(I) {
-const ss = style === 2, name = STYLE[style], C = course && course.state;
+function styled(I, kind = style) {
+const ss = kind === 2, name = STYLE[kind], C = course && course.state;
 if (!course) return { note: `${name}ต้องมีแผนที่ ตัวเลขนี้เป็นแบบ Dunk` };
 if (C && C.loading) return { wait: "กำลังโหลดแผนที่" };
 if (!under()) return { note: `${name}ต้องรู้ตำแหน่งลูก ตัวเลขนี้เป็นแบบ Dunk` };
@@ -3506,10 +3506,10 @@ const { zone, at, spin, ...J } = I, s = Math.round(spin) || 0, A = finder.ask(C.
 if (!Z) return { wait: A.busy ? "กำลังคำนวณ" + name : "ตั้ง Spin ในเกมก่อน" };
 if (Z.why) return { wait: name + "ไม่ได้: " + Z.why };
 if (Z.full) return { over: true };
-return { R: Z.R, Z: { ...Z, style, set: ss && !s, tip: A.best } };
+return { R: Z.R, Z: { ...Z, style: kind, set: ss && !s, tip: A.best } };
 }
 const tricks = PGTrick.runner(PGSource, () => draw());
-let trickOf = null, trickAt = 0, away = 0, pick = 0, solid = null;
+let trickOf = null, trickAt = 0, away = 0, pick = 0, other = 0, instead = false, solid = null;
 let plainEx = null;
 function bonus(I) {
 const now = I.ex.ring, levels = (base, up) => [0, 1, 2, 3].map(k => k === I.ps ? now : k ? base + up : base);
@@ -3557,7 +3557,7 @@ const { list, busy, check, done, why, near: miss, thin, wide, cut, holes } = tri
 if (fallen && !check && !fallen.at) { if (list.some(e => e.id === fallen.id)) fallen = null; else fallen.at = performance.now(); }
 const sorry = fallen && fallen.at && performance.now() - fallen.at < 15000 ? `ลายที่ดูอยู่ไม่ลงหลุมแล้ว เพราะ${fallen.why}เปลี่ยน` : "";
 if (!e && sorry && busy) return { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: sorry };
-if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : holes ? "ลงหลุมได้ แต่ขยับแรงหรือทิศนิดเดียวก็ไม่ลง" : miss < 0.16 ? "ลูกผ่านปากหลุมแต่ไม่ลง" : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่อง${cut ? " แต่หมดเวลาก่อนลองครบ" : "แล้ว"}` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
+if (!e) return busy ? { wait: `กำลังหาลายพิเศษ ${Math.round(done * 100)}%`, note: thin ? "พบทางลงหลุมแล้ว แต่ช่องแคบเกินไป กำลังหาช่องที่กว้างกว่า" : "" } : { none: true, wait: why || "ไม่พบลายพิเศษจากจุดนี้", note: why ? "" : (thin ? `พบทางลงหลุม แต่ช่องแคบเกินไป (${thin.toFixed(3)}°)` : holes ? "ลงหลุมได้ แต่ขยับแรงหรือทิศนิดเดียวก็ไม่ลง" : miss < 0.16 ? "ลูกผ่านปากหลุมแต่ไม่ลง" : miss < 16 ? `ลูกที่ใกล้สุดผ่านห่างหลุม ${(miss / 3.2).toFixed(1)}y` : "ไม่มีลูกเข้าใกล้หลุม") + ` · ลองทุกไม้ ทุกสกิล สปินช็อต${cfg.cmax ? " Curve" : ""}${cfg.mast ? " Spin Mastery" : ""} และ Power Shot 1-2 ช่อง${cut ? " แต่หมดเวลาก่อนลองครบ" : "แล้ว"}` + (cfg.cmax === undefined ? " · ใส่ Curve สูงสุดของตัวละครในแผง เพื่อลอง Curve ด้วย" : "") };
 tricks.state.hold = e.id;
 const side = Math.sin(e.deg * Math.PI / 180) * I.distance;
 return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more, sorry } };
@@ -3582,6 +3582,7 @@ const slack = Z => !Z.width ? "" : Z.width < NARROW ? ` · ช่องแคบ
 const cobraGap = (R, shot) => shot !== 3 || R.into !== false ? "" : `ระยะนี้ไม่มีแรงที่ Cobra ตกตรงธง ใกล้สุดตก${R.miss > 0 ? "เลย" : "ก่อน"}ธง ${Math.abs(R.miss).toFixed(1)}y`;
 const lost = k => k === "water" ? "ตกน้ำ" : "ออก OB", gap = Z => Z.danger ? lost(Z.kind) : Z.hole ? "ลงหลุม" : "หยุดห่างหลุม " + Z.left.toFixed(1) + "y";
 function rollLine(S) {
+if (S.lead) { const [t, bad] = rollLine({ ...S, lead: "" }); return [S.lead + (t && " · " + t), bad]; }
 if (G.turn && !putt() && !S.R && S.note) return [S.note, false];
 if (!G.turn || putt() || !S.R) return ["", false];
 const Z = S.Z;
@@ -3606,6 +3607,14 @@ nearR = a ? { ...a, unsure: A.some(b => b.miss < a.miss + 1 && (Math.abs(b.side 
 }
 return nearR;
 }
+function ordinary(I, A, check) {
+const list = [], D = I.shot === 3 ? cobra(I) : calc("dunk", I, null), B = styled(I, 1);
+if (D.ok && D.pct <= 1) list.push({ R: D, Z: rolling(I, D), name: STYLE[0] });
+if (B.R && B.R.pct <= 1 && B.Z.hole) list.push({ ...B, name: STYLE[1] });
+if (!list.length) return { ...A, warn: pwrWarn(I) || (D.ok ? D.pct > 1 : D.overMax) && reach(I) || "" };
+const i = other % list.length, S = list[i];
+return { ...S, i, n: list.length, lead: `ไม่พบลายพิเศษ ใช้ช็อตธรรมดาแทน (${S.name})`, warn: I.shot > 1 && E.CLUBS[I.club].type ? SHOT[I.shot] + " ใช้กับไม้ wood เท่านั้น" : I.shot && !I.ps ? SHOT[I.shot] + " ต้องใช้ Power Shot" : pwrWarn(I) || S.name === STYLE[0] && cobraGap(S.R, I.shot) || check };
+}
 function result() {
 if (!G.game) return { wait: "รอเข้าหลุม" };
 if (!G.turn) return { wait: "รอตาของคุณ" };
@@ -3629,9 +3638,12 @@ const I = inputs();
 if (I.club < 0) return { wait: "อ่านไม้จากเกมไม่ได้" };
 if (G.ws > 0 && wind === null) return { wait: G.arrow === null ? V && performance.now() - V.at < 9000 ? "กำลังอ่านลม" : aimed(performance.now()) === null ? "เล็งตรงธงสักครู่ เพื่ออ่านลม" : "อ่านทิศลมจากเกมไม่ได้" : since ? "กำลังอ่านลม" : "เล็งตรงธง แล้วกดอ่านค่าใหม่" };
 let R, Z, note = "", over = false;
+instead = false;
 if (style === TRICK) {
 const A = tricky(I);
-finder.stop();
+instead = !!A.none;
+if (instead) return ordinary(I, A, check);
+other = 0; finder.stop();
 if (!A.R) return A;
 const need = trickNeeds(A.Z.trick, I);
 return { ...A, warn: (A.Z.sorry ? A.Z.sorry + " · " : "") + (need.length ? "ก่อนตี: " + need.join(" · ") : pwrWarn(I) || check) };
@@ -3774,7 +3786,7 @@ const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
 for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && !BODY.includes(k) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "mast" ? cfg.mast ? "พก" : "ไม่พก" : BODY.includes(k) ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
 const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
 view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
-[view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
+[view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : S.n > 1 ? `${S.i + 1}/${S.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
 [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.web = canLoad && !(course && course.full); view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.way = style === TRICK ? cfg.noWay ? "แสดงเส้นวิถีลูก" : "ซ่อนเส้นวิถีลูก" : ""; view.wet = wet;
 const s = JSON.stringify(view);
 if (s === drawn) return;
@@ -3803,7 +3815,7 @@ const tapZone = name => { const i = STOCK.findIndex(c => c.name === name); retur
 let held = null, swap = null, flip = null;
 function watchTap() {
 const off = offOf(G), was = held, at = n => E.CLUBS.findIndex(c => c.name === n);
-if (!G.turn || putt() || style === TRICK || was && was.dist !== G.dist) { held = swap = flip = null; return; }
+if (!G.turn || putt() || style === TRICK && !instead || was && was.dist !== G.dist) { held = swap = flip = null; return; }
 if (at(G.club) < 0 || off === null) return;
 const spun = !!was && Math.abs(turned(was.off, off)) > 2 * G.half + 0.001;
 held = { club: G.club, dist: G.dist, off, ps: G.ps, spun, rng: steady ? G.rng : was && was.club === G.club ? was.rng : null };
@@ -3895,7 +3907,7 @@ const b = e.target.closest("[data-a]");
 if (!b) return;
 if (b.dataset.a === "close") host.remove();
 else if (b.dataset.a === "style") { if (style === TRICK) { leaveTrick(); style = 0; } else if (++style === TRICK) { trickAt = performance.now(); if (cfg.smax === undefined) open(true); } save(); draw(); }
-else if (b.dataset.a === "next") { const l = tricks.state.list, i = Math.max(0, l.findIndex(e => e.id === pick)); if (l.length) pick = l[(i + 1) % l.length].id; draw(); }
+else if (b.dataset.a === "next") { const l = tricks.state.list, i = Math.max(0, l.findIndex(e => e.id === pick)); if (l.length) pick = l[(i + 1) % l.length].id; else other++; draw(); }
 else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); }
 else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
 else if (b.dataset.a === "mast") { cfg.mast = cfg.mast ? 0 : 1; trickAt = performance.now(); save(); draw(); }
