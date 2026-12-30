@@ -60,6 +60,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const C = course && course.state;
     if (!C || !C.ball) return null;
     if (C !== lieOf) { lieOf = C; lieMap = PGCourse.lie(C); }
+    if (lie && lie.core) return lie.core.safe && !putt() ? FLAT : lieMap;
     const d = lieMap && lieMap.side !== null && lie && lie.side.length > 4 ? dial() : null;
     // ไอเทม Safety: เกมถือว่าพื้นราบและแรง 100%
     if (d && lie.pct === 100 && !putt() && Math.hypot(d.side, d.fwd) < 0.5 * BRK && (lieMap.pct < 97 || lie.side.length > 8 && Math.hypot(lieMap.side, lieMap.fwd) > 1.2 * BRK)) return FLAT;
@@ -81,7 +82,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     wet = v; lieOf = greenOf = null; rollKey = landKey = nearKey = calcKey = "";
     if (course) course.rain(v);
   }
-  const slope = () => { const m = under(), d = dial(); return m && m.side !== null ? { ...m, map: true } : d; };
+  const slope = () => { if (lie && lie.core) return { side: lie.core.side, fwd: lie.core.fwd, map: true }; const m = under(), d = dial(); return m && m.side !== null ? { ...m, map: true } : d; };
   const pct = () => { const m = under(); return lie && lie.pct !== null ? { v: lie.pct } : m && !m.sink ? { v: m.pct, map: true } : null; }; // บังเกอร์ต้องอ่านจากหน้าปัด: แผนที่ไม่รู้ว่าลูกจมหรือไม่
   // ยังอ่านไม่ครบ 3 ครั้ง: ใช้เลขที่เคยเห็นไปก่อน ถ้าเห็นเลขเดียว
   const hint = () => { const v = lie && !own.ground && !pct() ? Object.keys(lie.votes) : []; return v.length === 1 ? +v[0] : null; };
@@ -92,6 +93,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // อ่านในเธรดแยก เกมจึงไม่สะดุด · เปิดเธรดไม่ได้ (scan.slow) = อ่านในหน้าเกม ต้องอ่านห่าง ๆ และเลิกเร็ว
   const scan = PGLie.scanner(PGSource), LIE_SLOW = 14000, lieStop = () => scan.slow() ? LIE_SLOW : LIE_STOP;
   function watchLie(now) {
+    if (lie) lie.core = G.core && G.core.lie || null;
+    if (G.core && typeof G.core.rain === "boolean" && (G.core.rain !== wet || wetAt !== holeName())) setWet(G.core.rain, true);
+    if (lie && lie.core) { lie.side = Array(9).fill(lie.core.side); lie.fwd = Array(9).fill(lie.core.fwd); lie.pct = lie.core.pct; return; } // รู้จากเกมแล้ว ไม่ต้องอ่านภาพ
     // หยุดทันทีที่ได้ค่าครบ มีเพดานเวลา และเว้นช่วงตามเวลาที่เครื่องนี้ใช้
     if (!lie || scan.busy() || lie.side.length > 8 && (lie.pct !== null || putt() || under() && !lieMap.sink && !course.state.tee && wetAt === holeName() && !level()) || now - lie.at < 400 || now - lie.at > lieStop() || lie.miss > 40 || now < lie.next) return;
     const off = aimOff(), still = off === lie.off, L = lie;
@@ -136,10 +140,19 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   }
   // Power รวมไม่มีบนหน้าเกม: ระยะไม้ wood มี Power กับโบนัส ส่วนเหล็กมีแต่โบนัส ผลต่างจึงบอก Power (มีผลกับแรงยกของเหล็กและ wedge)
   let pwrKey = "";
-  const knowPwr = () => cfg.wood !== undefined || !!cfg.mine;
+  const knowPwr = () => cfg.wood !== undefined || !!cfg.mine || !!body;
+  // Power, Spin, Curve สูงสุด และ Spin Mastery ที่เกมใช้อยู่ · ตั้งให้เมื่อค่าของเกมเปลี่ยน ผู้เล่นปรับทับได้
+  let body = null, bodyKey = "";
+  function learnBody() {
+    const B = G.core && G.core.body, k = B ? [B.pwr, B.spin, B.curve, B.mast].join() : "";
+    if (!B || k === bodyKey) return;
+    body = B; bodyKey = k; pwrKey = "";
+    man.pwr = B.pwr; cfg.smax = B.spin; cfg.cmax = B.curve; if (B.mast !== null) cfg.mast = B.mast ? 1 : 0;
+    trickAt = performance.now(); save();
+  }
   function learnPwr() {
     const club = E.CLUBS.findIndex(c => c.name === G.club), k = [club, G.rng, G.dist].join();
-    if (!G.turn || club < 0 || G.rng === null || G.ps !== 0 || G.dist === null) return;
+    if (G.core && G.core.body || !G.turn || club < 0 || G.rng === null || G.ps !== 0 || G.dist === null) return;
     if (k !== pwrKey) { pwrKey = k; return; } // ต้องเห็นค่าเดิมสองรอบ: ตอนเปลี่ยนไม้ ชื่อกับระยะอาจเปลี่ยนไม่พร้อมกัน
     const up = G.rng - E.rangeOf({ club, distance: G.dist, ps: 0, pwr: 15, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } });
     if (!E.CLUBS[club].type) { if (cfg.wood !== up) { cfg.wood = up; save(); } return; }
@@ -647,7 +660,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (G.spin !== null) spinSeen = Math.max(spinSeen, Math.round(Math.abs(G.spin)));
     G.core = G.turn && G.dist !== null ? PGHole.read(G.dist) : null;
     if (G.core) G.ws = G.core.ws; else if (G.calm) G.ws = 1; else if (G.ws === null && V && V.dist === G.dist) G.ws = V.ws;
-    if (G.turn) { learnPwr(); windNow(now); watchLie(now); watchTap(); if (course && G.dist !== null && G.hgt !== null) course.update({ dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
+    if (G.core && G.aim === null && Number.isFinite(G.core.aim)) G.aim = G.core.aim;
+    if (G.turn) { learnBody(); learnPwr(); windNow(now); watchLie(now); watchTap(); if (course && G.dist !== null && G.hgt !== null) course.update({ at: G.core && G.core.at || null, dist: G.dist, hgt: G.hgt, wind, tol, ws: G.ws || 0, putt: putt(), course: G.course, no: G.hole, lie: lie && lie.side.length > 4 && (putt() || lie.pct !== null) ? { ...dial(), pct: putt() ? null : lie.pct } : null, tilt: lie && lie.side.length > 4 ? dial() : null, trips: trips.filter(t => Math.abs(t[1] - G.dist) < 0.011).map(t => t[0]) }); }
     exactWind();
     draw();
   }
@@ -732,7 +746,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   let seen = 0, beat = 17, frameAt = 0;
   const point = () => {
     const line = document.timeline && document.timeline.currentTime, now = typeof line === "number" ? line : performance.now(), dt = Math.max(0, now - frameAt) / 1000; frameAt = now; seen = performance.now();
-    const v = aimAt === null || cfg.noAim && !wayAt || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
+    const v = aimAt === null || cfg.noAim && !wayAt || !G.turn ? null : PGReader.sight(); if (v && v.aim === null && G.core && Number.isFinite(G.core.aim)) { const c = PGHole.read(v.dist); if (c && Number.isFinite(c.aim)) v.aim = c.aim; } let off = v && offOf(v);
     if (v) { v.fine = false; v.trick = trickOn; v.tap = v.putt ? null : tapZone(G.club); v.dt = Math.min(dt, 0.1); v.beat = Math.max(34, 2 * beat) / 1000; }
     if (off !== null && v.arrow !== null && known) { // มุมที่เกมเขียนปัดเศษไว้ ตอนซูมใกล้ 0.01 องศากว้างเป็นสิบพิกเซล จึงใช้ลูกศรลมที่ละเอียดกว่า
       const fine = turned(v.arrow, known.at); if (Math.abs(fine - off) <= v.half + 0.003) { off = fine; v.fine = known.zero !== null || known.hi - known.lo < 0.004; }

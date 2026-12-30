@@ -6,7 +6,7 @@
     window.__pgLiteLink = true;
     document.addEventListener("pglite-ask", () => {
       const h = document.getElementById("pangya-lite"), r = h && PGHole.near(+h.getAttribute("data-ask"));
-      if (r) h.setAttribute("data-air", r.ws + "," + r.deg);
+      if (r) h.setAttribute("data-air", r.ws + "," + r.deg + "," + JSON.stringify(r));
     });
   }
   say(document.getElementById("pangya-lite") ? "Lite: ต่อกับเกมแล้ว ถึงตาเราแผงจะขึ้นว่า จากเกม" : "Lite: ต่อกับเกมแล้ว แต่ยังไม่เห็นแผง ตรวจว่าเปิดสคริปต์ไว้");

@@ -23,6 +23,7 @@ const PGCourse = (() => {
     }
     return [...by].map(([k, n]) => k + " " + n.sort((a, b) => a - b).join("/")).join(", ");
   }
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
   const turned = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
   const bearing = (a, b) => Math.atan2(a[2] - b[2], b[0] - a[0]) / RAD;
   // ลมที่ชี้ธงพอดีมาจากไอเทมหันลม ใช้เป็นเข็มทิศไม่ได้
@@ -71,7 +72,7 @@ const PGCourse = (() => {
     const me = { state: null, update, choose, rain: v => { wet = v; if (cur && cur.hole) cur.hole.rain(v); } };
     let key = "", cur = null, seq = 0, wet = false;
     function update(q) { // { dist, hgt, wind, ws, course, no, lie: ที่หน้าปัดอ่านได้ หรือ null, tilt: เอียงจากหน้าปัด หรือ null, trips: ระยะที่ลูกเดินทางของช็อตที่หยุดห่างธงเท่านี้ }
-      const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.tol, q.ws, page, !!q.lie, !!q.putt, !!q.tilt, (q.trips || []).join("/")].join();
+      const page = q.course && q.no ? plain(q.course) + " " + q.no : "", k = [q.dist, q.hgt, q.wind, q.tol, q.ws, page, q.at && [...q.at.p, ...q.at.cup].map(v => v.toFixed(2)), !!q.lie, !!q.putt, !!q.tilt, (q.trips || []).join("/")].join();
       if (k === key) return;
       key = k;
       const turn = q.dist + "," + q.hgt;
@@ -79,6 +80,10 @@ const PGCourse = (() => {
       if (cur && page && cur.page && page !== cur.page) { cur = null; seq++; } // เกมขึ้นหลุมใหม่แล้ว
       const here = i => page && map.holes[i].courses.some(c => plain(c) + " " + map.holes[i].hole === page);
       let hit = idx.filter(m => Math.abs(m[1] - q.dist) <= SHOWN && Math.abs(m[2] - q.hgt) <= SHOWN);
+      if (q.at && hit.length) { // ระยะบังเอิญเท่าแท่นทีของหลุมอื่น · พิกัดธงไม่ตรงแผนที่เลย = ไม่ใช้พิกัด
+        const on = hit.filter(m => gap(m[3], q.at.p) < 1 && gap(m[4], q.at.cup) < 1);
+        if (on.length || idx.some(m => (here(m[0]) || cur && cur.ids.includes(m[0])) && gap(m[4], q.at.cup) < 1)) hit = on;
+      }
       if (hit.length) {
         const named = hit.filter(m => here(m[0]));
         if (named.length) hit = named;
@@ -95,8 +100,20 @@ const PGCourse = (() => {
         if (i < 0) { seq++; me.state = null; return; }
         return open(i, page);
       }
+      if (exactly(q)) return;
       if (cur.find) search(q); else place(q);
       if (q.putt && q.lie && cur.hole && !me.state.ball) me.state.spots = guess(q);
+    }
+    // รู้พิกัดลูกกับธงจากเกม: ไม่ต้องค้นหาตำแหน่ง · ธงกับพื้นต้องตรงกับไฟล์แผนที่ ไม่งั้นใช้วิธีเดิม
+    function exactly(q) {
+      if (!q.at || !cur.hole) return false;
+      const pin = (cur.pin ? [cur.pin] : cur.pins).find(p => gap(p, q.at.cup) < 1), [x, y, z] = q.at.p, g = pin && floor(cur.hole, x, y, z, 1);
+      if (!g) return false;
+      const ball = [x, g.y, z], phi = bearing(ball, pin);
+      seq++; cur.pin = pin; cur.find = false; cur.at = ball;
+      if (usable(q) && !q.tol && Math.abs(phi + q.wind - Math.round(phi + q.wind)) < WHOLE) cur.north = Math.round(phi + q.wind);
+      me.state = { name: cur.name, hole: cur.hole, ball, pin, phi, wind: null };
+      return true;
     }
     const gusty = () => !!cur.hole && !!cur.hole.zones; // หลุมมีโซนลม แต่ไม่รู้ตำแหน่งลูก = แผงต้องเตือน
     function choose(i) { const s = me.state; if (s && s.error) { key = ""; me.state = null; } else if (s && s.options) start(s.options[i].g, s.q, s.page); }

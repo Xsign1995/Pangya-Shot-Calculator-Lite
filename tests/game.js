@@ -212,7 +212,7 @@ window.runTests = async () => {
   await ready(); is("พัตต์ไกลไม่มีแผนที่ ต้องเตือน", ui(), /^PT\|[\d.]+y\|ซ้าย \d\.\d\d°\|กรีน\|ไม่รู้ความลาดตลอดทาง/); is("พัตต์ซ่อนพื้น", row("ground").style.display, "none"); is("Break พัตต์", num("brk"), near(3.4, 0.3));
   await set(() => { game.show = false; q("#club").setAttribute("label", "2I"); q("#bar").removeAttribute("max"); q("[data-special=spike]").classList.remove("chosen"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   const blind = ui(); await set(() => { game.show = true; game.pct = ""; q("#club").setAttribute("label", "2I"); q("#bar").setAttribute("max", "205"); q(".pin-distance").textContent = "131.00y"; }, 8500);
-  is("อ่าน % ยังไม่ได้ ตอบไปก่อนและบอกว่ายังอ่านอยู่", ui(), /^2I\|.*\|100%\|กำลังอ่านพื้น \(%\) ใช้ 100% ไปก่อน$/); game.pct = 85; game.speed = 1; await until(() => /85%\|$/.test(ui())); game.speed = 3; is("อ่านได้ทีหลัง แก้ตัวเลขให้เอง", ui(), /\|85%\|$/);
+  is("อ่าน % ยังไม่ได้ ตอบไปก่อนและบอกว่ายังอ่านอยู่", ui(), /^2I\|.*\|100%\|กำลังอ่านพื้น \(%\) ใช้ 100% ไปก่อน$/); game.pct = 85; game.speed = 1; for (let i = 0; i < 2; i++) await until(() => /85%\|$/.test(ui())); /* เลขหมุนรอบละ 10 วินาที แผงอ่านต่อถึง 45 วินาที */ game.speed = 3; is("อ่านได้ทีหลัง แก้ตัวเลขให้เอง", ui(), /\|85%\|$/);
   await set(() => { game.show = false; q("#bar").removeAttribute("max"); q(".pin-distance").textContent = "130.00y"; }, 8500);
   is("ไม่มีหน้าปัด ใช้ค่าตั้งต้นพร้อมเตือน", ui(), /\|100%\|อ่านพื้นกับ Break ไม่ได้ ตรวจก่อนตี$/); is("ไม่มีหน้าปัด: ผลเดิม", ui() === blind ? "เท่าเดิม" : blind + " ≠ " + ui(), "เท่าเดิม"); is("ไม่มีระยะไม้ ให้กรอกเอง", row("rng").style.display, "");
   // แผนที่: ลมในโลก = 90 (ทิศไปธง) + 60 = 150 องศา
@@ -409,6 +409,18 @@ window.runTests = async () => {
   await shot(left, up, 60, "9I", 125, 0, tip); w = await open("c"); is("เปิดกลางหลุม รู้ชื่อหลุม", w.querySelector(".g").textContent, "TEE COURSE 7 · รอช็อตถัดไปเพื่อหาตำแหน่งลูก"); is("เปิดกลางหลุม ยังอ่านจากหน้าปัด", row("brk").querySelector("small").textContent, "อ่านจากเกม");
   await set(() => { q(".mf-course-hole").textContent = "Hole 8"; }); is("เกมขึ้นหลุมอื่นที่ไม่มีแผนที่", g(), /^แผนที่: ยังไม่รู้หลุม/);
   await set(() => { q(".mf-course-hole").textContent = "Hole 7"; }); await shot("152.40", "-3.10", 60, "2I", 205); await ready(); is("ขึ้นแท่นที รู้ตำแหน่ง", g(), "TEE COURSE 7 · ตกกรีน"); q("#where").remove();
+  if (coreWind) {
+    const S = window.sim;
+    // พื้น ความเอียง ฝน มุมเล็ง และค่าตัวละครจากเกม: หน้าปัดซ่อนอยู่ก็ต้องรู้ และต้องไม่อ่านภาพ
+    const spread = () => [q("#pangya-lite").shadowRoot.querySelector(".r").textContent, t(".l"), t(".w")].join("|");
+    game.show = false; S.full = { side: 0.035, fwd: 0.02, pct: 85, rain: false, aim: 0, stats: { power: 41, spin: 21, curve: 11 }, bag: [{ typeId: 402653184, qty: 2 }] };
+    await until(() => /^85%/.test(t(".l"))); is("จากเกม: % พื้น", t(".l"), "85%"); is("จากเกม: Break", num("brk"), near(4, 0.05));
+    is("จากเกม: Power Spin Curve และ Spin Mastery", [num("smax"), num("cmax"), row("mast").querySelector("output").textContent, /Power 41/.test(t(".r"))].join(), /^21,11,[^,]+,true$/);
+    const cut = window.createImageBitmap; let drew = 0; window.createImageBitmap = function (...b) { drew++; return cut.apply(this, b); }; await wait(2500); window.createImageBitmap = cut; is("จากเกม: ไม่ตัดภาพจอเกมไปอ่าน", drew, 0);
+    S.full.rain = true; await until(() => t(".l") === "82%"); is("จากเกม: ฝนตก", t(".l"), "82%"); S.full.rain = false; await until(() => t(".l") === "85%");
+    S.full.armed = 402653224; await until(() => t(".l") === "100%"); is("จากเกม: ไอเทม Safety", [t(".l"), Math.abs(num("brk"))].join(), "100%,0"); S.full.armed = 0; await until(() => t(".l") === "85%");
+    S.full = null; game.show = true; await wait(600); is("จากเกมหายไป: ใช้ค่าเดิมต่อ", t(".l"), "85%");
+  }
   w.querySelector('[data-a="unmap"]').click(); await wait(400); delete window.GM; localStorage.removeItem("pangya-lite");
   return (window.results = out);
 };
