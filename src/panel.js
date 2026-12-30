@@ -728,9 +728,10 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   addEventListener("resize", onSize);
   const mark = PGAim.mount(ID + "-aim"), scale = {};
   // dt = เวลาจากครั้งก่อน (วินาที เกมคิดไม่เกิน 0.1 ต่อเฟรม) ใช้ตามกล้องที่เกมหน่วงไว้ · beat = กล้องนิ่งอยู่แล้วเพิ่งขยับ ให้นับไม่เกินราวเฟรมเดียว
-  let seen = 0, beat = 17;
+  // จับเวลาด้วยนาฬิกาของเฟรม (document.timeline) ซึ่งเป็นเวลาเดียวกับที่เกมใช้ขยับกล้อง · performance.now() คลาดตามงานในเฟรมนั้น ตอนหันเร็วและซูมใกล้วงจะสั่น
+  let seen = 0, beat = 17, frameAt = 0;
   const point = () => {
-    const now = performance.now(), dt = (now - seen) / 1000; seen = now;
+    const line = document.timeline && document.timeline.currentTime, now = typeof line === "number" ? line : performance.now(), dt = Math.max(0, now - frameAt) / 1000; frameAt = now; seen = performance.now();
     const v = aimAt === null || cfg.noAim && !wayAt || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
     if (v) { v.fine = false; v.trick = trickOn; v.tap = v.putt ? null : tapZone(G.club); v.dt = Math.min(dt, 0.1); v.beat = Math.max(34, 2 * beat) / 1000; }
     if (off !== null && v.arrow !== null && known) { // มุมที่เกมเขียนปัดเศษไว้ ตอนซูมใกล้ 0.01 องศากว้างเป็นสิบพิกเซล จึงใช้ลูกศรลมที่ละเอียดกว่า
@@ -744,9 +745,9 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
   // เกมขยับป้ายธง ลูกศรลม หรือเส้นเล็งเมื่อไร วางวงใหม่ทันทีในเฟรมเดียวกัน วงจึงไม่ตามหลังภาพ · กล้องนิ่ง = ไม่ต้องคิด นอกจากเช็คราว 10 ครั้งต่อวินาที
   let watched = [];
   const eye = new MutationObserver(point), look = () => {
-    const now = [".pin-mark", ".wind .arrow", ".aim-line", ".x-mark"].map(s => document.querySelector(s)).filter(Boolean);
+    const now = [".pin-mark", ".wind .arrow", ".aim-line", ".x-mark", ".aim-readout"].map(s => document.querySelector(s)).filter(Boolean);
     if (now.length === watched.length && now.every((e, i) => e === watched[i])) return;
-    eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"] });
+    eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"], childList: e.matches(".aim-readout") }); // เล็งห่างธงมาก ป้ายธงค้างที่ขอบจอ: ดูจากตัวเลขมุมเล็งแทน
   };
   look();
   let last = 0, late = 0;

@@ -19,8 +19,9 @@ const PGAim = (() => {
   const spread = (V, g) => Math.sqrt(Math.max(0, g.reduce((t, x, i) => t + g.reduce((q, y, j) => q + x * y * V[i][j], 0), 0)));
   // มุมสูง: หา a = กล้องมองจุดที่ไกลจากลูกกี่หลา, h = สูงกี่หลาเหนือธง, s = เลื่อนข้างกี่หลา (ปุ่มดูกรีน)
   // zm = { z: พื้นตรงกากบาทสูงกว่าธงกี่หลา, sd: คลาดได้เท่าไร } หรือ null = ไม่ใช้ความสูงของกากบาท
-  function high(v, off, dz, zm) {
-    const f = FOC * v.h, cx = v.x + v.w / 2, cy = v.y + v.h / 2, o = off * RAD, l = v.line, pts = v.pinX === v.pinX ? [[v.pinX, v.pinY, v.dist * Math.cos(o), v.dist * Math.sin(o), 0, 0, v.dist * (v.loose ? 1 : 1e-4)]] : [], zd = 0.01 + 0.001 * Math.abs(dz);
+  // eye = { a, h, sa, sh } ค่าที่คาดจากเฟรมก่อนและคลาดได้เท่าไร หรือไม่ใส่
+  function high(v, off, dz, zm, eye) {
+    const f = FOC * v.h, cx = v.x + v.w / 2, cy = v.y + v.h / 2, o = off * RAD, l = v.line, pts = v.pinX === v.pinX ? [[v.pinX, v.pinY, v.dist * Math.cos(o), v.dist * Math.sin(o), 0, 0, v.dist * (v.loose || 1e-4)]] : [], zd = 0.01 + 0.001 * Math.abs(dz);
     if (v.mark) pts.push([v.mark.x, v.mark.y, v.mark.r, 0, zm ? zm.z : 0, zm ? zm.sd : 300, 0]);
     if (l && l.x1 > v.x - 63 && l.x1 < v.x + v.w + 63 && l.y1 > v.y - 63 && l.y1 < v.y + v.h + 63) pts.push([l.x1, l.y1, 0, 0, -dz, zd, 0]); // ปลายเส้น = ลูก ถ้าไม่ถูกตัดที่ขอบจอ
     const len = l ? Math.hypot(l.x2 - l.x1, l.y2 - l.y1) : 0, n = len > 20 ? [(l.y2 - l.y1) / len, (l.x2 - l.x1) / len] : null, c = n && -(n[0] * (l.x1 - cx) + n[1] * (cy - l.y1)) / f; // เส้นเล็งบนจอ: n0·x + n1·y + c = 0
@@ -40,6 +41,7 @@ const PGAim = (() => {
       }
       // เส้นเล็งตั้งตรงกลางจอพอดี = กล้องไม่ได้เลื่อนข้าง (เลื่อนแล้วเส้นจะเอียง) · รู้สเกลจากธงได้แม้ซูมสุด
       if (!l || straight) rows.push([0, 0, N, 0, !straight && v.mark ? 0.01 : 1 / (e * h) ** 2]);
+      if (eye) rows.push([1, 0, 0, eye.a, 1 / eye.sa ** 2], [0, 1, 0, eye.h, 1 / eye.sh ** 2]);
       rows.push([1e-3, 0, 0, 1e-3 * v.dist, 1], [0, 1e-3, 0, 0.1, 1]); // กันหารด้วยศูนย์
       m = solve(rows); if (!m) return null;
       a = m.p[0]; h = Math.min(1100, Math.max(2, m.p[1]));
@@ -50,14 +52,15 @@ const PGAim = (() => {
   // ความสูงพื้นตรงกากบาทเทียบธง: จากแผนที่ (เส้นเล็งเลยแผนที่ = เกมวางไว้สูงเท่าลูก) หรือวัดไว้ตอนที่กล้องเห็นลูกหรือธงชัด (ซูมออก, หันไปแล้ว) แล้วจำไว้ใช้ตอนซูมเข้า
   function level(v, off, dz, mem, ground, aim) {
     const M = v.mark; if (!M) return null;
-    const g = ground && (ground(M.r) ?? 0), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
+    const g = ground && (ground(M.r) ?? 0), rough = ground ? Math.abs((ground(M.r, 0.03) ?? 0) - (ground(M.r, -0.03) ?? 0)) : 0, // พื้นชัน: ทิศคลาดนิดเดียวความสูงก็ต่างมาก
+      old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
     // วัดได้เมื่อภาพนิ่ง หรือกำลังซูมโดยไม่ได้หัน (0.6 วินาทีแรกเกมยังเลื่อนกล้องเข้ามุมสูง และหลังหันกล้องตามมาช้านิดหนึ่ง)
     const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== aim) { mem.off = aim; mem.since = t; }
     const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
     let bad = false, best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
-    if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.1 + 0.002 * M.r };
+    if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.05 + 0.0005 * M.r + rough };
     if (still) {
-      const c = high(v.fine || !v.half ? v : { ...v, loose: true }, off, dz, null); // มุมที่ปัดเศษทำให้สเกลเพี้ยนตอนซูมใกล้ ไม่เอามาวัดความสูง
+      const c = high(v.fine || !v.half ? v : { ...v, loose: 1 }, off, dz, null); // มุมที่ปัดเศษทำให้สเกลเพี้ยนตอนซูมใกล้ ไม่เอามาวัดความสูง
       if (c) {
         const q = (v.y + v.h / 2 - M.y) / (FOC * v.h), k = TILT + q, z = (c.a * (1 - q * TILT) + N2 * q * c.h - M.r * (1 - q * TILT)) / k, sd = 0.05 + spread(c.V, [(1 - q * TILT) / k, N2 * q / k, 0]);
         bad = !!old && Math.abs(z - old.z) > 4 * (sd + old.sd + 0.1 * gone); // ขัดกับที่จำไว้ชัดเจน: ครั้งก่อนวัดผิด
@@ -70,30 +73,45 @@ const PGAim = (() => {
   // ตอนหัน เกมเปลี่ยนมุมเล็งทันทีแต่ให้กล้องค่อย ๆ ตาม: ตามสูตรเดียวกับเกมทีละเฟรม (dt วินาที) ไม่งั้นวงล้ำไปก่อนแล้วเด้งกลับตอนหยุด
   // มุมสูง: ทิศกล้องตามแบบสปริง ใช้เวลา 0.15 วินาที · คืนมุมที่กล้องหันอยู่จริง (แบบเดียวกับ off)
   const turn = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
+  // สปริงแบบเดียวกับเกม: ค่า v ความเร็ว s ไล่ตาม to ใช้เวลา t วินาที · คืน [ค่า, ความเร็ว]
+  function spring(v, s, to, t, dt) { const n = 2 / t, r = n * dt, i = 1 / (1 + r + 0.48 * r * r + 0.235 * r * r * r), a = v - to, o = (s + n * a) * dt; return [to + (a + o) * i, (s - n * o) * i]; }
+  const vague = (v, mem) => (v.half || 0.005) + 0.005 * Math.abs(mem.yaw ? mem.yaw.s : 0); // ทิศกล้องที่รู้คลาดได้กี่องศา: มุมบนจอปัดเศษ และตอนหันจับเวลาต่อเฟรมคลาดได้ราว 0.005 วินาที
   function heading(mem, off, dt) {
     let c = mem.yaw, a = c ? turn(c.v, off) : 0;
     if (!c || !(dt >= 0) || Math.abs(a) < 1e-3 && Math.abs(c.s) < 0.01) { mem.yaw = { v: off, s: 0 }; return off; }
     mem.busy = true;
-    const n = 2 / 0.15, r = n * dt, i = 1 / (1 + r + 0.48 * r * r + 0.235 * r * r * r), o = (c.s + n * a) * dt;
-    c.s = (c.s - n * o) * i; return c.v = off + (a + o) * i;
+    [c.v, c.s] = spring(off + a, c.s, off, 0.15, dt); return c.v;
+  }
+  // กล้องอยู่ที่ c แล้วเห็นธงตรง pinX = กล้องหันไปทางไหน (แบบเดียวกับ off) หรือ null
+  function yawOf(v, c, see) {
+    const d = TILT * (v.dist * Math.cos(see * RAD) - c.a) + N2 * c.h, sin = d > 0 ? ((v.pinX - v.x - v.w / 2) * d / (FOC * v.h * N) + c.s) / v.dist : 2;
+    return Math.abs(sin) < 1 ? Math.asin(sin) / RAD : null;
+  }
+  // กล้องมุมสูงอยู่ตรงไหนในเฟรมนี้ · แค่หัน ความสูงกล้องไม่เปลี่ยน (ขึ้นลงตามพื้นตรงจุดที่มองแบบสปริง 0.35 วินาที) จึงถ่วงกับเฟรมก่อน ไม่งั้นมุมที่คลาดนิดเดียวทำให้สเกลแกว่งทุกเฟรม
+  // ซูมหรือเลื่อนกล้อง: ภาพขยับทั้งที่ไม่ได้หัน หรือค่าที่วัดได้ห่างจากที่คาดชัดเจน = เริ่มวัดใหม่ · mem.eye = { a, h, sa, sh, g: ความสูงพื้น, gs: ความเร็ว, x, y }
+  function eyed(v, see, off, dz, zm, mem, ground) {
+    const e = mem.eye; if (e && e.calm && !mem.busy && e.x === v.pinX && e.y === v.pinY && e.off === off) return e.m; // ภาพเดิม มุมปัดเศษค่าเดิม: ไม่ใช่ข้อมูลใหม่
+    // มุมที่ปัดเศษเป็นแค่ขอบเขต ไม่ใช่ค่าวัด: สเกลจากกากบาทให้ธงอยู่ในขอบเขตก็ใช้เลย เกินขอบเขตจึงเลื่อนมาที่ขอบ · ถ่วงน้ำหนักเข้าหามุมปัดเศษ วงจะขยับทุกครั้งที่หยุดหัน
+    const tol = vague(v, mem), fit = was => { const m = high({ ...v, loose: 1 }, see, dz, zm, was), raw = m && yawOf(v, m, see), far = raw === null ? 0 : turn(raw, see); return m && Math.abs(far) > tol && high(v, see + Math.sign(far) * tol, dz, zm, was) || m; };
+    const c = fit(); mem.eye = null; if (!c) return null;
+    const sd = i => Math.sqrt(Math.max(0, c.V[i][i])), g = ground ? ground(c.a, see) ?? 0 : 0;
+    const out = { g, gs: 0, d: 0 }; let m = c;
+    if (e && v.dt >= 0) [out.g, out.gs] = spring(e.g, e.gs, g, 0.35, v.dt);
+    if (e && mem.busy) { // กำลังหัน
+      const dh = out.g - e.g, was = { a: e.a, h: e.h + dh, sa: Math.hypot(e.sa, 0.001 * e.h), sh: Math.hypot(e.sh, 0.001 * e.h + 0.2 * Math.abs(dh)) };
+      out.d = e.d + 0.4 * (c.h - was.h - e.d); was.sh = Math.hypot(was.sh, 2 * out.d); // d = ที่วัดได้ห่างจากที่คาดไปทางเดียวกันเรื่อย ๆ แค่ไหน: กล้องขยับจริง ไม่ใช่วัดแกว่ง
+      if (Math.abs(c.h - was.h) < 4 * Math.hypot(sd(1), was.sh) && Math.abs(c.a - was.a) < 4 * Math.hypot(sd(0), was.sa)) m = fit(was) || c;
+    }
+    mem.eye = { ...out, a: m.a, h: m.h, sa: Math.sqrt(Math.max(1e-8, m.V[0][0])), sh: Math.sqrt(Math.max(1e-8, m.V[1][1])), x: v.pinX, y: v.pinY, off, m, calm: !mem.busy };
+    return m;
   }
   // ทิศที่กล้องหันอยู่จริง จากตำแหน่งธงบนจอ: มุมที่เกมเขียนปัดเหลือ 2 ตำแหน่ง ตอนซูมใกล้ 0.01 องศากว้างเป็นสิบพิกเซล วงจึงกระโดด (เดิมใช้ลูกศรลมที่หน้าเว็บ เกมเลิกเขียน 2026-12-29)
-  // สเกลจากกากบาทคลาดนิดหน่อยแต่คงที่ตลอดที่ไม่ซูม: เก็บส่วนที่ต้องแก้ (fix) ที่ทำให้ทุกมุมที่เคยหยุดปัดเศษแล้วตรงกับที่เกมเขียน วงจึงเกาะธง ไม่ขยับตามการปัดเศษ
-  // mem.pin = { h: ความสูงกล้อง, lo, hi, fix, x: ธงอยู่ตรงไหนเฟรมก่อน, off, n: นิ่งมากี่เฟรม }
-  function sighted(v, see, off, dz, zm, mem) {
-    const c = v.pinX === v.pinX && v.half && Math.abs(off) < 80 ? high({ ...v, loose: true }, see, dz, zm) : null, d = c ? TILT * (v.dist * Math.cos(see * RAD) - c.a) + N2 * c.h : 0, sin = d > 0 ? ((v.pinX - v.x - v.w / 2) * d / (FOC * v.h * N) + c.s) / v.dist : 2;
-    if (!(Math.abs(sin) < 1)) { mem.pin = null; return see; }
-    const raw = Math.asin(sin) / RAD; let p = mem.pin;
-    if (!p || Math.abs(c.h / p.h - 1) > 0.01) p = { h: c.h, lo: -1 / 0, hi: 1 / 0, fix: 0, n: 0, zoom: true }; // ซูมแล้ว เริ่มเก็บใหม่
-    const calm = !p.zoom && p.off === off && Math.abs(p.x - v.pinX) < 0.02; p.zoom = false;
-    p.n = calm ? p.n + 1 : 0; p.x = v.pinX; p.off = off;
-    if (p.n > 3) { // กล้องนิ่ง: มุมจริงห่างจากที่เขียนได้ไม่เกินที่ปัดเศษ
-      const lo = off - v.half - raw - 2e-4, hi = off + v.half - raw + 2e-4;
-      if (Math.max(lo, p.lo) <= Math.min(hi, p.hi)) { p.lo = Math.max(lo, p.lo); p.hi = Math.min(hi, p.hi); } else { p.lo = lo; p.hi = hi; }
-      if (p.fix < p.lo || p.fix > p.hi) p.fix = (p.lo + p.hi) / 2;
-    }
-    mem.pin = p;
-    const real = raw + p.fix;
+  // mem.pin = { x: ธงอยู่ตรงไหนเฟรมก่อน, off, n: นิ่งมากี่เฟรม }
+  function sighted(v, see, off, dz, zm, mem, ground) {
+    const c = v.pinX === v.pinX && v.half && Math.abs(off) < 80 ? eyed(v, see, off, dz, zm, mem, ground) : null, raw = c ? yawOf(v, c, see) : null;
+    if (raw === null) { mem.pin = null; return see; }
+    const p = mem.pin, n = p && p.off === off && Math.abs(p.x - v.pinX) < 0.02 ? p.n + 1 : 0; mem.pin = { x: v.pinX, off, n };
+    const real = n > 3 ? Math.min(off + v.half, Math.max(off - v.half, raw)) : raw; // กล้องนิ่ง: มุมจริงห่างจากที่เขียนได้ไม่เกินที่ปัดเศษ
     return Math.abs(turn(real, see)) < 0.3 + 0.5 * Math.abs(turn(see, off)) ? real : see; // ต่างมาก = สเกลยังเชื่อไม่ได้
   }
   // กล้องมุมปกติเทียบลูก (หลา): u = ไปตามแนวเล็ง, s = เยื้องขวา, v = สูง, P = มุมเงย · lift = ผู้เล่นยกกล้อง, ahead = เลื่อนกล้องไปทางหลุมตอนพัตต์
@@ -103,19 +121,26 @@ const PGAim = (() => {
     const back = v.putt ? 15 : 20, up = v.putt ? 7 : 5, P = v.putt ? -0.22689 : lift > 0 ? -Math.atan2(lift * U, back + 60) : 0;
     const a = ((world ? world.phi : 0) - off) * RAD, t = [Math.cos(a), -Math.sin(a)], b = world ? world.ball : [0, 0, 0];
     const from = [b[0] + t[0] * ahead * U, b[1], b[2] + t[1] * ahead * U], want = [from[0] - t[0] * back, 0, from[2] - t[1] * back], tilt = e => Math.atan2(e[1] - from[1], Math.hypot(e[0] - from[0], e[2] - from[2]));
-    const chase = () => { const c = mem && v.dt >= 0 && mem.cam && mem.cam.world === !!world ? mem.cam : null, k = c && 1 - 0.88 ** (v.dt * 60); return c ? want.map((w, i) => c[i] + (w - c[i]) * k) : want; };
-    const done = at => { if (mem) { if (mem.cam && at.some((x, i) => Math.abs(x - mem.cam[i]) > 0.005)) mem.busy = true; mem.cam = at.slice(); mem.cam.world = !!world; } const x = at[0] - b[0], z = at[2] - b[2]; return { u: (x * t[0] + z * t[1]) / U, s: (x * t[1] - z * t[0]) / U, v: (at[1] - b[1]) / U, P: P - tilt(at) + tilt(want) }; };
-    if (!world) { if (ahead) from[1] += dz * U * Math.min(1, ahead / v.dist); want[1] = from[1] + up + lift * U; return done(chase()); }
+    const old = mem && v.dt >= 0 && mem.cam && mem.cam.world === !!world ? mem.cam : null, k = old ? 1 - 0.88 ** (v.dt * 60) : 1; // k = เฟรมนี้ขยับเข้าหาที่หมายกี่ส่วน
+    const done = (at, free = at, arm = 1 / 0) => { if (mem) { if (old && (at.some((x, i) => Math.abs(x - old.at[i]) > 0.005) || Math.abs(arm - old.arm) > 0.005)) mem.busy = true; mem.cam = { at, free, arm, world: !!world }; } const x = at[0] - b[0], z = at[2] - b[2]; return { u: (x * t[0] + z * t[1]) / U, s: (x * t[1] - z * t[0]) / U, v: (at[1] - b[1]) / U, P: P - tilt(at) + tilt(want) }; };
+    const mix = (p, q, n) => p.map((x, i) => x + (q[i] - x) * n);
+    if (!world) { if (ahead) from[1] += dz * U * Math.min(1, ahead / v.dist); want[1] = from[1] + up + lift * U; return done(old ? mix(old.at, want, k) : want); }
     const H = world.hole, y = (x, z, top = 1 / 0) => { const g = H.under(x, z, top); return g && g.y; };
     if (ahead) { const p = y(from[0], from[2]), q = y(b[0], b[2]); if (p !== null && q !== null) from[1] += p - q; }
     const g = y(want[0], want[2]);
     want[1] = Math.max(from[1] + up + lift * U, (g === null ? -1 / 0 : g) + 0.5);
-    let at = chase();
-    const d = at.map((w, i) => w - b[i]), len = Math.hypot(...d), hit = len > 0.001 && H.sweep(b, at, 0);
-    if (hit) { const k = Math.max(4, hit.t * len - 4) / len; at = d.map((w, i) => b[i] + w * k); }
+    // เนินบังกล้อง เกมจำแยกกันสองอย่าง: free = ที่ที่กล้องจะอยู่ถ้าไม่มีอะไรบัง, arm = ห่างลูกได้แค่ไหน (หดทันที แต่ค่อย ๆ ยืด) · ห้ามเอาตำแหน่งที่หดแล้วมาไล่ต่อ กล้องที่คิดจะเข้าออกสลับกันทุกเฟรม วงดิ้นทั้งที่ไม่ได้หัน
+    const gap = p => Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2]), clear = p => { const h = gap(p) > 0.001 && H.sweep(b, p, 0); return h ? h.t * gap(p) : 1 / 0; };
+    const free = old ? mix(old.arm < 1 / 0 ? old.free : old.at, want, k) : want, room = Math.min(clear(want), old && free.some((x, i) => Math.abs(x - want[i]) > 5e-4) ? clear(free) : 1 / 0), full = gap(free);
+    let at = free, arm = old ? old.arm : 1 / 0;
+    if (room < 1 / 0 || arm < 1 / 0) {
+      const c = Math.min(full, Math.max(4, room - 4)); arm = c <= arm ? c : arm + (c - arm) * k;
+      if (room === 1 / 0 && full - arm < 0.001) arm = 1 / 0;
+      if (arm < full) at = mix(b, free, arm / full);
+    }
     const low = y(at[0], at[2], Math.max(at[1], b[1]) + 0.5);
     if (low !== null && at[1] < low + 0.5) at = [at[0], low + 0.5, at[2]];
-    return done(at);
+    return done(at, free, arm);
   }
   // จุดที่ไกล u เยื้องขวา w สูง z หลาจากลูก → พิกเซล (x เทียบกลางจอ) และความลึก d
   function project(v, c, u, w, z) {
@@ -161,14 +186,14 @@ const PGAim = (() => {
     const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid; // ตอนดูกรีน แนวเล็งไม่อยู่กลางจอ
     const arrow = () => Math.abs(left) < 0.005 ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok: false, dir }; // ยังไม่รู้สเกล บอกแค่ทิศ
     if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
-    if (!v.aerial) mem.now = mem.yaw = mem.tap = null; else mem.cam = null;
+    if (!v.aerial) mem.now = mem.yaw = mem.tap = mem.eye = null; else mem.cam = null;
     mem.lens = null;
     if (!v.dist) return arrow();
     // พื้นที่ไกล r หลาตามแนวที่เล็ง (หรือแนวอื่น เทียบธง + = ซ้าย) สูงกว่าลูกกี่หลา
     const ground = world ? (r, way = off) => { const a = (world.phi - way) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
     if (v.aerial) {
       mem.k = null; mem.l = 0; // เข้ามุมสูง เกมคืนกล้องที่ยกหรือเลื่อนไว้
-      const g = heading(mem, off, v.dt), zm = level(v, g, dz, mem, ground, off), see = v.fine ? g : sighted(v, g, off, dz, zm, mem), T = L + turn(see, off) * RAD, c = high(see === g ? v : { ...v, fine: true }, see, dz, zm); if (!c) return arrow();
+      const g = heading(mem, off, v.dt), zm = level(v, g, dz, mem, ground && ((r, more = 0) => ground(r, g + more)), off), see = v.fine ? g : sighted(v, g, off, dz, zm, mem, ground), T = L + turn(see, off) * RAD, c = high(see === g ? v : { ...v, fine: true }, see, dz, zm); if (!c) return arrow();
       const f = FOC * v.h, cy = v.y + v.h / 2, y0 = y => (cy - y) / f;
       const put = (A, w, z = 0) => { const d = TILT * A + N2 * c.h - z; return { x: mid + f * N * (w - c.s) / d, y: cy - f * (A + TILT * z) / d, d }; }; // z = สูงกว่าธงกี่หลา
       const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);

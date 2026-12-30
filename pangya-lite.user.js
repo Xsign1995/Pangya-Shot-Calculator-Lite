@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.19.1
+// @version      2.19.2
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.19.1";
+const PGVersion = "2.19.2";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -2919,8 +2919,8 @@ for (const j of I) if (j !== i) { const f = M[j][i] / M[i][i]; for (let c = i; c
 return { p: I.map(i => M[i][3] / M[i][i]), V: I.map(i => I.map(j => M[i][4 + j] / M[i][i])) };
 }
 const spread = (V, g) => Math.sqrt(Math.max(0, g.reduce((t, x, i) => t + g.reduce((q, y, j) => q + x * y * V[i][j], 0), 0)));
-function high(v, off, dz, zm) {
-const f = FOC * v.h, cx = v.x + v.w / 2, cy = v.y + v.h / 2, o = off * RAD, l = v.line, pts = v.pinX === v.pinX ? [[v.pinX, v.pinY, v.dist * Math.cos(o), v.dist * Math.sin(o), 0, 0, v.dist * (v.loose ? 1 : 1e-4)]] : [], zd = 0.01 + 0.001 * Math.abs(dz);
+function high(v, off, dz, zm, eye) {
+const f = FOC * v.h, cx = v.x + v.w / 2, cy = v.y + v.h / 2, o = off * RAD, l = v.line, pts = v.pinX === v.pinX ? [[v.pinX, v.pinY, v.dist * Math.cos(o), v.dist * Math.sin(o), 0, 0, v.dist * (v.loose || 1e-4)]] : [], zd = 0.01 + 0.001 * Math.abs(dz);
 if (v.mark) pts.push([v.mark.x, v.mark.y, v.mark.r, 0, zm ? zm.z : 0, zm ? zm.sd : 300, 0]);
 if (l && l.x1 > v.x - 63 && l.x1 < v.x + v.w + 63 && l.y1 > v.y - 63 && l.y1 < v.y + v.h + 63) pts.push([l.x1, l.y1, 0, 0, -dz, zd, 0]);
 const len = l ? Math.hypot(l.x2 - l.x1, l.y2 - l.y1) : 0, n = len > 20 ? [(l.y2 - l.y1) / len, (l.x2 - l.x1) / len] : null, c = n && -(n[0] * (l.x1 - cx) + n[1] * (cy - l.y1)) / f;
@@ -2938,6 +2938,7 @@ const d = TILT * -a + N2 * h + dz, k = Math.max(1, Math.abs(d) < 0.1 * h ? 10 : 
 rows.push([-n[1] - c * TILT, c * N2, -n[0] * N, n[1] * TILT * dz - c * dz, 1 / ((e * k * deep(0, -dz)) ** 2 + ((c - n[1] * TILT) * zd) ** 2)]);
 }
 if (!l || straight) rows.push([0, 0, N, 0, !straight && v.mark ? 0.01 : 1 / (e * h) ** 2]);
+if (eye) rows.push([1, 0, 0, eye.a, 1 / eye.sa ** 2], [0, 1, 0, eye.h, 1 / eye.sh ** 2]);
 rows.push([1e-3, 0, 0, 1e-3 * v.dist, 1], [0, 1e-3, 0, 0.1, 1]);
 m = solve(rows); if (!m) return null;
 a = m.p[0]; h = Math.min(1100, Math.max(2, m.p[1]));
@@ -2947,13 +2948,14 @@ return m.p[1] > 1 && m.p[1] < 1100 ? { a: m.p[0], h: m.p[1], s: m.p[2], V: m.V }
 const m0 = m => m ? m.p[2] : 0;
 function level(v, off, dz, mem, ground, aim) {
 const M = v.mark; if (!M) return null;
-const g = ground && (ground(M.r) ?? 0), old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
+const g = ground && (ground(M.r) ?? 0), rough = ground ? Math.abs((ground(M.r, 0.03) ?? 0) - (ground(M.r, -0.03) ?? 0)) : 0,
+old = mem.z && mem.z.key === v.dist ? mem.z : null, gone = old ? Math.hypot((off - old.off) * RAD * M.r, M.r - old.r) : 0;
 const now = [v.pinX, v.pinY, M.x, M.y], t = performance.now(); if (!mem.now || mem.off !== aim) { mem.off = aim; mem.since = t; }
 const still = !!mem.now && now.every((x, i) => Math.abs(x - mem.now[i]) < 0.05) || t - mem.since > 600; mem.now = now;
 let bad = false, best = old ? { z: old.z, sd: old.sd + 0.1 * gone } : { z: 0, sd: 5 };
-if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.1 + 0.002 * M.r };
+if (g !== null && g !== undefined) best = { z: g + LIFT - dz, sd: 0.05 + 0.0005 * M.r + rough };
 if (still) {
-const c = high(v.fine || !v.half ? v : { ...v, loose: true }, off, dz, null);
+const c = high(v.fine || !v.half ? v : { ...v, loose: 1 }, off, dz, null);
 if (c) {
 const q = (v.y + v.h / 2 - M.y) / (FOC * v.h), k = TILT + q, z = (c.a * (1 - q * TILT) + N2 * q * c.h - M.r * (1 - q * TILT)) / k, sd = 0.05 + spread(c.V, [(1 - q * TILT) / k, N2 * q / k, 0]);
 bad = !!old && Math.abs(z - old.z) > 4 * (sd + old.sd + 0.1 * gone);
@@ -2964,46 +2966,63 @@ if (!old || bad || best.sd < old.sd + 0.1 * gone) mem.z = { ...best, off, r: M.r
 return best;
 }
 const turn = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
+function spring(v, s, to, t, dt) { const n = 2 / t, r = n * dt, i = 1 / (1 + r + 0.48 * r * r + 0.235 * r * r * r), a = v - to, o = (s + n * a) * dt; return [to + (a + o) * i, (s - n * o) * i]; }
+const vague = (v, mem) => (v.half || 0.005) + 0.005 * Math.abs(mem.yaw ? mem.yaw.s : 0);
 function heading(mem, off, dt) {
 let c = mem.yaw, a = c ? turn(c.v, off) : 0;
 if (!c || !(dt >= 0) || Math.abs(a) < 1e-3 && Math.abs(c.s) < 0.01) { mem.yaw = { v: off, s: 0 }; return off; }
 mem.busy = true;
-const n = 2 / 0.15, r = n * dt, i = 1 / (1 + r + 0.48 * r * r + 0.235 * r * r * r), o = (c.s + n * a) * dt;
-c.s = (c.s - n * o) * i; return c.v = off + (a + o) * i;
+[c.v, c.s] = spring(off + a, c.s, off, 0.15, dt); return c.v;
 }
-function sighted(v, see, off, dz, zm, mem) {
-const c = v.pinX === v.pinX && v.half && Math.abs(off) < 80 ? high({ ...v, loose: true }, see, dz, zm) : null, d = c ? TILT * (v.dist * Math.cos(see * RAD) - c.a) + N2 * c.h : 0, sin = d > 0 ? ((v.pinX - v.x - v.w / 2) * d / (FOC * v.h * N) + c.s) / v.dist : 2;
-if (!(Math.abs(sin) < 1)) { mem.pin = null; return see; }
-const raw = Math.asin(sin) / RAD; let p = mem.pin;
-if (!p || Math.abs(c.h / p.h - 1) > 0.01) p = { h: c.h, lo: -1 / 0, hi: 1 / 0, fix: 0, n: 0, zoom: true };
-const calm = !p.zoom && p.off === off && Math.abs(p.x - v.pinX) < 0.02; p.zoom = false;
-p.n = calm ? p.n + 1 : 0; p.x = v.pinX; p.off = off;
-if (p.n > 3) {
-const lo = off - v.half - raw - 2e-4, hi = off + v.half - raw + 2e-4;
-if (Math.max(lo, p.lo) <= Math.min(hi, p.hi)) { p.lo = Math.max(lo, p.lo); p.hi = Math.min(hi, p.hi); } else { p.lo = lo; p.hi = hi; }
-if (p.fix < p.lo || p.fix > p.hi) p.fix = (p.lo + p.hi) / 2;
+function yawOf(v, c, see) {
+const d = TILT * (v.dist * Math.cos(see * RAD) - c.a) + N2 * c.h, sin = d > 0 ? ((v.pinX - v.x - v.w / 2) * d / (FOC * v.h * N) + c.s) / v.dist : 2;
+return Math.abs(sin) < 1 ? Math.asin(sin) / RAD : null;
 }
-mem.pin = p;
-const real = raw + p.fix;
+function eyed(v, see, off, dz, zm, mem, ground) {
+const e = mem.eye; if (e && e.calm && !mem.busy && e.x === v.pinX && e.y === v.pinY && e.off === off) return e.m;
+const tol = vague(v, mem), fit = was => { const m = high({ ...v, loose: 1 }, see, dz, zm, was), raw = m && yawOf(v, m, see), far = raw === null ? 0 : turn(raw, see); return m && Math.abs(far) > tol && high(v, see + Math.sign(far) * tol, dz, zm, was) || m; };
+const c = fit(); mem.eye = null; if (!c) return null;
+const sd = i => Math.sqrt(Math.max(0, c.V[i][i])), g = ground ? ground(c.a, see) ?? 0 : 0;
+const out = { g, gs: 0, d: 0 }; let m = c;
+if (e && v.dt >= 0) [out.g, out.gs] = spring(e.g, e.gs, g, 0.35, v.dt);
+if (e && mem.busy) {
+const dh = out.g - e.g, was = { a: e.a, h: e.h + dh, sa: Math.hypot(e.sa, 0.001 * e.h), sh: Math.hypot(e.sh, 0.001 * e.h + 0.2 * Math.abs(dh)) };
+out.d = e.d + 0.4 * (c.h - was.h - e.d); was.sh = Math.hypot(was.sh, 2 * out.d);
+if (Math.abs(c.h - was.h) < 4 * Math.hypot(sd(1), was.sh) && Math.abs(c.a - was.a) < 4 * Math.hypot(sd(0), was.sa)) m = fit(was) || c;
+}
+mem.eye = { ...out, a: m.a, h: m.h, sa: Math.sqrt(Math.max(1e-8, m.V[0][0])), sh: Math.sqrt(Math.max(1e-8, m.V[1][1])), x: v.pinX, y: v.pinY, off, m, calm: !mem.busy };
+return m;
+}
+function sighted(v, see, off, dz, zm, mem, ground) {
+const c = v.pinX === v.pinX && v.half && Math.abs(off) < 80 ? eyed(v, see, off, dz, zm, mem, ground) : null, raw = c ? yawOf(v, c, see) : null;
+if (raw === null) { mem.pin = null; return see; }
+const p = mem.pin, n = p && p.off === off && Math.abs(p.x - v.pinX) < 0.02 ? p.n + 1 : 0; mem.pin = { x: v.pinX, off, n };
+const real = n > 3 ? Math.min(off + v.half, Math.max(off - v.half, raw)) : raw;
 return Math.abs(turn(real, see)) < 0.3 + 0.5 * Math.abs(turn(see, off)) ? real : see;
 }
 function camera(v, dz, off, world, lift, ahead, mem) {
 const back = v.putt ? 15 : 20, up = v.putt ? 7 : 5, P = v.putt ? -0.22689 : lift > 0 ? -Math.atan2(lift * U, back + 60) : 0;
 const a = ((world ? world.phi : 0) - off) * RAD, t = [Math.cos(a), -Math.sin(a)], b = world ? world.ball : [0, 0, 0];
 const from = [b[0] + t[0] * ahead * U, b[1], b[2] + t[1] * ahead * U], want = [from[0] - t[0] * back, 0, from[2] - t[1] * back], tilt = e => Math.atan2(e[1] - from[1], Math.hypot(e[0] - from[0], e[2] - from[2]));
-const chase = () => { const c = mem && v.dt >= 0 && mem.cam && mem.cam.world === !!world ? mem.cam : null, k = c && 1 - 0.88 ** (v.dt * 60); return c ? want.map((w, i) => c[i] + (w - c[i]) * k) : want; };
-const done = at => { if (mem) { if (mem.cam && at.some((x, i) => Math.abs(x - mem.cam[i]) > 0.005)) mem.busy = true; mem.cam = at.slice(); mem.cam.world = !!world; } const x = at[0] - b[0], z = at[2] - b[2]; return { u: (x * t[0] + z * t[1]) / U, s: (x * t[1] - z * t[0]) / U, v: (at[1] - b[1]) / U, P: P - tilt(at) + tilt(want) }; };
-if (!world) { if (ahead) from[1] += dz * U * Math.min(1, ahead / v.dist); want[1] = from[1] + up + lift * U; return done(chase()); }
+const old = mem && v.dt >= 0 && mem.cam && mem.cam.world === !!world ? mem.cam : null, k = old ? 1 - 0.88 ** (v.dt * 60) : 1;
+const done = (at, free = at, arm = 1 / 0) => { if (mem) { if (old && (at.some((x, i) => Math.abs(x - old.at[i]) > 0.005) || Math.abs(arm - old.arm) > 0.005)) mem.busy = true; mem.cam = { at, free, arm, world: !!world }; } const x = at[0] - b[0], z = at[2] - b[2]; return { u: (x * t[0] + z * t[1]) / U, s: (x * t[1] - z * t[0]) / U, v: (at[1] - b[1]) / U, P: P - tilt(at) + tilt(want) }; };
+const mix = (p, q, n) => p.map((x, i) => x + (q[i] - x) * n);
+if (!world) { if (ahead) from[1] += dz * U * Math.min(1, ahead / v.dist); want[1] = from[1] + up + lift * U; return done(old ? mix(old.at, want, k) : want); }
 const H = world.hole, y = (x, z, top = 1 / 0) => { const g = H.under(x, z, top); return g && g.y; };
 if (ahead) { const p = y(from[0], from[2]), q = y(b[0], b[2]); if (p !== null && q !== null) from[1] += p - q; }
 const g = y(want[0], want[2]);
 want[1] = Math.max(from[1] + up + lift * U, (g === null ? -1 / 0 : g) + 0.5);
-let at = chase();
-const d = at.map((w, i) => w - b[i]), len = Math.hypot(...d), hit = len > 0.001 && H.sweep(b, at, 0);
-if (hit) { const k = Math.max(4, hit.t * len - 4) / len; at = d.map((w, i) => b[i] + w * k); }
+const gap = p => Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2]), clear = p => { const h = gap(p) > 0.001 && H.sweep(b, p, 0); return h ? h.t * gap(p) : 1 / 0; };
+const free = old ? mix(old.arm < 1 / 0 ? old.free : old.at, want, k) : want, room = Math.min(clear(want), old && free.some((x, i) => Math.abs(x - want[i]) > 5e-4) ? clear(free) : 1 / 0), full = gap(free);
+let at = free, arm = old ? old.arm : 1 / 0;
+if (room < 1 / 0 || arm < 1 / 0) {
+const c = Math.min(full, Math.max(4, room - 4)); arm = c <= arm ? c : arm + (c - arm) * k;
+if (room === 1 / 0 && full - arm < 0.001) arm = 1 / 0;
+if (arm < full) at = mix(b, free, arm / full);
+}
 const low = y(at[0], at[2], Math.max(at[1], b[1]) + 0.5);
 if (low !== null && at[1] < low + 0.5) at = [at[0], low + 0.5, at[2]];
-return done(at);
+return done(at, free, arm);
 }
 function project(v, c, u, w, z) {
 const f = FOC * v.h, C = Math.cos(c.P), S = Math.sin(c.P), a = u - c.u, b = z - c.v, d = a * C + b * S;
@@ -3039,13 +3058,13 @@ const out = (x, y) => Math.abs(x - mid) > edge ? { kind: "arrow", x: mid + dir *
 const l = v.line, my = v.y + v.h / 2, axis = v.aerial && l && Math.abs(l.y2 - l.y1) > 1 ? l.x1 + (l.x2 - l.x1) * (my - l.y1) / (l.y2 - l.y1) : mid;
 const arrow = () => Math.abs(left) < 0.005 ? out(axis, my) : { kind: "arrow", x: Math.min(mid + edge, Math.max(mid - edge, axis + dir * 6 * u)), y: my, u, ok: false, dir };
 if (v.beat && !mem.busy) v.dt = Math.min(v.dt, v.beat); mem.busy = false;
-if (!v.aerial) mem.now = mem.yaw = mem.tap = null; else mem.cam = null;
+if (!v.aerial) mem.now = mem.yaw = mem.tap = mem.eye = null; else mem.cam = null;
 mem.lens = null;
 if (!v.dist) return arrow();
 const ground = world ? (r, way = off) => { const a = (world.phi - way) * RAD, g = world.hole.under(world.ball[0] + Math.cos(a) * r * U, world.ball[2] - Math.sin(a) * r * U, 1 / 0); return g ? (g.y - world.ball[1]) / U : null; } : null;
 if (v.aerial) {
 mem.k = null; mem.l = 0;
-const g = heading(mem, off, v.dt), zm = level(v, g, dz, mem, ground, off), see = v.fine ? g : sighted(v, g, off, dz, zm, mem), T = L + turn(see, off) * RAD, c = high(see === g ? v : { ...v, fine: true }, see, dz, zm); if (!c) return arrow();
+const g = heading(mem, off, v.dt), zm = level(v, g, dz, mem, ground && ((r, more = 0) => ground(r, g + more)), off), see = v.fine ? g : sighted(v, g, off, dz, zm, mem, ground), T = L + turn(see, off) * RAD, c = high(see === g ? v : { ...v, fine: true }, see, dz, zm); if (!c) return arrow();
 const f = FOC * v.h, cy = v.y + v.h / 2, y0 = y => (cy - y) / f;
 const put = (A, w, z = 0) => { const d = TILT * A + N2 * c.h - z; return { x: mid + f * N * (w - c.s) / d, y: cy - f * (A + TILT * z) / d, d }; };
 const p = put(v.dist * Math.cos(T) - c.a, v.dist * Math.sin(T)), X = (p.x - mid) / p.d, sd = spread(c.V, [X * TILT, -X * N2, -f * N / p.d]);
@@ -3827,9 +3846,9 @@ tick();
 savedMap();
 addEventListener("resize", onSize);
 const mark = PGAim.mount(ID + "-aim"), scale = {};
-let seen = 0, beat = 17;
+let seen = 0, beat = 17, frameAt = 0;
 const point = () => {
-const now = performance.now(), dt = (now - seen) / 1000; seen = now;
+const line = document.timeline && document.timeline.currentTime, now = typeof line === "number" ? line : performance.now(), dt = Math.max(0, now - frameAt) / 1000; frameAt = now; seen = performance.now();
 const v = aimAt === null || cfg.noAim && !wayAt || !G.turn ? null : PGReader.sight(); let off = v && offOf(v);
 if (v) { v.fine = false; v.trick = trickOn; v.tap = v.putt ? null : tapZone(G.club); v.dt = Math.min(dt, 0.1); v.beat = Math.max(34, 2 * beat) / 1000; }
 if (off !== null && v.arrow !== null && known) {
@@ -3842,9 +3861,9 @@ mark.show(cfg.noAim ? null : at);
 };
 let watched = [];
 const eye = new MutationObserver(point), look = () => {
-const now = [".pin-mark", ".wind .arrow", ".aim-line", ".x-mark"].map(s => document.querySelector(s)).filter(Boolean);
+const now = [".pin-mark", ".wind .arrow", ".aim-line", ".x-mark", ".aim-readout"].map(s => document.querySelector(s)).filter(Boolean);
 if (now.length === watched.length && now.every((e, i) => e === watched[i])) return;
-eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"] });
+eye.disconnect(); watched = now; for (const e of now) eye.observe(e, { attributes: true, attributeFilter: ["transform", "style", "x1", "y1", "x2", "y2"], childList: e.matches(".aim-readout") });
 };
 look();
 let last = 0, late = 0;
