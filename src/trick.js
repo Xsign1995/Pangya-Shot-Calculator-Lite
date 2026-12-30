@@ -21,7 +21,7 @@ const PGTrick = (() => {
   const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
   const ZONE = 14, ZONE_N = 24, ZONE_WORK = 4000, BEND = 20 / 30; // รัศมีโซน (หลา) / ลูกต่อแบบเมื่อเล็งเข้าโซน / ละเอียดได้กี่ลูกต่องานโซน (ได้ลายต่อลูกมากกว่างานปกติราว 3 เท่า) / Curve 1 หน่วยพาลูกโค้งไปราวกี่องศา ต้องเล็งเผื่อ
   const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30; // รอบถัดไป: ละเอียดต่อกี่งาน / สุ่มรอบทิศใหม่กี่งาน / ยังไม่ได้ลายเลยแต่พบช่องที่แคบเกินไป: หาต่อได้กี่เท่าของปกติ / Spin ที่ตั้งได้เมื่อใช้ Spin Mastery
-  const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
+  const CYCLES = 120, LIMIT = 900000, PATIENCE = 120000, QUIET = 12; // หลุมไกลอย่าง Ice Spa 3 กับ 18: 300,000 ลูกพบลายราว 4 ใน 10 ครั้ง
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 
   /* ลูกหนึ่งช็อตตั้งแต่ออกจากไม้จนหยุด · C = สนาม (field) · P = ค่าของไม้ (PGEngine.stats) + ss: สปินช็อต · aim + = ซ้ายของแนวธง (เรเดียน)
@@ -380,7 +380,8 @@ const PGTrick = (() => {
   const THREADS = [[16, 8], [12, 6], [8, 4], [4, 2]];
   function threads() {
     const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
-    return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
+    // จอสัมผัส: เหลือแกนไว้ให้เกม · iPhone/iPad บอกเบราว์เซอร์ว่ามีแค่ 2 แกน (ปิดไว้กันแกะรอย) ทั้งที่มี 6 ขึ้นไป จึงใช้อย่างน้อย 2
+    return matchMedia("(pointer: coarse)").matches ? n >= 8 ? 3 : 2 : k;
   }
   /* ฝั่งแผง: start(ก้อนแผนที่, ก้อนสิ่งปลูกสร้าง, q, old) เริ่มใหม่ · old = { list, full: เคยค้นหาจบแล้ว, check: ค่าเปลี่ยน ต้องตรวจลายเดิมซ้ำ } เก็บลายเดิมและลำดับเดิมไว้
      state = { list, busy, check: กำลังตรวจซ้ำ, done: 0-1, why, near, thin } · เจอก่อนแสดงก่อน ครบ SHOW แล้วปิดทุกเธรด */
@@ -473,8 +474,8 @@ const PGTrick = (() => {
           } else if (data.done) {
             p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
             count++;
-            // รอบแรก = ครึ่งแรก · ครึ่งหลัง = ยิงไปแล้วเท่าไรของที่ยอมให้ยิงได้
-            state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + shots / (2 * LIMIT * (state.thin && !state.list.length ? HOPE : 1)) : count / (2 * total)));
+            // รอบแรก = ครึ่งแรก · ครึ่งหลัง = ใช้ลูกหรือเวลาไปแล้วเท่าไรของโควตา
+            state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / (LIMIT * (state.thin && !state.list.length ? HOPE : 1)), (performance.now() - t0) / PATIENCE) / 2 : count / (2 * total)));
             next(); if (state.busy) changed();
           }
         };

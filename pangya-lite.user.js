@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pangya Shot Calculator Lite
 // @namespace    https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/
-// @version      2.19.2
+// @version      2.19.3
 // @description  แสดงแรงและทิศในหน้าเกม PangyaXlab อ่านอย่างเดียว
 // @match        https://play.pangyaxlab.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 /* Pangya Shot Calculator Lite · shot physics adapted from smart_calculator.js by Acrisio Fragoso Vieira Filho
    (SuperSS-Dev, https://github.com/Acrisio-Filho/SuperSS-Dev), MIT License, Copyright (c) 2021. Full text: https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/ */
 (function PGLite() {
-const PGVersion = "2.19.2";
+const PGVersion = "2.19.3";
 const PGMapWeb = "https://xsign1995.github.io/Pangya-Shot-Calculator-Lite/maps/";
 const PGEngine = (() => {
 const SCALE_TO_YARD = 0.3125 / 1.5, STEP = 0.02, GRAV = 34.295295715332, MAGNUS = 0.00008, MASS = 0.045926999;
@@ -1670,7 +1670,7 @@ const WIDE = 0.08;
 const FAR = 12, PLAIN = [5, 30], SAME = 3, HILL = 0.87, TURN = Math.cos(35 * RAD), ICE = 30;
 const ZONE = 14, ZONE_N = 24, ZONE_WORK = 4000, BEND = 20 / 30;
 const BATCH = 6, COLD = 2, HOPE = 3, FULL = 30;
-const CYCLES = 40, LIMIT = 300000, PATIENCE = 60000, QUIET = 12;
+const CYCLES = 120, LIMIT = 900000, PATIENCE = 120000, QUIET = 12;
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), lost = k => k === "water" || k === "outOfBounds" || k === "hazard" || k === "none";
 const o = { end: "", near: 0, solid: 0, mat: -1, first: [0, 0, 0], land: [0, 0, 0], ny: 0, skip: false, steps: 0, at: null, kick: false };
 const pa = [0, 0, 0], pb = [0, 0, 0];
@@ -1992,7 +1992,7 @@ send({ done: hunt(C, Q, m.job, e => send({ e }), () => { if (performance.now() -
 const THREADS = [[16, 8], [12, 6], [8, 4], [4, 2]];
 function threads() {
 const n = navigator.hardwareConcurrency || 2, k = (THREADS.find(([c]) => n >= c) || [0, 1])[1];
-return matchMedia("(pointer: coarse)").matches ? Math.min(2, k) : k;
+return matchMedia("(pointer: coarse)").matches ? n >= 8 ? 3 : 2 : k;
 }
 function runner(source, changed, size = threads()) {
 let pool = [], todo = [], spare = [], hot = [], guard = 0, count = 0, total = 0, shots = 0, t0 = 0, cycle = 0, plan = [], aims = [], ids = 0, fresh = null, enough = 0, timer = 0, later = [], base = 0, rounds = 0;
@@ -2076,7 +2076,7 @@ changed();
 } else if (data.done) {
 p.job.near = data.done.near; p.job.warm = (p.job.cold ? [...p.job.warm, ...data.done.warm] : data.done.warm).slice(0, KEEP); p.job.holes = (p.job.holes || 0) + (data.done.holes || 0); p.job.n = (p.job.n || 0) + data.done.n; for (const w of data.done.warm.slice(0, 6)) hot.push(w[0]); p.job.alive = data.done.alive; shots += data.done.n; state.near = Math.min(state.near, data.done.near); state.thin = Math.max(state.thin, data.done.thin); p.job = null;
 count++;
-state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + shots / (2 * LIMIT * (state.thin && !state.list.length ? HOPE : 1)) : count / (2 * total)));
+state.done = Math.max(state.done, Math.min(0.99, cycle ? 0.5 + Math.max(shots / (LIMIT * (state.thin && !state.list.length ? HOPE : 1)), (performance.now() - t0) / PATIENCE) / 2 : count / (2 * total)));
 next(); if (state.busy) changed();
 }
 };
