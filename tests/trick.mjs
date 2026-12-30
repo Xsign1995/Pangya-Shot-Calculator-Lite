@@ -17,5 +17,8 @@ let bad = 0; const is = (name, got, want) => { const ok = got === want; bad += !
 let r = await run([e(5, 0.01, { last: true }), e(-20, 0.015, { last: true })]);
 is("ไม่มีลายอื่น: แสดงลายยากที่สุด กว้างสุดก่อน", r.list.map(x => x.width).join(), "0.015,0.01"); is("ไม่แสดงระหว่างค้นหา", Math.max(...r.during), 0); is("นับจุดที่ลงหลุม", r.holes > 0, true);
 r = await run([e(5, 0.015, { last: true }), e(-20, 0.03, { tight: true, spare: true })]); is("มีลายอื่นแม้ยากมาก: ไม่แสดงลายยากที่สุด", r.list.map(x => x.width).join(), "0.03");
+r = await run([e(5, 0.1, { plain: true }), e(-20, 0.015, { last: true }), e(40, 0.012, { last: true }), e(-60, 0.011, { last: true })]); is("ช็อตธรรมดาต่อท้ายลายยากที่สุด และมีที่เสมอ", r.list.map(x => x.width).join(), "0.015,0.012,0.1");
+r = await run([e(5, 0.1, { plain: true })]); is("มีแต่ช็อตธรรมดา: แสดงหลังค้นหาจบ", r.list.length + "," + Math.max(...r.during), "1,0");
+r = await run([e(5, 0.1, { plain: true }), e(-20, 0.03, { tight: true, spare: true })]); is("มีลายพิเศษ: ไม่แสดงช็อตธรรมดา", r.list.map(x => x.width).join(), "0.03");
 r = await run([]); is("ไม่มีเลย", r.list.length, 0);
 process.exit(bad ? 1 : 0);
