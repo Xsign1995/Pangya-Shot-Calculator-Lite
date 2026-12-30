@@ -2,6 +2,8 @@
    ค่าที่อ่านไม่ได้หรือรูปแบบไม่ตรง = null */
 const PGReader = (() => {
   const q = s => document.querySelector(s);
+  // ป้ายไม้ หลอดแรง และหน้าปัดลูก: 2026-12-30 เกมเปลี่ยนชื่อแท็ก (pb-socket, pb-bar, pb-gauge) เป็นรหัส จึงหาจากคลาสกับค่าที่แท็กถืออยู่ ไม่ใช้ชื่อแท็ก
+  const CLUB = ".shot-hud .club[label]", BAR = ".shot-hud [max]", GAUGE = ".shot-hud [ps]";
   const text = s => { const e = q(s); return e ? (e.textContent || "").trim() : ""; };
   const shown = e => { for (; e && e !== document.body; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === "none") return false; return !!e; };
   const pick = (s, re) => { const m = re.exec(s); return m ? +m[1] : null; };
@@ -44,9 +46,9 @@ const PGReader = (() => {
   }
   function read() {
     const hud = q(".shot-hud"), pin = q(".pin-mark"), air = breeze(hud), calm = q(".wind-1m");
-    const label = (q("pb-socket.club") || hud || document.body).getAttribute("label") || "";
+    const label = (q(CLUB) || hud || document.body).getAttribute("label") || "";
     const putt = /^PT(?:\s+(\d+)y)?/.exec(label);
-    const spin = attrNum("pb-gauge", "spin", 1), curve = attrNum("pb-gauge", "curve", 1), special = q(".tc-special"), on = special && special.querySelector(".chosen[data-special]");
+    const spin = attrNum(GAUGE, "spin", 1), curve = attrNum(GAUGE, "curve", 1), special = q(".tc-special"), on = special && special.querySelector(".chosen[data-special]");
     return {
       game: !!hud,
       mine: !!hud && !hud.classList.contains("waiting") && !hud.classList.contains("flying"), // เกมยังให้เราตีอยู่ แม้ธงพ้นกล้องจนเกมซ่อนหมุด (ตัวเลขระยะเดิมค้างอยู่ในหน้า)
@@ -54,20 +56,20 @@ const PGReader = (() => {
       dist: pick(text(".pin-distance"), /^(\d+(?:\.\d+)?)\s*y$/), hgt: pick(text(".pin-height"), /^(-?\d+(?:\.\d+)?)\s*m$/),
       course: text(".mf-course-name") || null, hole: pick(text(".mf-course-hole"), /(\d+)\s*$/),
       ws: air.ws, arrow: air.deg, live: air.live, calm: !!calm && !calm.hidden /* ไอเทมลม 1m */, aim: aim(), half, facing: facing(), top: aerialOn(), dial: q(".original-hud"),
-      rng: attrNum("pb-bar", "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
+      rng: attrNum(BAR, "max", 500) || null, // ระยะไม้ที่แถบแรงใช้ รวมโบนัสและ Power Shot แล้ว
       club: putt ? "PT" : label || null, scale: putt && putt[1] ? +putt[1] : null,
       // ป้ายตอนลูกหยุด (ข้อความค้างอยู่แม้ป้ายซ่อนแล้ว): ระยะจากจุดที่ตี กับระยะถึงธง
       trip: pick(text(".shot-hud .stop .distance"), /(\d+\.\d+)\s*y$/), left: pick(text(".shot-hud .stop .to-pin"), /(\d+\.\d+)\s*y$/),
       // เกมเก็บ -1 ถึง 1 · spin + = แบ็กสปิน · curve ของเกม + = โค้งซ้าย
       spin: spin === null ? null : spin * 30, curve: curve === null ? null : -curve * 30,
-      ps: attrNum("pb-gauge", "ps", 2), // title ของ pb-gauge เป็น Power ของตัวละครเปล่า ไม่รวมชุดกับไม้ ใช้คิดไม่ได้
+      ps: attrNum(GAUGE, "ps", 2), // title ของหน้าปัดลูก เป็น Power ของตัวละครเปล่า ไม่รวมชุดกับไม้ ใช้คิดไม่ได้
       shot: !special ? null : !on ? 0 : SHOTS[on.dataset.special] ?? null
     };
   }
   // เฉพาะค่าที่วงเป้าเล็งใช้ทุกเฟรม (พิกัดของหน้าต่าง): กรอบจอเกม ปลายหมุดธง กากบาทกับเส้นเล็งของมุมสูง และป้ายสีเขียวบนแนวเล็ง · ธงพ้นกล้อง = pinX, pinY เป็น NaN
   function sight() {
     const on = e => !!e && !e.hidden && e.style.display !== "none", num = (e, a) => { const t = e.getAttribute(a); return t ? +t : NaN; };
-    const now = performance.now(), pin = q(".pin-mark"), a = q(".wind .arrow"), club = q("pb-socket.club");
+    const now = performance.now(), pin = q(".pin-mark"), a = q(".wind .arrow"), club = q(CLUB);
     if (now - frame.at >= FRESH || on(pin) && !pin.getAttribute("transform")) { const c = field(), l = q(".pin-distance"); frame = { at: now, f: c && c.getBoundingClientRect(), b: l && l.getBoundingClientRect() }; }
     const { f, b } = frame;
     if (!f || !(f.width > 0)) return null;
@@ -112,7 +114,7 @@ const PGReader = (() => {
   function gauge() {
     const c = q(".original-hud"), b = c && c.getBoundingClientRect();
     if (!b || b.width < 100 || b.height < 100) return null;
-    const touch = document.documentElement.classList.contains("touch"), club = q("pb-socket.club"), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), iw = window.innerWidth, ih = window.innerHeight;
+    const touch = document.documentElement.classList.contains("touch"), club = q(CLUB), putt = /^PT/.test(club ? club.getAttribute("label") || "" : ""), iw = window.innerWidth, ih = window.innerHeight;
     const raw = stored(), key = [b.left, b.top, b.width, b.height, iw, ih, touch, putt, raw].join();
     if (key === gaugeKey) return gaugeWas;
     const set = custom(raw, "hud.bar", touch, iw, ih), s = Math.min(b.height / 480, b.width / 700), W = b.width / s, H = b.height / s, Y = H - 62; // หลอดเริ่มที่ 140 กว้าง 360 ของจอสูง 480 · จอสัมผัสหลอดยาวตามจอ
@@ -139,7 +141,7 @@ const PGReader = (() => {
     const u = m && m.n > 7 && !m.part ? 1 : d; // จอที่ขยาย: บางเบราว์เซอร์ให้ตำแหน่งเมาส์เป็นจำนวนเต็มของหน้าเว็บ ไม่ใช่ของจอ
     return m && m.x0 !== null ? { x0: m.x0 * u, px: m.px * u, u } : { x0: g.x0 * u, px: g.px * u, u };
   }
-  // ตำแหน่งหลอดที่วัดจริง: เมาส์อยู่ที่ x แล้วเกมให้แรง v (pb-bar[target] มีเฉพาะตอน Calipers ทำงาน) · ตรงแม้หลอดถูกย้ายหรือยืดในหน้าจัดวาง HUD
+  // ตำแหน่งหลอดที่วัดจริง: เมาส์อยู่ที่ x แล้วเกมให้แรง v (target ของหลอดแรงมีเฉพาะตอน Calipers ทำงาน) · ตรงแม้หลอดถูกย้ายหรือยืดในหน้าจัดวาง HUD
   // seen = { key: ขนาดจอ, a, b: จุดซ้ายสุดกับขวาสุดที่เห็น [x, v], n: เห็นกี่จุดที่อยู่บนเส้นเดียวกัน, part: เคยเห็นเศษพิกเซล, x0, px } หน่วยเป็นพิกเซลของหน้าเว็บ
   const STORE = "pangya-lite-bar";
   let seen = null;
@@ -150,7 +152,7 @@ const PGReader = (() => {
     return seen = { key, a: null, b: null, n: 0, part: false, x0: ok ? m.x0 : null, px: ok ? m.px : null };
   }
   function measure(e) {
-    const g = e.pointerType === "touch" ? null : q("pb-bar"), max = g && +g.getAttribute("max"), t = g && g.getAttribute("target"), v = t && max > 0 ? t / max : 0, x = e.clientX;
+    const g = e.pointerType === "touch" ? null : q(BAR), max = g && +g.getAttribute("max"), t = g && g.getAttribute("target"), v = t && max > 0 ? t / max : 0, x = e.clientX;
     if (!(v > 0.02 && v < 0.999)) return; // ปลายหลอดเกมตัดค่า ใช้วัดไม่ได้
     const was = bar(), m = seen;
     if (!was || !m) return;

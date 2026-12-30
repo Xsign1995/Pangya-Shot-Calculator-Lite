@@ -1,7 +1,7 @@
 // หน้าสนามจำลองสำหรับ game.html?core: มีเฉพาะส่วนที่ src/hole.js ใช้ โครงและแกนตามโค้ดเกมรุ่น 2026-12-29 (ไม่ใช่โค้ดของเกม)
 const RAD = Math.PI / 180, q = s => document.querySelector(s), read = (s, re) => parseFloat(re.exec(q(s).textContent)?.[0]);
 const sim = window.sim = { frames: 0, luck: {}, shift: 0, broken: false, view: null };
-customElements.define("pb-bar", class extends HTMLElement {});
+customElements.define("h-ef395b7f786b8550", class extends HTMLElement {});
 class View {
   constructor() { this.renderer = { domElement: document.body.appendChild(Object.assign(document.createElement("canvas"), { hidden: true })) }; this.phi = Math.random() * 360; }
   // ลูกอยู่ที่สุ่ม ธงห่างเท่าที่จอแสดง ในทิศ phi (atan2(-dz, dx))

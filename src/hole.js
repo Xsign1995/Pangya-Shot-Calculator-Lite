@@ -10,7 +10,7 @@ const PGHole = (() => {
 
   // โลกเดียวกับเกมไหม: ป้ายแรงของเกมต้องเป็นคลาสที่เกมลงทะเบียนไว้ · โลกแยกห้าม import เพราะจะเปิดโค้ดเกมซ้ำอีกชุด
   function inside() {
-    try { const e = document.querySelector("pb-bar"), C = customElements.get("pb-bar"); return !!e && !!C && e.constructor === C; } catch (e) { return false; }
+    try { const e = document.querySelector(".shot-hud [max]"), C = e && customElements.get(e.localName); return !!C && e.constructor === C; } catch (e) { return false; }
   }
   const files = () => [...new Set([...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("link[rel=modulepreload][href], script[src]")].map(e => e.href || e.src)])].filter(u => FILE.test(u) && new URL(u).origin === location.origin && !tried.has(u));
   async function find() {
