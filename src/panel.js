@@ -11,7 +11,7 @@
   // 3 = ลายพิเศษ: ใช้กับลูกนี้ลูกเดียว ตีแล้วกลับไปสไตล์ที่ใช้อยู่ (usual) จึงไม่จำไว้ข้ามครั้ง
   let style = cfg.style < TRICK && STYLE[cfg.style] ? cfg.style : cfg.auto ? 1 : 0, usual = style;
   let onTurn = false, G = null, wind = null, since = 0, lastDist = null, first = true, drawn = "", lie = null, own = {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, noWay: cfg.noWay, size: cfg.size, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax, mast: cfg.mast })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ring: man.ring, pwr: man.pwr, x: cfg.x, y: cfg.y, open: cfg.open, noMap: cfg.noMap, noAim: cfg.noAim, noBar: cfg.noBar, noWay: cfg.noWay, size: cfg.size, see: cfg.see, style: style === TRICK ? usual : style, psx: cfg.psx, wood: cfg.wood, mine: cfg.mine, smax: cfg.smax, cmax: cfg.cmax, mast: cfg.mast })); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ } };
 
   const host = document.createElement("div");
   host.id = ID;
@@ -19,35 +19,56 @@
   root.innerHTML = `<style>
 :host{all:initial;transform-origin:0 0;position:fixed;z-index:99990;left:0;top:0;touch-action:none;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}
-.p{container-type:inline-size;width:min(380px,calc((100vw - 16px) / var(--s,1)));background:#0e3f66f2;color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
-.s{display:flex;align-items:center;gap:6px;min-height:52px;padding:4px 2px 4px 8px;cursor:grab}
-.s div{line-height:1.2;white-space:nowrap}.s small{display:block;font-size:11px;color:#bfe6ff}
-.s b{font-size:16px;font-variant-numeric:tabular-nums}.s .pw,.s .c1.on{color:#ffcc29}.n .s div{display:none}.x:empty{display:none}.s .rn{margin-left:auto;min-width:34px;min-height:38px;padding:0;background:#ffffff14;flex:none}.rn svg{display:block;margin:auto;fill:#93a9b9;opacity:.6}.rn.on{background:#1450d2}.rn.on svg{fill:#6fd6ff;opacity:1}.s .st{margin-left:-3px;min-height:38px;padding:0 5px;font-size:13px;white-space:nowrap}.s .st:empty{display:none}@container(max-width:379px){.s{gap:5px;padding-left:6px}.s b{font-size:15px}}
-.s span{font-size:14px;white-space:nowrap}.s i{margin-left:-3px;width:17px;text-align:center;font-style:normal;flex:none}
-.m{display:none;padding:0 14px 12px;overflow:auto;touch-action:pan-y}.o .m{display:block}
-.w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.w:empty{display:none}
-.g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.g:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}.t{display:flex}.t .g{flex:1;min-width:0}.nx{display:none;flex:none;align-self:flex-start;min-width:46px;min-height:34px;margin:0 0 8px 14px;padding:0 6px;font-size:13px;font-variant-numeric:tabular-nums;border-radius:8px}.on>.nx{display:block}.on>.g{padding-left:8px}.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
-.r{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;font-variant-numeric:tabular-nums}
-.f{display:flex;align-items:center;gap:6px;margin-top:6px}.f label{flex:1}.f small{color:#8fe3b4;font-size:12px}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.f .tg{width:172px;background:#ffffff1f;color:#c9dbe8}.f .tg output{width:auto}.f .tg.on{background:#1450d2;color:#fff}
+.p{container-type:inline-size;width:min(440px,calc((100vw - 16px) / var(--s,1)));background:rgb(14 63 102/var(--a,.95));color:#fff;border-radius:12px;font:14px/1.4 "Noto Sans Thai",system-ui,sans-serif;box-shadow:0 3px 12px #0006}
+.s{display:flex;align-items:center;gap:9px;min-height:52px;padding:4px 2px 4px 8px;cursor:grab}
+.s>*{flex:none}.s div{white-space:nowrap}.s b{display:block;font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}.s .pw,.s .d{font-size:calc(30px*var(--k,1));letter-spacing:-.01em}.s .pw,.s .c1{color:#ffcc29}.s .c1{display:block;font-size:12px;font-weight:600;line-height:14px}.s .c1:empty,.x:empty,.s .st:empty{display:none}
+.s .d{display:flex;align-items:center;gap:4px}.d svg{width:22px;height:20px;flex:none}.d .lf{transform:scaleX(-1)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.gr,.n .rn{margin-left:auto}.n .s div{display:none}.x{font-size:14px;white-space:nowrap}.s i{margin-left:-3px;width:17px;text-align:center;font-style:normal;flex:none}
+.s .rn{min-width:36px;min-height:38px;padding:0;background:#ffffff14;flex:none}.rn svg{display:block;margin:auto}.cl{fill:#93a9b9}.ra{fill:none;stroke:#93a9b9;stroke-width:2.2;stroke-linecap:round}.s .rn.on{background:#1450d2}.on .cl{fill:#fff}.on .ra{stroke:#6fd6ff}
+.s .st{margin-left:-3px;min-height:38px;padding:0 5px;font-size:13px;white-space:nowrap}
+.w{color:#ffd9a8;font-weight:600;padding:0 14px 8px}.g{color:#bfe6ff;padding:0 14px 8px;font-size:13px}.w:empty,.g:empty,.ck:empty{display:none}.g.bad{color:#ffd9a8;font-weight:600}
+.ck{display:flex;flex-wrap:wrap;gap:6px;padding:2px 14px 8px}.ck span{padding:3px 10px;border-radius:8px;font-size:14px;font-weight:600;white-space:nowrap}.ck .ok{background:#1d6b4a;color:#d9ffe9}.ck .no{background:#ffcc29;color:#0b2a4a}.ck .ok::before{content:"✓ "}.ck .no::before{content:"○ "}
+.t{display:flex}.t .g{flex:1;min-width:0}.q span{white-space:nowrap}.nx{display:none;flex:none;min-width:46px;min-height:34px;margin-left:14px;padding:0 6px;font-size:13px;font-variant-numeric:tabular-nums;border-radius:8px}.t.on{align-items:center;padding-bottom:8px}.on>.nx{display:block}.on>.g{padding:0 14px 0 8px}
+.c{display:none;flex-wrap:wrap;gap:6px;padding:0 14px 8px}.c button{font-size:13px;padding:0 10px}
+.m{display:none;padding:0 12px 6px;overflow:auto;touch-action:pan-y}.o .m{display:block}
+.tb{display:flex;align-items:center;border-bottom:1px solid #2f6791}.tb button{flex:1;min-width:0;min-height:40px;padding:0 4px;background:none;border-radius:0;font-size:14px;color:#bfe6ff;white-space:nowrap}.tb [aria-selected=true]{color:#fff;box-shadow:inset 0 -3px #ffcc29}.ver{padding-left:8px;font-size:12px;color:#9fc4dc}
+.f{display:flex;align-items:center;gap:6px;margin-top:3px;min-height:44px}.f label{flex:1;line-height:1.25}.f small{display:block;color:#8fe3b4;font-size:12px}.f .ask{color:#ffd9a8}.f output{width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.f .tg{width:172px;font-size:14px;background:#ffffff1f;color:#c9dbe8}.f .tg output{width:auto}.f .tg.on{background:#1450d2;color:#fff}
+.r{display:flex;flex-wrap:wrap;gap:1px 12px;padding-top:7px;font-size:13px;color:#bfe6ff;font-variant-numeric:tabular-nums}.r span{white-space:nowrap}.r b{color:#fff;font-weight:600}
+.h{margin:6px 0 0;font-size:13px;line-height:1.35;color:#bfe6ff}
 button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f6aa3;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
-.ver{margin-top:8px;text-align:right;font-size:11px;line-height:1;color:#9fc4dc}
-.b{display:flex;gap:8px;margin-top:10px}.b button{flex:1;font-size:14px}
-</style><div class="p"><div class="s"><div><small class="c1">ไม้</small><b class="k"></b></div><div><small>ต้องตี</small><b class="pw"></b></div><div><small>หัน</small><b class="d"></b></div><div><small>พื้น</small><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M9 1C6.5 5.5 2 9.5 2 14a7 7 0 0 0 14 0C16 9.5 11.5 5.5 9 1z"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="g"></div><div class="t"><button class="nx" data-a="next" aria-label="ลายถัดไป"></button><div class="g q"></div></div><div class="c"></div>
-<div class="m"><div class="r"></div><div class="fs"></div><div class="b"><button data-a="wind">อ่านค่าใหม่ (เล็งธงก่อน)</button><button data-a="close">ปิดแผง</button></div><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="b"><button data-a="aim"></button><button data-a="bar"></button><button data-a="way"></button></div><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div><div class="ver"></div><input type="file" style="display:none"></div></div>`;
+.b{display:flex;gap:8px;margin-top:5px}.b button{flex:1;font-size:14px}
+[data-v],.few .g,.few .t{display:none}.few .t{padding:0}
+@container(max-width:439px){.s{gap:6px;padding-left:7px}.s b{font-size:16px}.s .pw,.s .d{font-size:calc(23px*var(--k,1))}.s .d{gap:3px}.d svg{width:16px;height:15px}.s .l{font-size:15px}.ck{gap:5px;padding:2px 8px 8px}.ck span{padding:3px 8px}.w,.g{padding-left:10px}.nx{margin-left:8px}.on>.g{padding:0 4px 0 6px}.ver{padding-left:4px;font-size:11px}}
+@container(max-width:359px){.s{gap:4px;padding-left:5px}.s .l{font-size:14px}.s .st{padding:0 3px;font-size:12px}}
+.see{text-shadow:0 0 3px #062238,0 1px 2px #062238}.see button,.see .ck{text-shadow:none}
+</style><div class="p"><div class="s"><div><b class="k"></b><small class="c1"></small></div><div><b class="pw"></b></div><div><b class="d"><svg viewBox="0 0 22 20" aria-hidden="true"><path d="M2 10H19M12 3L19 10L12 17" fill="none" stroke="#fff" stroke-width="3.4"/></svg><span class="sr"></span><span class="v"></span></b></div><div class="gr"><b class="l"></b></div><span class="x"></span><button class="rn" data-a="rain" aria-label="ฝนตก"><svg width="26" height="25" viewBox="0 0 26 25"><path class="cl" d="M7.2 15a5 5 0 0 1-.6-9.96A6.6 6.6 0 0 1 19.2 6.3 4.4 4.4 0 0 1 19.4 15Z"/><path class="ra" d="M8.6 18L7 22.4M13.8 18L12.2 22.4M19 18L17.4 22.4"/></svg></button><button class="st" data-a="style" aria-label="เปลี่ยนสไตล์การตี"></button><i>▾</i></div><div class="w"></div><div class="ck"></div><div class="g"></div><div class="t"><button class="nx" data-a="next" aria-label="ลายถัดไป"></button><div class="g q"></div></div><div class="c"></div>
+<div class="m"><div class="tb" role="tablist"></div><div data-v="shot"><div class="r"></div><div class="b"><button data-a="wind">อ่านค่าใหม่</button><button data-a="close">ปิดแผง</button></div></div><div data-v="body"></div><div data-v="view"><div class="f"><label>ขนาดแผง</label><button data-a="size" data-d="-1" aria-label="ลดขนาดแผง">−</button><output class="z"></output><button data-a="size" data-d="1" aria-label="เพิ่มขนาดแผง">+</button></div><div class="f"><label>ความใสของแผง</label><button data-a="see" data-d="-1" aria-label="ลดความใส">−</button><output class="se"></output><button data-a="see" data-d="1" aria-label="เพิ่มความใส">+</button></div></div><div data-v="map"><p class="h"></p><div class="b"><button data-a="web" style="display:none">โหลดแผนที่</button></div><div class="b"><button data-a="map">เลือกไฟล์แผนที่</button><button data-a="unmap" style="display:none">ลบแผนที่</button></div></div><div data-v="own"></div><input type="file" style="display:none"></div></div>`;
   const $ = s => root.querySelector(s), P = $(".p");
-  $(".ver").textContent = "v" + PGVersion;
+  // แท็บตั้งค่า: เห็นครบทุกแถวโดยไม่ต้องเลื่อน (ผู้ใช้ขอ 2026-12-31) · own = ค่าที่เกมไม่ได้แสดง มีแท็บเฉพาะตอนต้องกรอก
+  const TAB = { shot: "ช็อตนี้", body: "ตัวละคร", view: "หน้าจอ", map: "แผนที่", own: "กรอกเอง" };
+  let tab = "shot";
+  $(".tb").innerHTML = Object.entries(TAB).map(([k, t]) => `<button role="tab" data-a="tab" data-t="${k}">${t}</button>`).join("") + `<span class="ver">v${PGVersion}</span>`;
+  function turnTo(k) {
+    tab = k;
+    for (const b of root.querySelectorAll("[data-t]")) b.setAttribute("aria-selected", b.dataset.t === k);
+    for (const e of root.querySelectorAll("[data-v]")) e.style.display = e.dataset.v === k ? "block" : "";
+  }
 
   const BODY = ["smax", "cmax", "mast"]; // ค่าของตัวละคร: ตั้งครั้งเดียว ไม่ขึ้นกับหลุม
   // แถวปรับค่า: [ชื่อ, ป้าย, ขั้น, ต่ำสุด, สูงสุด, แสดงเมื่อ]
   const F = [
-    ["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => !putt()], ["mast", "พก Spin Mastery (ลายพิเศษ)", 1, 0, 1, () => !putt()],
+    ["smax", "Spin สูงสุดของตัวละคร", 1, 0, 30, () => true], ["cmax", "Curve สูงสุดของตัวละคร", 1, 0, 30, () => true], ["mast", "พก Spin Mastery (ลายพิเศษ)", 1, 0, 1, () => true],
     ["ground", "พื้นที่ลูกอยู่ (%)", 1, 1, 100, () => !putt()], ["brk", "Break (+ ขวา)", 0.5, -60, 60, () => true],
     ["rng", "ระยะไม้ที่เกมแสดง (y)", 1, 30, 450, g => !putt() && g.rng === null], ["pwr", "Power รวม", 1, 0, 60, g => !putt() && (g.rng === null || !knowPwr())],
     ["shot", "ท่าตี", 1, 0, 3, g => !putt() && g.shot === null], ["ps", "Power Shot", 1, 0, 3, g => !putt() && g.ps === null],
     ["spin", "Spin ช็อตนี้ (+ แบ็ก)", 1, -30, 30, g => !putt() && g.spin === null], ["curve", "Curve ช็อตนี้ (+ จุดตีไปซ้าย)", 1, -30, 30, g => !putt() && g.curve === null]
   ];
   const putt = () => !!G && G.club === "PT";
-  $(".fs").innerHTML = F.map(([k, t]) => `<div class="f" data-f="${k}"><label>${t} <small></small></label>` + (k === "mast" ? `<button class="tg" data-a="mast" aria-label="${t}"><output></output></button></div>` : `<button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`)).join("");
+  const group = k => BODY.includes(k) ? "body" : ["ground", "brk", "pwr"].includes(k) ? "shot" : "own", box = k => $(`[data-v="${k}"]`);
+  const toggle = (a, t) => `<div class="f"${a === "mast" ? ' data-f="mast"' : ""}><label>${t} <small></small></label><button class="tg" data-a="${a}" aria-label="${t}"><output></output></button></div>`;
+  for (const g of ["shot", "body", "own"]) box(g).insertAdjacentHTML("afterbegin", F.filter(f => group(f[0]) === g).map(([k, t]) => k === "mast" ? toggle(k, t) : `<div class="f" data-f="${k}"><label>${t} <small></small></label><button tabindex="-1" data-k="${k}" data-d="-1" aria-label="ลด ${t}">−</button><output></output><button tabindex="-1" data-k="${k}" data-d="1" aria-label="เพิ่ม ${t}">+</button></div>`).join(""));
+  box("view").insertAdjacentHTML("beforeend", toggle("aim", "เป้าเล็งบนจอ") + toggle("bar", "ขีดบอกแรง") + toggle("way", "เส้นวิถีลูก (ลายพิเศษ)"));
+  turnTo(tab);
 
   const val = k => G && G[k] !== null && G[k] !== undefined ? G[k] : man[k];
   // พื้นกับความเอียง: ที่ผู้เล่นปรับเอง > ที่อ่านจากหน้าปัด > ค่าตั้งต้น
@@ -331,7 +352,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       C.hole.objects().then(b => { s.buf = b; if (!b) s.why = canLoad ? "แผนที่รุ่นเก่า กดโหลดแผนที่ในแผง" : "แผนที่รุ่นเก่า เลือกไฟล์ใหม่"; }, () => { s.why = "โหลดกำแพงของหลุมนี้ไม่ได้"; }).then(() => { if (s === solid) draw(); });
     }
     if (solid.why) return { wait: solid.why };
-    if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
+    if (cfg.smax === undefined) return { wait: "ตั้ง Spin ของตัวละครก่อน", note: "กางแผง ไปที่แท็บตัวละคร แล้วใส่ Spin กับ Curve สูงสุดของตัวละคร ตั้งครั้งเดียว แผงจำไว้ให้" };
     if (!solid.buf || performance.now() - trickAt < 400) return { wait: "กำลังเตรียมลายพิเศษ" }; // กดวนผ่านไปสไตล์อื่น ไม่ต้องเริ่มค้นหา
     if (!trickOf && !(trickWas && trickWas.q.at === G.dist + "," + G.hgt) && !windSet() && performance.now() - trickAt < 6000) return { wait: "กำลังอ่านลมให้แน่ใจก่อน" };
     const { zone, at, spin, ...J } = I, ring = bonus(I), q = { I: J, ball: C.ball, pin: C.pin, phi: C.phi, wet, cal: PGReader.bar(), spin: Math.round(spin) || 0, max: cfg.smax, bmax: cfg.cmax || 0, mast: !!cfg.mast, ring, at: G.dist + "," + G.hgt };
@@ -362,22 +383,28 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     return { R: { ok: true, pct: e.pct, range: e.full, yards: e.full * e.pct, deg: e.deg, side, pb: side / 1.5 / 0.2167 }, Z: { trick: e, i: Math.max(0, at0), n: list.length, more, sorry } };
   }
   const SOLID = { hardWood: "ไม้", softWood: "ไม้", iron: "เหล็ก", rock: "หิน", cliff: "หิน", gravel: "หิน", ice: "น้ำแข็ง", heavyIce: "น้ำแข็ง", crystal: "คริสตัล", cloth: "ผ้า", leafBlock: "พุ่มไม้", booster: "แท่นดีด", tile: "กระเบื้อง" };
-  // จุดตีที่ต้องตั้ง · เลื่อนจุดตีไปสุดทางหนึ่ง อีกค่ากลับเป็น 0 เอง จึงบอกคำสั่งเดียว
   // ซ้ายขวา = ฝั่งของลูกกอล์ฟที่ต้องเลื่อนจุดตีไป (ลูกโค้งไปอีกฝั่ง) ผู้ใช้ขอ 2026-12-29 · c + = จุดตีไปขวา
   const curveText = c => `Curve ${c > 0 ? "ขวา " : c < 0 ? "ซ้าย " : ""}${n1(Math.abs(c))}`;
-  function spot(e, I) {
-    if (Math.abs(I.spin - e.spin) <= 0.5 && Math.abs(I.curve - e.curve) <= 0.5) return "";
-    const c = Math.round(e.curve), curve = c && curveText(c);
-    if (!c) return Math.round(e.spin) ? "ตั้ง " + spinText(e.spin) : Math.round(I.curve) ? "ตั้งจุดตีกลางลูก" : "ตั้ง Spin 0";
-    return "ตั้ง " + (Math.round(e.spin) ? `${spinText(e.spin)} กับ ${curve}` : curve);
+  // สิ่งที่ลายนี้ใช้: [ป้าย, ตั้งในเกมถูกแล้ว] · ใช้ Spin Mastery แล้วช่องไอเทมเต็ม Power Shot ต้องมาจากเกจ
+  const trickNeeds = (e, I) => {
+    const same = (a, b) => Math.abs(a - b) <= 0.5, s = Math.round(e.spin), spin = same(I.spin, e.spin);
+    return [["ไม้ " + E.CLUBS[e.club].name, I.club === e.club], [e.ps ? e.ps + " PS" + (e.item ? " จากเกจ" : "") : "ปิด PS", I.ps === e.ps], [e.shot ? SHOT[e.shot] : "ท่า ปกติ", I.shot === e.shot],
+      ...(e.item ? [["Spin Mastery", spin]] : []), [s ? spinText(s) : "Spin 0", spin], [curveText(Math.round(e.curve)), same(I.curve, e.curve)]];
+  };
+  // ป้ายที่แสดง: เฉพาะค่าที่เคยไม่ตรง ตั้งแล้วเป็นสีเขียวรออยู่ ครบทุกค่าเมื่อไรหายทั้งแถว (ผู้ใช้ขอ 2026-12-31)
+  let asked = { id: null, set: new Set() };
+  function checks(e, I) {
+    const all = trickNeeds(e, I);
+    if (asked.id !== e.id) asked = { id: e.id, set: new Set() };
+    all.forEach(([, ok], i) => { if (!ok) asked.set.add(i); });
+    if (all.every(x => x[1])) asked.set.clear();
+    return all.filter((x, i) => asked.set.has(i));
   }
-  // สิ่งที่ต้องเปลี่ยนในเกมก่อนตีลายนี้
-  const trickNeeds = (e, I) => [I.club !== e.club && "ใช้ไม้ " + E.CLUBS[e.club].name, I.shot !== e.shot && (e.shot ? "เลือก " + SHOT[e.shot] : "ยกเลิกท่า " + SHOT[I.shot]), I.ps !== e.ps && (e.ps ? `เปิด Power Shot ${e.ps} ช่อง` : "ปิด Power Shot"), e.item && Math.abs(I.spin - e.spin) > 0.5 && "ใช้ Spin Mastery" + (e.ps ? " (Power Shot จากเกจ)" : ""), spot(e, I)].filter(Boolean);
   function trickLine(Z) {
     const e = Z.trick, w = e.width, at = `ที่ ${e.at.toFixed(0)}y `;
     const what = e.kind === "wall" ? `อัด${SOLID[e.hard] || "สิ่งปลูกสร้าง"}${at}แล้วเด้ง` : e.kind === "hill" ? `อัดเนิน${at}แล้วเด้ง` : e.kind === "ice" ? `ตก${at}ไหลน้ำแข็ง ${e.slide.toFixed(0)}y ` : `ตก${at}แล้วไหล`;
     const key = (e.kick ? "โดนแท่นดีด · " : "") + (e.ss ? `กด ${e.spin > 0 ? "↓" : "↑"} ${e.shot ? "ต่อจากคำสั่งท่า" : "ค้างตอนตี"} · ` : ""), alt = e.ss ? ` · ถ้าสปินไม่ออก ${e.alt.danger ? "ตกน้ำ/OB" : e.alt.hole ? "ลงหลุม" : `ห่างหลุม ${e.alt.left.toFixed(0)}y`}` : "";
-    return `${e.plain ? (e.ss ? "สปิน" : "") + "ช็อตธรรมดา (ไม่พบลายพิเศษที่ง่ายกว่า) · " : ""}${key}${what}ลงหลุม · ต้องติด Pangya · เล็งคลาดได้ ±${(w / 2).toFixed(w < 0.04 ? 3 : 2)}° (${e.last ? "ยากที่สุด" + (e.plain ? "" : " · ไม่พบลายที่ง่ายกว่านี้") : w < 0.04 ? "ยากมาก" : w < 0.1 ? "ยาก" : w < 0.2 ? "ปานกลาง" : "ง่าย"})${alt}${Z.more}`;
+    return `${e.plain ? (e.ss ? "สปิน" : "") + "ช็อตธรรมดา (ไม่พบลายพิเศษที่ง่ายกว่า) · " : ""}${key}${what}ลงหลุม · เล็งคลาดได้ ±${(w / 2).toFixed(w < 0.04 ? 3 : 2)}° (${e.last ? "ยากที่สุด" + (e.plain ? "" : " · ไม่พบลายที่ง่ายกว่านี้") : w < 0.04 ? "ยากมาก" : w < 0.1 ? "ยาก" : w < 0.2 ? "ปานกลาง" : "ง่าย"})${alt}${Z.more}`;
   }
   const where = p => [Math.abs(p.far) >= 0.5 ? (p.far > 0 ? "เลยธง " : "ก่อนธง ") + Math.abs(p.far).toFixed(0) + "y" : "", Math.abs(p.right) >= 0.5 ? (p.right > 0 ? "ขวา " : "ซ้าย ") + Math.abs(p.right).toFixed(0) + "y" : ""].filter(Boolean).join(" ") || "ที่ธง";
   // ช่องที่ลงหลุมกว้างกี่องศา (width จาก style.js): แคบมาก = เตือน
@@ -396,7 +423,7 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     if (Z.style) {
       const land = (Z.before >= 0 ? "ตกก่อนธง " : "ตกเลยธง ") + Math.abs(Z.before).toFixed(1) + "y", tip = Z.tip && !Z.set ? " · Spin แนะนำ " + spinText(Z.tip.spin) : "";
       if (Z.style === 1) return [`${land} ${Z.hole ? "แล้วไหลลงหลุม" : `ไหล ${Z.run.toFixed(1)}y ${gap(Z)}`}${slack(Z)}${tip}`, Z.danger || tight(Z)];
-      return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี ต้องติด Pangya · ${land} ${Z.rush ? "สปินแรงเกินไป ลูกอาจกระโดดข้ามหลุม" : Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)}${slack(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early || tight(Z)];
+      return [`${Z.set ? `ตั้ง ${spinText(Z.spin)} ก่อนตี · ` : ""}กด ${Z.spin > 0 ? "↓" : "↑"} ค้างตอนตี · ${land} ${Z.rush ? "สปินแรงเกินไป ลูกอาจกระโดดข้ามหลุม" : Z.early ? "ผ่านหลุมก่อนสปินออก อาจไม่ลง" : Z.hole ? "สปินพาลงหลุม" : gap(Z)}${slack(Z)} · ถ้าสปินไม่ออก ${gap(Z.alt)}${tip}`, Z.set || Z.danger || Z.early || tight(Z)];
     }
     if (PGRoll.gone(Z.kind)) return ["กลิ้งแล้วอาจ" + lost(Z.kind), true];
     return ["กลิ้งต่อราว " + Z.roll.toFixed(0) + "y หยุด" + where(Z.end) + (Z.hole ? " (ตกตรงหลุม มีโอกาสลง)" : ""), false];
@@ -451,8 +478,8 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
       if (instead) return ordinary(I, A, check);
       other = 0; finder.stop();
       if (!A.R) return A;
-      const need = trickNeeds(A.Z.trick, I);
-      return { ...A, warn: (A.Z.sorry ? A.Z.sorry + " · " : "") + (need.length ? "ก่อนตี: " + need.join(" · ") : pwrWarn(I) || check) };
+      const need = checks(A.Z.trick, I);
+      return { ...A, need, warn: [A.Z.sorry, need.length ? "" : pwrWarn(I) || check].filter(Boolean).join(" · ") };
     }
     if (style) {
       const A = styled(I);
@@ -581,52 +608,57 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const full = R && G.rng !== null && Math.abs(G.rng * R.pct / R.yards - 1) < 0.01 ? G.rng : R && R.yards / R.pct;
     const view = {
       ps: G.ps && !putt() ? G.ps + " PS" : "", k: G.club || "", pw: R ? (full * pw).toFixed(1) + "y" : S.over ? "ไม่ถึง" : "", d: !R ? "–" : side ? (R.deg < 0 ? "ซ้าย " : "ขวา ") + Math.abs(R.deg).toFixed(2) + "°" : "ตรงธง",
-      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [G.held ? `เกมเปลี่ยนไม้เป็น ${G.held} ก่อนตี: เปลี่ยนกลับเป็น ${G.club}` : "", S.warn].filter(Boolean).join(" · "), r: [], f: {}
+      l: putt() ? "กรีน" : n1(ground()) + "%", x: S.wait || "", w: [G.held ? `เกมเปลี่ยนไม้เป็น ${G.held} ก่อนตี: เปลี่ยนกลับเป็น ${G.club}` : "", S.warn].filter(Boolean).join(" · "), ck: S.need || [], r: [], f: {}
     };
     if (G.turn) {
       if (G.dist !== null) view.r.push("ระยะ " + G.dist.toFixed(2) + "y");
       if (G.hgt !== null) view.r.push("สูง " + G.hgt.toFixed(2) + "m");
       if (G.ws !== null && !putt()) view.r.push("ลม " + n1(G.ws) + "m" + (wind === null ? "" : " " + (Math.round(wind) % 360 + 360) % 360 + "°") + (G.core ? " จากเกม" : ""));
-      if (G.club) view.r.push("ไม้ " + G.club + (G.scale ? " " + G.scale + "y" : ""));
+      if (G.club && G.scale) view.r.push("ไม้ " + G.club + " " + G.scale + "y"); // ไม้กับ PS อยู่บนแถบแล้ว
       if (wet) view.r.push("ฝนตก");
       if (!putt()) {
         if (G.spin !== null) view.r.push("Spin " + n1(G.spin));
         if (G.curve !== null) view.r.push(curveText(-G.curve));
-        if (G.shot !== null) view.r.push(SHOT[G.shot]);
-        if (G.ps) view.r.push(G.ps + " PS");
+        if (G.shot !== null) view.r.push("ท่า " + SHOT[G.shot]);
         if (knowPwr() && E.CLUBS.some(c => c.type && c.name === G.club)) view.r.push("Power " + man.pwr);
         if (G.rng !== null) view.r.push("ระยะไม้ " + n1(G.rng) + "y");
       }
       if (R) view.r.push("แรง " + (pw * 100).toFixed(1) + "%");
-      if (R) view.r.push(Math.abs(R.pb).toFixed(2) + " PB");
+      if (R) view.r.push("จุดเล็ง " + Math.abs(R.pb).toFixed(2) + " PB");
     }
     const known = G.dist !== null && E.CLUBS.some(c => c.name === G.club);
     for (const [k, , , , , when] of F) view.f[k] = !when(G) || !G.game && !BODY.includes(k) || k === "rng" && !known ? null : k === "rng" ? n1(E.rangeOf(inputs())) : k === "shot" ? SHOT[man.shot] : k === "ps" ? ["ไม่ใช้", "1 PS", "2 PS", "ไอเทม"][man.ps] : k === "ground" ? n1(ground()) : k === "brk" ? n1(brk()) : k === "mast" ? cfg.mast ? "พก" : "ไม่พก" : BODY.includes(k) ? cfg[k] === undefined ? "ยังไม่ตั้ง" : cfg[k] + "" : n1(man[k]);
     const from = (mine, v) => mine || !v ? "" : v.map ? "จากแผนที่" : "อ่านจากเกม";
-    view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()) };
+    view.auto = { ground: from(own.ground, pct()), brk: from(own.brk, slope()), pwr: knowPwr() ? "" : "ยังไม่รู้ ถือ 1W สักครู่" };
     [view.q, view.qb] = rollLine(S); view.nx = S.Z && S.Z.trick ? `${S.Z.i + 1}/${S.Z.n} ▸` : S.n > 1 ? `${S.i + 1}/${S.n} ▸` : ""; view.st = putt() ? "" : STYLE[style];
-    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.web = canLoad && !(course && course.full); view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.way = style === TRICK ? cfg.noWay ? "แสดงเส้นวิถีลูก" : "ซ่อนเส้นวิถีลูก" : ""; view.wet = wet;
+    [view.g, view.bad, view.c] = mapLine(S); view.map = !!course; view.web = canLoad && !(course && course.full); view.aim = !cfg.noAim; view.bar = !cfg.noBar; view.way = !cfg.noWay; view.old = !!course && !course.full; view.wet = wet;
     const s = JSON.stringify(view);
     if (s === drawn) return;
     drawn = s;
     P.classList.toggle("n", !!view.x);
-    $(".c1").textContent = view.ps || "ไม้"; $(".c1").classList.toggle("on", !!view.ps); // เห็นทันทีว่าแผงรู้ว่าเปิด Power Shot กี่ช่อง
-    $(".k").textContent = view.k; $(".l").textContent = view.l; $(".pw").textContent = view.pw; $(".d").textContent = view.d; $(".x").textContent = view.x; $(".w").textContent = view.w;
-    $(".r").replaceChildren(...view.r.map(t => Object.assign(document.createElement("span"), { textContent: t })));
+    $(".c1").textContent = view.ps; // เห็นทันทีว่าแผงรู้ว่าเปิด Power Shot กี่ช่อง
+    $(".k").textContent = view.k; $(".l").textContent = view.l; $(".pw").textContent = view.pw; $(".x").textContent = view.x; $(".w").textContent = view.w;
+    const make = (tag, t, c) => Object.assign(document.createElement(tag), { textContent: t, className: c || "" });
+    { const [, way, deg] = /^(ซ้าย |ขวา )?(.*)$/.exec(view.d); $(".sr").textContent = way || ""; $(".v").textContent = deg; $(".d svg").style.display = way ? "" : "none"; $(".d svg").classList.toggle("lf", way === "ซ้าย "); }
+    $(".ck").replaceChildren(...view.ck.map(([t, ok]) => { const e = make("span", t, ok ? "ok" : "no"); e.setAttribute("aria-label", t + (ok ? " ตั้งแล้ว" : " ยังไม่ได้ตั้ง")); return e; }));
+    $(".r").replaceChildren(...view.r.map(t => { const i = t.indexOf(" ") + 1, e = make("span", t.slice(0, i)); e.append(i ? make("b", t.slice(i)) : t); return e; }));
     $(".g").textContent = view.g; $(".g").classList.toggle("bad", view.bad);
     $(".c").style.display = view.c ? "flex" : ""; $(".c").replaceChildren(...(view.c || []).map((t, i) => { const b = Object.assign(document.createElement("button"), { textContent: t }); b.dataset.a = "hole"; b.dataset.i = i; return b; }));
-    $(".q").textContent = view.q; $(".q").classList.toggle("bad", view.qb);
+    $(".q").replaceChildren(...view.q.split(/(\([^()]{1,12}\))/).map((t, i) => i % 2 ? make("span", t) : t)); $(".q").classList.toggle("bad", view.qb);
     $(".nx").textContent = view.nx; $(".t").classList.toggle("on", !!view.nx);
     $(".st").textContent = view.st;
     $(".rn").classList.toggle("on", view.wet); $(".rn").setAttribute("aria-pressed", view.wet);
-    $('[data-a="aim"]').textContent = view.aim ? "ซ่อนเป้าเล็งบนจอ" : "แสดงเป้าเล็งบนจอ";
-    $('[data-a="bar"]').textContent = view.bar ? "ซ่อนขีดบอกแรง" : "แสดงขีดบอกแรง";
-    $('[data-a="way"]').textContent = view.way; $('[data-a="way"]').style.display = view.way ? "" : "none";
+    for (const k of ["aim", "bar", "way", "mast"]) { const on = k === "mast" ? !!cfg.mast : view[k], e = $(`[data-a="${k}"]`); e.classList.toggle("on", on); e.setAttribute("aria-pressed", on); if (k !== "mast") e.firstChild.textContent = on ? "เปิด" : "ปิด"; }
+    $(".h").textContent = !view.map ? "ยังไม่มีแผนที่ ใส่แล้วแผงจะบอกจุดตกและหาลายพิเศษได้" : view.old ? "แผนที่รุ่นเก่า ใส่รุ่นใหม่เพื่อหาลายพิเศษ" : "ใส่แผนที่แล้ว";
     $('[data-a="web"]').style.display = view.web ? "" : "none";
     $('[data-a="map"]').textContent = view.map ? "เปลี่ยนไฟล์แผนที่" : "เลือกไฟล์แผนที่"; $('[data-a="unmap"]').style.display = view.map ? "" : "none";
     for (const k in view.auto) $(`[data-f="${k}"] small`).textContent = view.auto[k];
+    $('[data-f="pwr"] small').className = "ask";
     for (const k in view.f) { const e = $(`[data-f="${k}"]`); e.style.display = view.f[k] === null ? "none" : ""; e.querySelector("output").textContent = view.f[k] ?? ""; }
-    $(".tg").classList.toggle("on", !!cfg.mast); $(".tg").setAttribute("aria-pressed", !!cfg.mast);
+    const lack = F.some(([k]) => group(k) === "own" && view.f[k] !== null);
+    $('[data-t="own"]').style.display = lack ? "" : "none";
+    if (!lack && tab === "own") turnTo("shot");
+    fit();
   }
   // มุมสูง: จิ้มพื้นแล้วเกมหันเล็งให้และเปลี่ยนเป็นไม้สั้นที่สุดที่ถึงจุดนั้น (ระยะมาตรฐาน Power 15 ไม่คิดโบนัสและ Power Shot)
   const STOCK = E.CLUBS.map((c, i) => ({ name: c.name, r: E.rangeOf({ club: i, distance: 999, ps: 0, pwr: 15, ex: { ring: 0, mascot: 0, card: 0, psCard: 0 } }) })).sort((a, b) => a.r - b.r);
@@ -694,6 +726,12 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
 
   // วางได้เฉพาะครึ่งบน: เกมดักการแตะทั้งหน้า แผงที่ทับแถบแรงจะกลายเป็นการกดปุ่มเกม
   // ขนาดแผง 50–150% · จอแคบขยายได้เท่าที่แถบบนยังแสดงครบ
+  // ใสเฉพาะพื้นหลัง ตัวหนังสือกับปุ่มยังทึบให้อ่านได้ (ผู้ใช้ขอ 2027-01-01)
+  function clear(d) {
+    cfg.see = Math.min(80, Math.max(0, (+cfg.see || 0) + d));
+    P.style.setProperty("--a", 0.95 * (1 - cfg.see / 100)); P.classList.toggle("see", cfg.see > 0); $(".se").textContent = cfg.see + "%";
+  }
+  clear(0);
   const zoomOf = () => Math.min(Math.max(1, Math.floor((innerWidth - 16) / 34) / 10), Math.min(1.5, Math.max(0.5, +cfg.size || 1)));
   function place(x, y) {
     const z = zoomOf();
@@ -701,13 +739,28 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const w = P.offsetWidth * z, cs = getComputedStyle(probe), l = parseFloat(cs.paddingLeft) || 0, r = parseFloat(cs.paddingRight) || 0, t = parseFloat(cs.paddingTop) || 0;
     cfg.x = Math.min(innerWidth - w - r - 8, Math.max(l + 8, x ?? (innerWidth - w) / 2));
     cfg.y = Math.min(innerHeight / 2 - 54 * z, Math.max(t + 8, y ?? 0));
-    host.style.transform = `translate(${cfg.x}px,${cfg.y}px) scale(${z})`;
-    $(".m").style.maxHeight = Math.max(96 / z, (innerHeight * 0.64 - cfg.y) / z - 52) + "px"; // เว้นแถบแรงด้านล่างของเกม
+    lip = t + 8; size = z; fit();
+  }
+  // กางแผง: ต้องเห็นครบทั้งแท็บและไม่ลงไปถึงหลอดแรงของเกม จึงเลื่อนขึ้นแล้วค่อยย่อ · ย่อจนเล็กเกินกดให้ซ่อนบรรทัดแผนที่กับคำอธิบายช็อตก่อน · ไม่แก้ตำแหน่งกับขนาดที่ผู้เล่นตั้ง
+  let lip = 8, size = 1;
+  function fit() {
+    let y = cfg.y, k = 1;
+    const bar = $(".s"); // ตัวเลขยาวหรือฟอนต์ของเครื่องกว้าง: ย่อแรงกับองศาให้พอดีแถบ
+    for (let f = 100; bar.style.setProperty("--k", f / 100), bar.scrollWidth > bar.clientWidth && f > 60; f -= 4);
+    P.classList.remove("few"); $(".m").style.maxHeight = "";
+    if (cfg.open) {
+      const s = PGReader.spot(0.5), room = (s && s.y0 > innerHeight / 2 ? s.y0 : innerHeight) - 8 - lip, need = () => room / (P.offsetHeight * size);
+      if (need() < 0.85) P.classList.add("few");
+      k = Math.min(1, need());
+      if (k * size < 0.7) { k = Math.min(1, 0.7 / size); $(".m").style.maxHeight = Math.max(96, room / (k * size) - (P.offsetHeight - $(".m").offsetHeight)) + "px"; } // จอเตี้ยมากจนย่อไม่ไหวแล้ว จึงยอมให้เลื่อน
+      y = Math.max(lip, Math.min(y, lip + room - P.offsetHeight * size * k));
+    }
+    host.style.transform = `translate(${cfg.x + P.offsetWidth * size * (1 - k) / 2}px,${y}px) scale(${size * k})`;
   }
   const probe = document.createElement("div");
   probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)";
   root.appendChild(probe);
-  const open = v => { cfg.open = v; P.classList.toggle("o", v); $(".s i").textContent = v ? "▴" : "▾"; save(); };
+  const open = v => { cfg.open = v; P.classList.toggle("o", v); $(".s i").textContent = v ? "▴" : "▾"; fit(); save(); };
 
   let drag = null, hold = 0;
   const stop = () => { clearTimeout(hold); hold = 0; };
@@ -732,13 +785,15 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     const b = e.target.closest("[data-a]");
     if (!b) return;
     if (b.dataset.a === "close") host.remove();
-    else if (b.dataset.a === "style") { if (style === TRICK) { leaveTrick(); style = 0; } else if (++style === TRICK) { trickAt = performance.now(); if (cfg.smax === undefined) open(true); } save(); draw(); }
+    else if (b.dataset.a === "style") { if (style === TRICK) { leaveTrick(); style = 0; } else if (++style === TRICK) { trickAt = performance.now(); if (cfg.smax === undefined) { turnTo("body"); open(true); } } save(); draw(); }
     else if (b.dataset.a === "next") { const l = tricks.state.list, i = Math.max(0, l.findIndex(e => e.id === pick)); if (l.length) pick = l[(i + 1) % l.length].id; else other++; draw(); }
     else if (b.dataset.a === "rain") { const on = wet && performance.now() - wetNew < 1500 || !wet; mine = playing(); wetNew = 0; setWet(on); if (under() && lie && lie.pct !== null && lie.pct < 100 && rainy(lie.pct) !== on) { lie.pct = null; lie.votes = {}; } draw(); } // % ที่อ่านไว้ขัดกับที่ผู้เล่นบอก = ใช้ค่าจากแผนที่ · เพิ่งตรวจเจอฝนตอนที่กำลังจะกดพอดี = ตั้งใจเปิด
+    else if (b.dataset.a === "tab") { turnTo(b.dataset.t); fit(); }
     else if (b.dataset.a === "bar") { cfg.noBar = !cfg.noBar; save(); draw(); }
     else if (b.dataset.a === "mast") { cfg.mast = cfg.mast ? 0 : 1; trickAt = performance.now(); save(); draw(); }
     else if (b.dataset.a === "way") { cfg.noWay = !cfg.noWay; save(); draw(); }
     else if (b.dataset.a === "aim") { cfg.noAim = !cfg.noAim; save(); draw(); }
+    else if (b.dataset.a === "see") { clear(10 * b.dataset.d); save(); }
     else if (b.dataset.a === "size") { cfg.size = Math.min(1.5, Math.max(0.5, Math.round(zoomOf() * 10 + +b.dataset.d) / 10)); place(cfg.x, cfg.y); save(); }
     else if (b.dataset.a === "map") $("input").click();
     else if (b.dataset.a === "web") webMap();
