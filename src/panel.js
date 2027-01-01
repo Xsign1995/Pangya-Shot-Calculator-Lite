@@ -724,15 +724,16 @@ button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#1f
     save(); draw();
   }
 
-  // วางได้เฉพาะครึ่งบน: เกมดักการแตะทั้งหน้า แผงที่ทับแถบแรงจะกลายเป็นการกดปุ่มเกม
-  // ขนาดแผง 50–150% · จอแคบขยายได้เท่าที่แถบบนยังแสดงครบ
   // ใสเฉพาะพื้นหลัง ตัวหนังสือกับปุ่มยังทึบให้อ่านได้ (ผู้ใช้ขอ 2027-01-01)
   function clear(d) {
     cfg.see = Math.min(80, Math.max(0, (+cfg.see || 0) + d));
     P.style.setProperty("--a", 0.95 * (1 - cfg.see / 100)); P.classList.toggle("see", cfg.see > 0); $(".se").textContent = cfg.see + "%";
   }
   clear(0);
+  // ขนาดแผง 50–150% · จอแคบขยายได้เท่าที่แถบบนยังแสดงครบ
   const zoomOf = () => Math.min(Math.max(1, Math.floor((innerWidth - 16) / 34) / 10), Math.min(1.5, Math.max(0.5, +cfg.size || 1)));
+  // วางได้เฉพาะครึ่งบน เพื่อไม่ให้ทับหลอดแรง: เกมฟังการแตะจากทั้งหน้าและช่วยดูดไปหาปุ่มเกมที่อยู่ใกล้ แตะแผงตรงนั้นจึงอาจกลายเป็นการกดปุ่มเกม
+  // (อ่านจากโค้ดเกม 2026-12-31 ยังไม่ได้ยืนยันในเกมจริง) · ตอนกาง fit() ย่อและเลื่อนแผงให้พ้นหลอดแรงแทนการให้เลื่อนดู
   function place(x, y) {
     const z = zoomOf();
     host.style.setProperty("--s", z); $(".z").textContent = Math.round(z * 100) + "%";
